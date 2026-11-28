@@ -35,6 +35,7 @@
       "descriptionPlaceholder": "What this agent reviews",
       "provider": "Provider",
       "model": "Model",
+      "modelLoading": "Loading models…",
       "systemPrompt": "System prompt"
     }
   },

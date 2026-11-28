@@ -13,6 +13,7 @@
 
 ## Tool & Library Notes
 - 2026-11-28 · OpenRouter `/models` lists `:batch` variants (e.g. `anthropic/claude-haiku-5.5:batch`, ~65 of 440) that only the Batch API serves — chat/completions answers 404 "cannot be used with the chat/completions endpoint". `listModels` drops them via `isBatchOnly`, so neither the agent nor the Feature Models picker offers them; a workspace that already saved one must re-pick (`src/llm/openrouter.ts:139`)
+- 2026-11-28 · OpenRouter `$0/$0` token price ≠ free: `google/lyria-3-*` (music) bill per song/clip, yet `pricing.prompt/completion` are `"0"`. Their `architecture.output_modalities` is `['text','audio']` — so "has text" doesn't filter them; `listModels` drops any model with a NON-text output via `isNonTextOutput` (exempting `openrouter/*` routers, which report `['text','image']`) (`src/llm/openrouter.ts`)
 
 ## Recurring Errors & Fixes
 

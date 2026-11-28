@@ -131,12 +131,17 @@ export class OpenRouterProvider implements LLMProvider {
         name?: string;
         context_length?: number;
         pricing?: { prompt?: string; completion?: string };
+        architecture?: { output_modalities?: string[] };
       }>;
     };
     // `:batch` variants are served only by OpenRouter's Batch API; chat/completions
     // answers 404 ("cannot be used with the chat/completions endpoint"), so they
-    // must never be offered in a model picker.
-    const models: ModelInfo[] = (json.data ?? []).filter((m) => !isBatchOnly(m.id)).map((m) => {
+    // must never be offered in a model picker. Non-text generators (music, image,
+    // video) can't produce a review, so they are dropped too.
+    const usable = (json.data ?? []).filter(
+      (m) => !isBatchOnly(m.id) && !isNonTextOutput(m.id, m.architecture?.output_modalities),
+    );
+    const models: ModelInfo[] = usable.map((m) => {
       const prompt = Number(m.pricing?.prompt);
       const completion = Number(m.pricing?.completion);
       // OpenRouter uses -1 as a sentinel for variable-priced router pseudo-models
@@ -169,4 +174,16 @@ export class OpenRouterProvider implements LLMProvider {
 /** OpenRouter model ids usable only through the Batch API (e.g. `anthropic/claude-haiku-5.5:batch`). */
 export function isBatchOnly(id: string): boolean {
   return id.endsWith(':batch');
+}
+
+/**
+ * True for a model that also generates audio/image/video (`google/lyria-*` music,
+ * `*-image` models) — useless for a text review, and token prices of $0 can hide
+ * per-output pricing (Lyria bills per song). `openrouter/*` routers (`auto`,
+ * `auto-code`) are kept: they pick a text model per request. A model without
+ * `output_modalities` is kept (unknown ≠ non-text).
+ */
+export function isNonTextOutput(id: string, outputModalities: string[] | undefined): boolean {
+  if (id.startsWith('openrouter/') || !outputModalities?.length) return false;
+  return outputModalities.some((m) => m !== 'text');
 }

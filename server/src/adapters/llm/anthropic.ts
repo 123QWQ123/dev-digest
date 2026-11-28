@@ -10,7 +10,7 @@ import type {
 } from '@devdigest/shared';
 import { withRetry, withTimeout } from '../../platform/resilience.js';
 import { toJsonSchema, parseWithRepair } from '../../platform/structured.js';
-import { estimateCost } from './pricing.js';
+import { estimateCost, staticPricing } from './pricing.js';
 import { ExternalServiceError } from '../../platform/errors.js';
 
 const DEFAULT_TIMEOUT = 60_000;
@@ -54,6 +54,7 @@ export class AnthropicProvider implements LLMProvider {
         id: m.id,
         provider: 'anthropic' as const,
         label: m.display_name,
+        ...staticPricing(m.id),
       }));
     });
   }

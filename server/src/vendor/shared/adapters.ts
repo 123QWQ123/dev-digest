@@ -22,6 +22,8 @@ export const ModelInfo = z.object({
   pricing: z
     .object({ promptPerM: z.number(), completionPerM: z.number() })
     .nullish(),
+  /** True when `pricing` is a static approximation (OpenAI/Anthropic don't expose prices) — UI shows "≈". */
+  pricingApprox: z.boolean().nullish(),
   /** Max context window in tokens (when the provider exposes it). */
   contextLength: z.number().int().nullish(),
 });
