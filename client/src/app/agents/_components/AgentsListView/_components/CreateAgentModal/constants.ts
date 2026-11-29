@@ -1,6 +1,6 @@
 import type { Provider } from "@devdigest/shared";
 
-/** Default provider/model for a new agent. */
+/** Default provider for a new agent; DEFAULT_MODEL is preselected when the provider lists it. */
 export const DEFAULT_PROVIDER: Provider = "openai";
 export const DEFAULT_MODEL = "gpt-4.1";
 

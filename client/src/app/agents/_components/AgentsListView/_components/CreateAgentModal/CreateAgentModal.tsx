@@ -3,9 +3,10 @@
 import React from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { Button, Modal, FormField, TextInput, SelectInput, Textarea } from "@devdigest/ui";
+import { Button, Modal, FormField, TextInput, SelectInput, SearchableSelect, Textarea } from "@devdigest/ui";
 import type { Provider } from "@devdigest/shared";
-import { useCreateAgent } from "../../../../../../lib/hooks/agents";
+import { useCreateAgent, useProviderModels } from "@/lib/hooks/agents";
+import { toModelOptions } from "@/lib/model-label";
 import { DEFAULT_MODEL, DEFAULT_PROVIDER, MODAL_WIDTH, PROVIDER_OPTIONS } from "./constants";
 import { s } from "./styles";
 
@@ -17,8 +18,21 @@ export function CreateAgentModal({ onClose }: { onClose: () => void }) {
   const [name, setName] = React.useState("");
   const [description, setDescription] = React.useState("");
   const [provider, setProvider] = React.useState<Provider>(DEFAULT_PROVIDER);
-  const [model, setModel] = React.useState(DEFAULT_MODEL);
+  // null = nothing picked yet for this provider → fall back to a default from the live list.
+  const [pickedModel, setPickedModel] = React.useState<string | null>(null);
   const [systemPrompt, setSystemPrompt] = React.useState(t("create.defaultSystemPrompt"));
+
+  const { data: models, isLoading: modelsLoading } = useProviderModels(provider);
+  const modelOptions = toModelOptions(models);
+  const defaultModel = models?.some((m) => m.id === DEFAULT_MODEL) ? DEFAULT_MODEL : (models?.[0]?.id ?? "");
+  const model = pickedModel ?? defaultModel;
+  // Empty list after load = provider key missing/invalid — guide the user.
+  const noModels = models !== undefined && models.length === 0;
+
+  const changeProvider = (next: Provider) => {
+    setProvider(next);
+    setPickedModel(null);
+  };
 
   const submit = async () => {
     const agent = await create.mutateAsync({
@@ -43,7 +57,7 @@ export function CreateAgentModal({ onClose }: { onClose: () => void }) {
           <Button kind="ghost" onClick={onClose}>
             {t("create.cancel")}
           </Button>
-          <Button kind="primary" icon="Plus" onClick={submit} disabled={create.isPending}>
+          <Button kind="primary" icon="Plus" onClick={submit} disabled={create.isPending || !model}>
             {create.isPending ? t("create.creating") : t("create.create")}
           </Button>
         </div>
@@ -63,12 +77,20 @@ export function CreateAgentModal({ onClose }: { onClose: () => void }) {
         <FormField label={t("create.fields.provider")}>
           <SelectInput
             value={provider}
-            onChange={(v) => setProvider(v as Provider)}
+            onChange={(v) => changeProvider(v as Provider)}
             options={[...PROVIDER_OPTIONS]}
           />
         </FormField>
-        <FormField label={t("create.fields.model")}>
-          <TextInput value={model} onChange={setModel} mono />
+        <FormField
+          label={t("create.fields.model")}
+          hint={noModels ? t("config.modelEmptyHint", { provider }) : t("config.modelHint")}
+        >
+          <SearchableSelect
+            value={model}
+            onChange={setPickedModel}
+            options={modelOptions}
+            placeholder={modelsLoading ? t("create.fields.modelLoading") : t("config.modelSearch")}
+          />
         </FormField>
         <FormField label={t("create.fields.systemPrompt")}>
           <Textarea value={systemPrompt} onChange={setSystemPrompt} rows={6} mono />

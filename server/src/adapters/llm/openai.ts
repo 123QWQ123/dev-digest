@@ -9,7 +9,7 @@ import type {
 } from '@devdigest/shared';
 import { withRetry, withTimeout } from '../../platform/resilience.js';
 import { toJsonSchema, parseWithRepair } from '../../platform/structured.js';
-import { estimateCost } from './pricing.js';
+import { estimateCost, staticPricing } from './pricing.js';
 import { ExternalServiceError } from '../../platform/errors.js';
 
 const DEFAULT_TIMEOUT = 60_000;
@@ -57,7 +57,7 @@ export class OpenAIProvider implements LLMProvider {
       const res = await this.client.models.list();
       return res.data
         .filter((m) => m.id.startsWith('gpt') || m.id.includes('o1') || m.id.includes('o3'))
-        .map((m) => ({ id: m.id, provider: 'openai' as const, created: m.created }));
+        .map((m) => ({ id: m.id, provider: 'openai' as const, created: m.created, ...staticPricing(m.id) }));
     });
   }
 

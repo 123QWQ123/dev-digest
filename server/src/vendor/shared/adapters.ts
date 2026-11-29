@@ -22,6 +22,8 @@ export const ModelInfo = z.object({
   pricing: z
     .object({ promptPerM: z.number(), completionPerM: z.number() })
     .nullish(),
+  /** True when `pricing` is a static approximation (OpenAI/Anthropic don't expose prices) — UI shows "≈". */
+  pricingApprox: z.boolean().nullish(),
   /** Max context window in tokens (when the provider exposes it). */
   contextLength: z.number().int().nullish(),
 });
@@ -228,6 +230,11 @@ export interface GitClient {
 }
 
 // ---------- CodeIndex (ripgrep + tree-sitter) ----------
+/** Source extensions the code index parses (ast-grep symbols, depgraph edges, repo walk). */
+export const SUPPORTED_EXT = ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs'] as const;
+/** Declaration heads are trimmed to this many chars at parse time (cache stability). */
+export const MAX_SIGNATURE_CHARS = 120;
+
 export interface CodeMatch {
   path: string;
   line: number;

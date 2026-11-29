@@ -1,0 +1,79 @@
+diff --git a/src/contracts/invoice.ts b/src/contracts/invoice.ts
+index 1a2b3c4..5d6e7f8 100644
+--- a/src/contracts/invoice.ts
++++ b/src/contracts/invoice.ts
+@@ -5,10 +5,13 @@ export const InvoiceStatus = z.enum(['draft', 'sent', 'paid', 'void']);
+ export const Invoice = z.object({
+   id: z.string().uuid(),
+   number: z.string(),
++  /** @deprecated since 2.5.0, removed in 3.0.0 — use totalCents */
+   total_cents: z.number().int(),
++  totalCents: z.number().int(),
+   currency: z.string().length(3),
+   status: InvoiceStatus,
+   due_date: z.string(),
+   customer_id: z.string().uuid(),
++  notes: z.string().optional(),
+ });
+ export type Invoice = z.infer<typeof Invoice>;
+diff --git a/src/routes/invoices.ts b/src/routes/invoices.ts
+index 2b3c4d5..6e7f8a9 100644
+--- a/src/routes/invoices.ts
++++ b/src/routes/invoices.ts
+@@ -3,7 +3,10 @@ import { z } from 'zod';
+ import { Invoice } from '../contracts/invoice.js';
+ import { invoices } from '../db/repository.js';
+ 
+-const ListQuery = z.object({ limit: z.coerce.number().int().max(100).default(50) });
++const ListQuery = z.object({
++  limit: z.coerce.number().int().max(100).default(50),
++  customer_id: z.string().uuid().optional(),
++});
+ 
+ export async function invoiceRoutes(app: FastifyInstance) {
+   app.get('/invoices', {
+diff --git a/src/db/repository.ts b/src/db/repository.ts
+index 5e6f7a8..9b0c1d2 100644
+--- a/src/db/repository.ts
++++ b/src/db/repository.ts
+@@ -12,6 +12,7 @@ function toInvoice(row: InvoiceRow): Invoice {
+     id: row.id,
+     number: row.number,
+     total_cents: row.totalCents,
++    totalCents: row.totalCents,
+     currency: row.currency,
+     status: row.status,
+     due_date: row.dueDate.toISOString(),
+     customer_id: row.customerId,
++    notes: row.notes ?? undefined,
+   };
+ }
+diff --git a/package.json b/package.json
+index 3c4d5e6..7f8a9b0 100644
+--- a/package.json
++++ b/package.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "@acme/billing-api",
+-  "version": "2.4.1",
++  "version": "2.5.0",
+   "type": "module",
+   "private": false,
+   "main": "dist/index.js"
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 4d5e6f7..8a9b0c1 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -1,5 +1,13 @@
+ # Changelog
+ 
++## 2.5.0
++### Added
++- `Invoice.totalCents`, `Invoice.notes` (optional)
++- `GET /invoices?customer_id=` optional filter
++### Deprecated
++- `Invoice.total_cents` — use `totalCents`; removed in 3.0.0
++
+ ## 2.4.1
+ - Fixed: rounding of tax lines
+ 

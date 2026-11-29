@@ -9,7 +9,7 @@ import {
 } from '../src/adapters/mocks.js';
 import { assemblePrompt } from '../src/platform/prompt.js';
 import { groundFindings } from '../src/platform/grounding.js';
-import { estimateCost } from '../src/adapters/llm/pricing.js';
+import { estimateCost, staticPricing } from '../src/adapters/llm/pricing.js';
 
 describe('mock adapters (no network)', () => {
   it('MockGitClient.diff parses into hunks with new line numbers', async () => {
@@ -103,5 +103,18 @@ describe('pricing / cost discipline', () => {
   it('estimates cost for known models and returns null for unknown', () => {
     expect(estimateCost('gpt-4o-mini', 1_000_000, 0)).toBeCloseTo(0.15, 5);
     expect(estimateCost('some-future-model', 1000, 1000)).toBeNull();
+  });
+
+  it('dated snapshot ids price as their base model', () => {
+    expect(estimateCost('gpt-4.1-2025-04-14', 1_000_000, 0)).toBeCloseTo(2.0, 5);
+    expect(estimateCost('claude-haiku-4-5-20251001', 0, 1_000_000)).toBeCloseTo(5.0, 5);
+  });
+
+  it('staticPricing flags table prices as approximate for the model picker', () => {
+    expect(staticPricing('claude-sonnet-5-5')).toEqual({
+      pricing: { promptPerM: 2, completionPerM: 10 },
+      pricingApprox: true,
+    });
+    expect(staticPricing('gpt-realtime')).toEqual({});
   });
 });

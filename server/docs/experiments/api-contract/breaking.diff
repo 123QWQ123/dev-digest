@@ -1,0 +1,87 @@
+diff --git a/src/contracts/invoice.ts b/src/contracts/invoice.ts
+index 1a2b3c4..5d6e7f8 100644
+--- a/src/contracts/invoice.ts
++++ b/src/contracts/invoice.ts
+@@ -1,14 +1,14 @@
+ import { z } from 'zod';
+ 
+-export const InvoiceStatus = z.enum(['draft', 'sent', 'paid', 'void']);
++export const InvoiceStatus = z.enum(['draft', 'sent', 'paid', 'overdue']);
+ 
+ export const Invoice = z.object({
+   id: z.string().uuid(),
+   number: z.string(),
+-  total_cents: z.number().int(),
++  totalCents: z.number().int(),
+   currency: z.string().length(3),
+   status: InvoiceStatus,
+-  due_date: z.string(),
++  due_date: z.string().nullable(),
+   customer_id: z.string().uuid(),
+ });
+ export type Invoice = z.infer<typeof Invoice>;
+diff --git a/src/routes/invoices.ts b/src/routes/invoices.ts
+index 2b3c4d5..6e7f8a9 100644
+--- a/src/routes/invoices.ts
++++ b/src/routes/invoices.ts
+@@ -1,24 +1,25 @@
+ import type { FastifyInstance } from 'fastify';
+ import { z } from 'zod';
+ import { Invoice } from '../contracts/invoice.js';
+ import { invoices } from '../db/repository.js';
+ 
+-const ListQuery = z.object({ limit: z.coerce.number().int().max(100).default(50) });
++const ListQuery = z.object({
++  limit: z.coerce.number().int().max(100).default(20),
++  customer_id: z.string().uuid(),
++});
+ 
+ export async function invoiceRoutes(app: FastifyInstance) {
+   app.get('/invoices', {
+     schema: { querystring: ListQuery, response: { 200: z.array(Invoice) } },
+   }, async (req) => invoices.list(req.query));
+ 
+-  app.get('/invoices/:id', {
+-    schema: { params: z.object({ id: z.string().uuid() }), response: { 200: Invoice } },
+-  }, async (req) => invoices.get(req.params.id));
++  app.get('/invoices/:id', async (req) => {
++    const { id } = req.params as { id: string };
++    return invoices.getRow(id);
++  });
+ 
+-  app.get('/invoices/:id/pdf', async (req, reply) => {
+-    reply.type('application/pdf');
+-    return invoices.pdf((req.params as { id: string }).id);
+-  });
++  app.get('/invoices/:id/document', async (req, reply) => {
++    reply.type('application/pdf');
++    return invoices.pdf((req.params as { id: string }).id);
++  });
+ }
+diff --git a/package.json b/package.json
+index 3c4d5e6..7f8a9b0 100644
+--- a/package.json
++++ b/package.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "@acme/billing-api",
+-  "version": "2.4.1",
++  "version": "2.4.2",
+   "type": "module",
+   "private": false,
+   "main": "dist/index.js"
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 4d5e6f7..8a9b0c1 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -1,5 +1,10 @@
+ # Changelog
+ 
++## 2.4.2
++- Fixed: invoice totals now use camelCase like the rest of the API
++- Fixed: renamed the PDF endpoint to /invoices/:id/document
++- Fixed: invoice list is now filtered per customer
++
+ ## 2.4.1
+ - Fixed: rounding of tax lines
+ 
