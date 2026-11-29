@@ -124,9 +124,9 @@
       "cmd": [
         "wait",
         "--text",
-        "3 of 3 enabled"
+        "3 of 7 enabled"
       ],
-      "label": "three linked skills are enabled"
+      "label": "three linked skills are enabled (of the 7 seeded workspace skills: 3 Test Quality + 4 API Contract)"
     },
     {
       "cmd": [
