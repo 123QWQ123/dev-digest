@@ -79,6 +79,22 @@ d('M2 skills (Testcontainers pg)', () => {
     await app.close();
   });
 
+  it('seed links the API Contract Reviewer to its four skills, in order, idempotently', async () => {
+    const app = await makeApp();
+    const agents = (await app.inject({ method: 'GET', url: '/agents' })).json();
+    const ac = agents.find((a: { name: string }) => a.name === 'API Contract Reviewer');
+    expect(ac).toMatchObject({ enabled: true, skill_count: 4 });
+    const names = async () =>
+      (await app.inject({ method: 'GET', url: `/agents/${ac.id}/skills` }))
+        .json()
+        .map((l: { name: string }) => l.name);
+    const expected = ['breaking-change', 'response-schema', 'semver-discipline', 'deprecation-policy'];
+    expect(await names()).toEqual(expected);
+    await seed(pg.handle.db);
+    expect(await names()).toEqual(expected);
+    await app.close();
+  });
+
   it('CRUD, version bump rules, versions list, restore, 409 on duplicate name', async () => {
     const app = await makeApp();
     const created = await app.inject({ method: 'POST', url: '/skills', payload: body('crud-skill') });

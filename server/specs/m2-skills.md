@@ -10,7 +10,7 @@ The DB is the source of truth. Enabled skills are rendered into the review promp
 ## Scope / Non-goals
 - In: skills CRUD, version history and restore, import preview (`.md` / `.zip`),
   per-agent link/enable/order, passing skills into reviews, per-slot prompt token counts in the trace,
-  seeding the Test Quality Reviewer agent and its skills, 30-day usage stats for skills and agents
+  seeding the Test Quality Reviewer and API Contract Reviewer agents and their skills, 30-day usage stats for skills and agents
   (Stats tabs + card lines), a token counter for the editors.
 - Out: skill/agent evals and "Run on evals", the agent CI tab — M6 (needs the eval pipeline); import
   from URL or community catalog; extracted conventions (separate M2 feature); multipart upload.
@@ -80,6 +80,8 @@ and whose skill is enabled. The old `POST /agents/:id/skills` is removed; it had
 - Stats: a run with skills writes `run_skills`; skill and agent stats (incl. list `stats`) match triaged
   findings; a linked-but-disabled skill has pull rate 0 (`test/skills.it.test.ts`).
 - The seed is idempotent: Test Quality Reviewer is linked to 3 skills; `flaky-test-patterns` is imported by hand.
+- API Contract Reviewer is linked to `breaking-change`, `response-schema`, `semver-discipline` and
+  `deprecation-policy`, in that order. Each skill pairs its rule with a ❌ bad / ✅ good example.
 
 ## Open questions
 - Should a run pin skill versions, or always use the latest? Today it uses the latest and the trace records which version ran.

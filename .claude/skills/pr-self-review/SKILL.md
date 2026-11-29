@@ -1,6 +1,7 @@
 ---
 name: pr-self-review
-description: "Pre-PR self-review of ALL local changes (branch vs main + staged, unstaged and untracked files). Routes every changed file to the repo's own skills (UI skills on client files, onion/fastify/drizzle on server files, security on both), runs arch:check/lint/typecheck/check-shared for touched packages, and produces a PASS/BLOCK verdict. Any verified critical finding blocks: a gate stops `gh pr create` and `git push` until the verdict is PASS for exactly the pushed content. Use it before opening a pull request, before pushing a branch, when the gate blocks a push/PR, when the user says 'self-review', 'review my changes', 'ready for PR?', 'check before PR', or when /pr-self-review is invoked."
+description: "Pre-PR self-review of ALL local changes (branch vs main + staged, unstaged and untracked files). Routes every changed file to the repo's own skills (UI skills on client files, onion/fastify/drizzle on server files, security on both), runs arch:check/lint/typecheck/check-shared for touched packages, and produces a PASS/BLOCK verdict. Any verified critical finding blocks: a gate stops `gh pr create` until the verdict is PASS for exactly the branch content. Manual only: run /pr-self-review before opening a pull request or when the gate blocks `gh pr create`."
+disable-model-invocation: true
 argument-hint: "[--quick] [--no-cache]"
 metadata:
   version: "1.0.0"
@@ -89,15 +90,18 @@ and writes the cache, `verdict.json`, `report.md`, and on PASS `pr-body.md`. Exi
 
 ## Gate
 
-`prsr gate` blocks when there is no verdict, when the verdict is BLOCK, or when any reviewable file in the
-commit being pushed differs from the reviewed snapshot. It is wired twice:
-- Claude Code: `.claude/hooks/pr-gate.sh` (PreToolUse on Bash) blocks `gh pr create` and `git push`
-  with exit 2.
-- Terminal: `.githooks/pre-push` (enabled by `scripts/dev.sh` via `git config core.hooksPath .githooks`).
+The skill is **manual** (`disable-model-invocation: true`): the user runs `/pr-self-review`; the agent
+never starts a full review on its own, e.g. before every push.
 
-Pushes to `main`/`master`, branch deletions, and branches whose diff vs main touches only excluded files
-pass. **Bypass** (only when the user explicitly asks): `PR_SELF_REVIEW_SKIP=1 <cmd>` or
-`git push --no-verify`. Never bypass on your own to get past a BLOCK.
+`prsr gate` blocks when there is no verdict, when the verdict is BLOCK, or when any reviewable file at
+HEAD differs from the reviewed snapshot. It is wired once:
+- Claude Code: `.claude/hooks/pr-gate.sh` (PreToolUse on Bash) blocks `gh pr create` with exit 2. When it
+  blocks, the agent asks the user to run `/pr-self-review`.
+
+`git push` is **not** gated, so WIP pushes stay cheap; the PR is the checkpoint. `prsr gate` can also be
+called from a script or CI. Branches `main`/`master`, and branches whose diff vs main touches only
+excluded files, pass. **Bypass** (only when the user explicitly asks): `PR_SELF_REVIEW_SKIP=1 <cmd>`.
+Never bypass on your own to get past a BLOCK.
 `prsr status` shows the current verdict and whether the gate is open for HEAD.
 
 ## Suppressing a false positive

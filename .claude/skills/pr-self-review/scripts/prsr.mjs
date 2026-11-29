@@ -3,8 +3,8 @@
 //   collect [--quick] [--no-cache]   snapshot the branch diff, route files to skills, resolve cache → run.json
 //   checks                           run deterministic checks for touched packages → checks.json
 //   finalize <results.json>          merge skill findings + checks, suppressions, verdict → verdict/report/pr-body
-//   gate [--pre-push]                exit 1 unless the commit(s) being pushed match a PASS verdict
-//   hook                             Claude Code PreToolUse hook (stdin JSON); exit 2 blocks the Bash call
+//   gate                             exit 1 unless HEAD matches a PASS verdict (for scripts/CI)
+//   hook                             Claude Code PreToolUse hook (stdin JSON); exit 2 blocks `gh pr create`
 //   status                           print the current verdict
 // State lives in <repo>/.devdigest/pr-self-review/ (gitignored).
 
@@ -539,7 +539,7 @@ function gateFor(commit) {
   }
   const stale = relevant.filter((f) => !(f in v.snapshot) || v.snapshot[f] !== pushed[f]);
   if (stale.length) {
-    return `verdict is stale: ${stale.length} file(s) in the pushed commit differ from what was reviewed (${stale.slice(0, 5).join(', ')}${stale.length > 5 ? ', …' : ''}). Re-run /pr-self-review (cached files are not re-reviewed).`;
+    return `verdict is stale: ${stale.length} file(s) at HEAD differ from what was reviewed (${stale.slice(0, 5).join(', ')}${stale.length > 5 ? ', …' : ''}). Re-run /pr-self-review (cached files are not re-reviewed).`;
   }
   return null;
 }
@@ -550,47 +550,35 @@ function skipRequested() {
 
 function gate(args) {
   if (skipRequested()) { console.error('pr-self-review: gate skipped (PR_SELF_REVIEW_SKIP=1)'); return; }
-  const targets = [];
-  if (args.includes('--pre-push')) {
-    const stdin = fs.readFileSync(0, 'utf8');
-    for (const line of stdin.split('\n')) {
-      const [localRef, localSha] = line.trim().split(/\s+/);
-      if (!localSha || localSha === ZERO_SHA) continue; // branch deletion
-      if (!localRef.startsWith('refs/heads/')) continue; // tags etc.
-      if (MAIN_BRANCHES.has(localRef.slice('refs/heads/'.length))) continue;
-      targets.push(localSha);
-    }
-  } else {
-    const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']).trim();
-    if (!MAIN_BRANCHES.has(branch)) targets.push('HEAD');
-  }
-  for (const t of targets) {
-    const reason = gateFor(t);
-    if (reason) {
-      console.error(`✗ pr-self-review gate: ${reason}\n  (deliberate bypass: PR_SELF_REVIEW_SKIP=1 or git push --no-verify)`);
-      process.exit(1);
-    }
+  const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']).trim();
+  if (MAIN_BRANCHES.has(branch)) return;
+  const reason = gateFor('HEAD');
+  if (reason) {
+    console.error(`✗ pr-self-review gate: ${reason}\n  (deliberate bypass: PR_SELF_REVIEW_SKIP=1)`);
+    process.exit(1);
   }
 }
 
 // ---------- Claude Code PreToolUse hook --------------------------------------------
+// Only `gh pr create` is gated. `git push` is not: the skill is invoked by hand
+// (`disable-model-invocation: true`), and gating every push would either make the
+// agent run a full review per push or leave it stuck until the user runs one.
 function hook() {
   let input;
   try { input = JSON.parse(fs.readFileSync(0, 'utf8')); } catch { return; }
   const cmd = String(input?.tool_input?.command ?? '');
   const isPr = /\bgh\s+pr\s+create\b/.test(cmd);
-  const isPush = /\bgit\s+push\b/.test(cmd) && !/\s(--delete|-d)\b/.test(cmd);
-  if (!isPr && !isPush) return;
+  if (!isPr) return;
   if (skipRequested() || /\bPR_SELF_REVIEW_SKIP=1\b/.test(cmd)) return;
   const branch = tryGit(['rev-parse', '--abbrev-ref', 'HEAD']);
   if (!branch || MAIN_BRANCHES.has(branch)) return;
   const reason = gateFor('HEAD');
   if (reason) {
-    console.error(`pr-self-review gate blocked \`${isPr ? 'gh pr create' : 'git push'}\`: ${reason}\n` +
-      'Run the pr-self-review skill (/pr-self-review). Do not bypass the gate unless the user explicitly asks.');
+    console.error(`pr-self-review gate blocked \`gh pr create\`: ${reason}\n` +
+      'The skill is manual: ask the user to run /pr-self-review. Do not bypass the gate unless the user explicitly asks.');
     process.exit(2);
   }
-  if (isPr && !/\s(--body|--body-file|-b|-F|--fill|--fill-first|--fill-verbose)\b/.test(cmd) && fs.existsSync(P.body)) {
+  if (!/\s(--body|--body-file|-b|-F|--fill|--fill-first|--fill-verbose)\b/.test(cmd) && fs.existsSync(P.body)) {
     process.stdout.write(JSON.stringify({
       hookSpecificOutput: {
         hookEventName: 'PreToolUse',

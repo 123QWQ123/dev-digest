@@ -7,8 +7,9 @@ import {
   SECURITY_REVIEWER_PROMPT,
   PERFORMANCE_REVIEWER_PROMPT,
   TEST_QUALITY_REVIEWER_PROMPT,
+  API_CONTRACT_REVIEWER_PROMPT,
 } from './seed-prompts.js';
-import { TEST_QUALITY_SKILLS } from './seed-skills.js';
+import { API_CONTRACT_SKILLS, TEST_QUALITY_SKILLS, type SeedSkill } from './seed-skills.js';
 
 /** Default provider/model for the built-in reviewer agents. */
 const DEFAULT_PROVIDER = 'openrouter' as const;
@@ -20,10 +21,11 @@ const DEFAULT_MODEL = 'deepseek/deepseek-v4-flash';
  *
  * Seeds: default workspace + system user + membership, default settings,
  * demo repo (acme/payments-api), PR #482 with files/commits, a sample review
- * with a few findings, and the four built-in agents (General + Security +
- * Performance + Test Quality), all on the default openrouter/deepseek-v4-flash
- * provider+model. M2: the Test Quality skills, linked to the Test Quality
- * Reviewer on first seed only (later user edits to the links are kept).
+ * with a few findings, and the five built-in agents (General + Security +
+ * Performance + Test Quality + API Contract), all on the default
+ * openrouter/deepseek-v4-flash provider+model. M2: the Test Quality and API
+ * Contract skills, each set linked to its agent on first seed only (later user
+ * edits to the links are kept).
  *
  * Later milestones populate the other tables (conventions, memory, eval, …)
  * once their features are built — they start empty here.
@@ -179,7 +181,7 @@ export async function seed(db: Db): Promise<{ workspaceId: string; userId: strin
     ]);
   }
 
-  // ---- built-in agents (the three starter presets) ----
+  // ---- built-in agents ----
   // Prompt bodies live in ./seed-prompts.ts (mirrored in docs/agent-prompts/*.md).
   const seedAgents: Array<typeof t.agents.$inferInsert> = [
     {
@@ -226,6 +228,18 @@ export async function seed(db: Db): Promise<{ workspaceId: string; userId: strin
       version: 1,
       createdBy: userId,
     },
+    {
+      workspaceId,
+      name: 'API Contract Reviewer',
+      description:
+        'Catches breaking API changes, response-schema drift, wrong version bumps and removals without deprecation.',
+      provider: DEFAULT_PROVIDER,
+      model: DEFAULT_MODEL,
+      systemPrompt: API_CONTRACT_REVIEWER_PROMPT,
+      enabled: true,
+      version: 1,
+      createdBy: userId,
+    },
   ];
   for (const a of seedAgents) {
     const [existing] = await db
@@ -235,7 +249,8 @@ export async function seed(db: Db): Promise<{ workspaceId: string; userId: strin
     if (!existing) await db.insert(t.agents).values(a);
   }
 
-  await seedTestQualitySkills(db, workspaceId);
+  await seedAgentSkills(db, workspaceId, 'Test Quality Reviewer', TEST_QUALITY_SKILLS);
+  await seedAgentSkills(db, workspaceId, 'API Contract Reviewer', API_CONTRACT_SKILLS);
 
   return { workspaceId, userId };
 }
@@ -262,14 +277,19 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 }
 
 /**
- * M2 — seed the Test Quality skills (v1 snapshot each) and link them, in order,
- * to the Test Quality Reviewer. Idempotent: skills are matched by name, and the
- * links are written only while the agent has none, so re-seeding never undoes
- * what the user changed in the Skills tab.
+ * M2 — seed an agent's built-in skills (v1 snapshot each) and link them, in
+ * order, to that agent. Idempotent: skills are matched by name, and the links
+ * are written only while the agent has none, so re-seeding never undoes what
+ * the user changed in the Skills tab.
  */
-async function seedTestQualitySkills(db: Db, workspaceId: string): Promise<void> {
+async function seedAgentSkills(
+  db: Db,
+  workspaceId: string,
+  agentName: string,
+  skills: SeedSkill[],
+): Promise<void> {
   const skillIds: string[] = [];
-  for (const s of TEST_QUALITY_SKILLS) {
+  for (const s of skills) {
     let [row] = await db
       .select({ id: t.skills.id })
       .from(t.skills)
@@ -300,7 +320,7 @@ async function seedTestQualitySkills(db: Db, workspaceId: string): Promise<void>
   const [agent] = await db
     .select({ id: t.agents.id })
     .from(t.agents)
-    .where(and(eq(t.agents.workspaceId, workspaceId), eq(t.agents.name, 'Test Quality Reviewer')));
+    .where(and(eq(t.agents.workspaceId, workspaceId), eq(t.agents.name, agentName)));
   if (!agent) return;
   const [anyLink] = await db
     .select({ skillId: t.agentSkills.skillId })

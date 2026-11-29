@@ -6,6 +6,7 @@
      resolve contradictions. Versioned in git — revert a bad wrap-up there. -->
 
 ## What Works
+- 2026-11-29 · Measure a skill's effect with `scripts/skills-experiment.ts <fixture> <reps>`: the seeded prompt through the real `reviewPullRequest` (grounding + score) on a fixture diff, without/with skills, no DB or GitHub, ~$0.0003/run. Run ≥3 reps per arm: deepseek-v4-flash varies run to run (one run missed a route rename). On the API Contract fixture the base prompt already caught the obvious breaks; skills added only the breaks spelled out in their tables and ❌ examples, plus consistent CRITICAL. So a skill earns its tokens through concrete cases, not by restating the prompt (`docs/skills-control-experiment.md`)
 
 ## What Doesn't Work
 - 2026-11-24 · Fire-and-forget `jobs.enqueue()` without a rejection handler crashed the API on a failed job (e.g. clone of a non-existent repo) — `done.catch(() => {})` in `JobRunner.enqueue`; failure is already persisted on the `jobs` row (`src/platform/jobs.ts:104`)
@@ -24,6 +25,7 @@
 - 2026-11-27 · Before inventing a contract, grep `vendor/shared/contracts/` — later milestones are pre-declared there (e.g. M7 `AgentStats` for `GET /agents/:id/stats` in `observability.ts`, `eval_cases.owner_kind='skill'`). A same-named new schema in another contract file breaks `index.ts` `export *` with TS2308 (`src/vendor/shared/contracts/observability.ts:96`)
 - 2026-11-28 · A module that calls `llm.completeStructured` directly must wrap it: a provider error (429 no credits, timeout, bad JSON) otherwise reaches the global handler as 500 `internal_error`. Rethrow non-`AppError`s as `ExternalServiceError` (502) with the provider message (`src/modules/conventions/service.ts:178`)
 - 2026-11-28 · Feature-model lookup from another module goes through `settings/index.ts` → `createFeatureModelResolver(container)` (built in `settings/compose.ts`); importing `settings/feature-models.ts` or its repository breaks `onion-no-cross-module-internals` (`src/modules/settings/compose.ts:19`)
+- 2026-11-29 · `seed()` matches built-in agents BY NAME and links an agent's skills only while it has no links. A workspace that already has a hand-made agent with the same name (the dev DB had its own "API Contract Reviewer" with a one-line prompt and its own skills) keeps its prompt and links, and the new seeded skills land unlinked (`agent_count 0`). Re-seeding never fixes this: update that agent by hand (`PUT /agents/:id` + `PUT /agents/:id/skills`) or rename it first (`src/db/seed.ts:254`)
 - 2026-11-28 · Skills with a server-forced `type`/`source` (e.g. `extracted`) use a dedicated service method (`SkillsService.createExtracted`, exported via `skills/index.ts`), not a wider `CreateSkillInput.source` — the public `POST /skills` must not let a client claim `extracted` (`src/modules/skills/service.ts:86`)
 
 ## Tool & Library Notes
@@ -49,6 +51,7 @@
 - 2026-11-28 · Skill card tooltip: `Skill.agent_names` (sorted, any link state) next to `agent_count`, via `array_agg … FILTER (WHERE agents.id IS NOT NULL)` over the LEFT JOIN (`src/modules/skills/repository.ts:76`)
 - 2026-11-28 · Supersedes the tooltip note above ("any link state"): `agent_count`/`agent_names` now count only ticked links (`agent_skills.enabled = true`) — the user saw a skill still "connected" to an agent whose card said 0 skills. Agent `skill_count` additionally drops globally-disabled skills; the skill card doesn't, since its own toggle shows that (`src/modules/skills/repository.ts:76`)
 - 2026-11-28 · Create-agent modal model dropdown (live provider list), static ≈prices for OpenAI/Anthropic models in pickers, `:free` OpenRouter models probed: 8/10 work
+- 2026-11-29 · API Contract Reviewer seeded with 4 skills (`breaking-change`, `response-schema`, `semver-discipline`, `deprecation-policy`, each ❌/✅), with/without-skills experiment Part B; pr-self-review made manual-only (gate on `gh pr create`, not `git push`)
 
 ## Open Questions
 - 2026-11-28 · `skills.it.test.ts` "a review renders only effective skills…" failed once in a full `pnpm test` with `trace.prompt_assembly` undefined (`:305`), passed in isolation and on rerun — likely the trace read races the run under parallel testcontainers load; `waitForPrRuns` returning `done` may precede the trace write (`test/skills.it.test.ts:305`)
