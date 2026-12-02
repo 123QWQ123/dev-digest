@@ -11,6 +11,10 @@ an agent's behaviour; this page does not repeat it.
 | `researcher` | Answers one concrete question from the repo or external sources, with evidence | sonnet | No | No (prompt rules only) | question → research report (message) | [researcher.md](researcher.md) |
 | `planner` | Turns a task into a Development Plan; never changes code | opus | Only `docs/plans/*.md` | Yes | task → plan file + plan text | [planner.md](planner.md) |
 | `implementer` | Executes an approved plan with tests and checks | sonnet | Code and tests (not `.claude/`, CI, lockfiles, `.env`) | Yes | plan file → code, tests, plan log, report | [implementer.md](implementer.md) |
+| `test-writer` | Writes behaviour tests for client UI and server / reviewer-core | sonnet | Test files only | Yes | target + source of behaviour → tests, Test Report | [test-writer.md](test-writer.md) |
+| `architecture-reviewer` | Checks architectural boundaries of a change, findings with evidence | opus | No | Yes | diff base or paths → Architecture Review (message) | [architecture-reviewer.md](architecture-reviewer.md) |
+| `plan-verifier` | Checks finished code against every plan item and referenced spec | opus | No | Yes | plan path → Plan Verification (message) | [plan-verifier.md](plan-verifier.md) |
+| `doc-writer` | Documents implemented features with Mermaid diagrams in the right docs section | sonnet | Markdown in the section map only | Yes | plan / report / materials → docs, Documentation Report | [doc-writer.md](doc-writer.md) |
 
 The `model:` in an agent file is used as is. When an agent sets no model, the main session asks the
 user which model to use.
@@ -24,18 +28,30 @@ task ──► planner ──► docs/plans/<date>-<slug>.md  (Status: DRAFT)
                      implementer ──► code + tests, Implementation log in the plan, report
                           │
                           ▼
-       architecture review / security review (separate agents, not in this folder yet)
+                     test-writer (optional) ──► extra behaviour tests, Test Report
+                          │
+                          ▼
+                     plan-verifier ──► verdict per plan item, missing / extra lists
+                          │
+                          ▼
+                     architecture-reviewer ──► boundary findings
+                     (security review: separate agent, not in this folder yet)
+                          │
+                          ▼
+                     doc-writer (optional) ──► docs for the implemented feature
                           │
                           ▼
               user runs /pr-self-review ──► PR
 ```
 
 `researcher` sits outside the pipeline. The main session calls it for fact-finding questions.
-None of the three agents can spawn other agents.
+None of the seven agents can spawn other agents. Agents return reports to the main session; only
+the implementer (or the main session) writes to a plan. The main session appends a one-line summary
+of each test-writer / plan-verifier report to the plan's Implementation log.
 
 ## Shared skill map
 
-`planner` and `implementer` use one file → skill map: the canonical
+`planner`, `implementer` and `test-writer` use one file → skill map: the canonical
 [`../skills/pr-self-review/routing.json`](../skills/pr-self-review/routing.json). The same map is used
 later by `/pr-self-review`, so a plan, its implementation and the review all follow the same skills.
 
@@ -44,6 +60,10 @@ later by `/pr-self-review`, so a plan, its implementation and the review all fol
 | `planner` | Preloads `onion-architecture` and `frontend-architecture`. Reads every other assigned skill's `.claude/skills/<name>/SKILL.md`, plus any linked reference file relevant to the task. Writes the skill set into each task's "Skills" line and lists the skill files it read in the plan's "Context read" table. Cannot invoke skills. |
 | `implementer` | Preloads the same two skills. Invokes every other covering skill through the Skill tool before editing. The plan's "Skills" line is the minimum, not the limit. |
 | both | Never use `pr-self-review` or `engineering-insights`; the implementer also never uses `code-review`. `security` is secure-coding guidance, not a review. |
+| `test-writer` | Invokes the test skills from `routing.json` through the Skill tool: `react-testing-library` for client tests, `typescript-expert` for server / reviewer-core tests, + `zod` for files importing zod. |
+| `architecture-reviewer` | Preloads `onion-architecture` and `frontend-architecture`; reads their reference files when a case needs them. No Skill tool. |
+| `plan-verifier` | None: it checks the plan, not skill compliance (that is `/pr-self-review`). |
+| `doc-writer` | Preloads `mermaid-diagram`. No Skill tool. |
 
 ## Agents
 
@@ -111,13 +131,98 @@ later by `/pr-self-review`, so a plan, its implementation and the review all fol
   contract change is needed; the plan contradicts the code, a spec or `INSIGHTS.md`; a check still
   fails after 3 fix attempts; an unrelated pre-existing failure blocks verification.
 
+### test-writer
+
+- **Responsibility:** behaviour tests for client UI (React Testing Library + Vitest) and backend
+  (server Vitest + Fastify `inject`, reviewer-core Vitest), from a spec, a plan task or a bug
+  description. Expected values come from that source, not from current output; each test is seen red
+  for the right reason. No product code, no weakened assertions, no new dependencies.
+- **Model:** sonnet.
+- **Permissions:**
+  - tools: Read, Grep, Glob, Edit, Write, Bash, Skill; disallowed: Agent, WebFetch, WebSearch,
+    NotebookEdit; `permissionMode: acceptEdits`;
+  - hook: writes only test files (`client/src/**/*.test.ts(x)`, `client/src/test/**` except
+    `setup.ts`, `server/test/**`, `server/src/**/*.test.ts`, `reviewer-core/test/**`,
+    `reviewer-core/src/**/*.test.ts`); no shell file mutation, scripts, builds, `--fix`, `-u`,
+    `--update`, `--watch`.
+- **Input:** target, source of expected behaviour, package. Missing → clarifying questions.
+- **Output:** test files and a Test Report: sources, tests → behaviour → what breaks them, seen red,
+  commands with output, skills, suspected product bugs, escalations, not covered.
+- **Stops when:** no source of behaviour; a red test exposes a product bug; a product change or
+  dependency is needed; the check needs Docker or a stack that is not available.
+
+### architecture-reviewer
+
+- **Responsibility:** read-only review of a change's architectural boundaries: onion rings in server,
+  `frontend-architecture` rules in client, cross-package rules from `CLAUDE.md`. Runs `arch:check`
+  first, then a manual pass for what the tool cannot see. Not security, plan compliance or style.
+- **Model:** opus.
+- **Permissions:**
+  - tools: Read, Grep, Glob, Bash; disallowed: Write, Edit, NotebookEdit, Agent, WebFetch, WebSearch,
+    Skill;
+  - hook: no writes; shell allowlist (read commands, read-only git, `pnpm arch:check`,
+    `pnpm depcruise … --output-type err|json`, `check-shared.sh` without `--fix`); never the baseline.
+- **Input:** diff base (default `merge-base origin/main`) or paths; optionally plan section 9 and the
+  implementer's notes for reviewers.
+- **Output:** Architecture Review as its final message: tool results, findings (severity
+  `critical|major|minor` per the `/pr-self-review` rubric, new or pre-existing, tool or manual,
+  `file:line`, quoted line, rule, why, confidence), cross-package checks, unverified, out of scope.
+- **Stops when:** no scope; empty diff ("nothing to review"). A tool that cannot run is reported as
+  unverified, never installed.
+
+### plan-verifier
+
+- **Responsibility:** verify, item by item, that finished code satisfies a plan and the specs it
+  references: done criteria, each task's Files / Change / Acceptance / Verify, the test plan, spec
+  requirements. Forward pass finds missing items; backward pass lists unplanned changes. No fixes,
+  advice, or judgement of the plan.
+- **Model:** opus — a different model from the sonnet implementer it checks.
+- **Permissions:**
+  - tools: Read, Grep, Glob, Bash; disallowed: Write, Edit, NotebookEdit, Agent, WebFetch, WebSearch,
+    Skill;
+  - hook: no writes; shell allowlist as architecture-reviewer plus `typecheck`, `test`, `lint`,
+    `pnpm vitest run` without `--fix`, `-u`, `--update`, `--watch`, plus `bash -n <file>` and the hook
+    self-test (for plans that change the hook).
+- **Input:** a plan path with Status `IN PROGRESS`, `DONE` or `BLOCKED`; diff base.
+- **Output:** Plan Verification as its final message: verdict per item (`met`, `partially met`,
+  `not met`, `cannot verify`) with evidence and method, missing, outside plan, commands run, what
+  could not be verified, out of scope. `met` always has evidence from this session.
+- **Stops when:** no plan, no items, Status `DRAFT` / `APPROVED`, or no diff base.
+
+### doc-writer
+
+- **Responsibility:** documentation of implemented features from a plan, report or other materials,
+  with Mermaid diagrams, in the right section. Documents the code, not the plan; links to sources of
+  truth instead of copying; one Diátaxis type per document; ADR only for an explicit decision with
+  alternatives.
+- **Model:** sonnet.
+- **Permissions:**
+  - tools: Read, Grep, Glob, Edit, Write, Bash; disallowed: Agent, WebFetch, WebSearch, NotebookEdit,
+    Skill; `permissionMode: acceptEdits`;
+  - hook: writes only `.md` in the section map (`README.md`, `<pkg>/README.md`,
+    `server/src/modules/<m>/README.md`, `<pkg>/docs/**`); never specs, plans, agent prompts,
+    `INSIGHTS.md`, `AGENTS.md`, `CLAUDE.md` or `.claude/`; read-only shell.
+- **Input:** a plan, Implementation Report, Plan Verification or other materials about an implemented
+  feature.
+- **Output:** Markdown files and a Documentation Report: files → section → type, diagrams, facts with
+  `path:line`, plan-vs-code mismatches, proposed sections and `AGENTS.md` lines, not documented.
+- **Stops when:** no materials or the feature is not implemented. A missing section or an
+  unconfirmed fact is reported, not created.
+
 ## Guard hook
 
 [`../hooks/agent-guard.sh`](../hooks/agent-guard.sh) is a `PreToolUse` hook wired through the `hooks:`
-field in the frontmatter of `planner.md` and `implementer.md`, with the argument `planner` or
-`implementer`.
+field in the frontmatter of every agent except `researcher`, with the agent's role as its argument.
 
 - It applies **only inside those subagents**. The main session's git, push and PR flow is not affected.
+- An unknown or empty role is blocked (fail-closed).
+- Common blocks for all roles: git writes, `gh`, Docker and DB, dependency changes, `pnpm exec`,
+  `arch:baseline`, `PR_SELF_REVIEW_SKIP`, `sudo` / `curl` / `wget`.
+- Read-only roles (`architecture-reviewer`, `plan-verifier`, `doc-writer` in the shell) use an
+  **allowlist**: each command segment must start with an allowed read command, with no command
+  substitution and no redirection to files; package scripts are allowed per role.
+- Self-test: `bash .claude/hooks/tests/agent-guard.test.sh` (table of allow / block cases for all
+  six roles, including planner and implementer regressions).
 - Exit code 2 blocks the tool call, and the subagent sees the reason.
 - It matches command text against patterns. That stops accidental misuse, but it is not a sandbox: a
   deliberately obfuscated command can slip through.
@@ -145,18 +250,58 @@ External pages were consulted on 2026-12-02. The "Agent" column shows whose rule
 | Onion layering enforced by `pnpm arch:check`; never `arch:baseline` | both | [`../skills/onion-architecture/`](../skills/onion-architecture/), [`../skills/frontend-architecture/`](../skills/frontend-architecture/) |
 | File → skill map shared with the review | both | [`../skills/pr-self-review/routing.json`](../skills/pr-self-review/routing.json) |
 
+## Sources behind the test-writer, architecture-reviewer, plan-verifier and doc-writer rules
+
+Consulted on 2026-12-02 by four independent research runs. All four agents also rest on the
+Claude Code rows above (tool allowlists, hooks as the real limit, fresh context, short description).
+
+| Rule | Agent | Source |
+|---|---|---|
+| Limits are enforced by Claude Code, not requested in the prompt; ask for the command and its output as evidence; bound the scope so the agent does not test impossible cases; reproduce a bug with a failing test first | test-writer | [Claude Code: Best practices](https://code.claude.com/docs/en/best-practices) |
+| Test like the user: DOM, not component instances; query priority role → label → … → test id | test-writer | [Testing Library: Guiding principles](https://testing-library.com/docs/guiding-principles/), [Query priority](https://testing-library.com/docs/queries/about/#priority) |
+| Implementation-detail tests give false negatives and false positives | test-writer | [K. C. Dodds: Testing implementation details](https://kentcdodds.com/blog/testing-implementation-details) (secondary) |
+| Fastify: build without `listen`, `inject`, `close` | test-writer | [Fastify: Testing guide](https://fastify.dev/docs/latest/Guides/Testing/) |
+| Coverage is not quality: 100% coverage with a 4% mutation score; tests must catch real faults | test-writer | [MutGen, arXiv 2506.02954](https://arxiv.org/abs/2506.02954), [Meta ACH, arXiv 2501.12862](https://arxiv.org/abs/2501.12862), [Meta Engineering blog](https://engineering.fb.com/2025/02/05/security/revolutionizing-software-testing-llm-powered-bug-catchers-meta-ach/) |
+| Known failure modes of generated tests (asserting current buggy behaviour, tests that skip the core logic) | test-writer | [arXiv 2603.23443](https://arxiv.org/pdf/2603.23443), [arXiv 2410.21136](https://arxiv.org/pdf/2410.21136v1) (low–medium confidence, read via search excerpts) |
+| Tests verify correctness, they do not define the solution; report a wrong test instead of working around it | test-writer | [Claude: Prompting best practices](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices) |
+| Dependencies point only inward; only simple data structures cross boundaries | architecture-reviewer | [R. Martin: The Clean Architecture](https://blog.cleancoder.com/uncle-bob/2012/08/13/the-clean-architecture.html) |
+| Core depends on abstractions, the database is external; ports and adapters; no adapter depends on another | architecture-reviewer | [J. Palermo: The Onion Architecture](https://jeffreypalermo.com/2008/07/the-onion-architecture-part-1/), [A. Cockburn: Hexagonal architecture](https://alistair.cockburn.us/hexagonal-architecture/), [ArchUnit user guide](https://www.archunit.org/userguide/html/000_Index.html) |
+| Rules as forbidden / allowed dependencies; a baseline separates new from known violations | architecture-reviewer | [dependency-cruiser: rules reference](https://github.com/sverweij/dependency-cruiser/blob/main/doc/rules-reference.md), [CLI](https://github.com/sverweij/dependency-cruiser/blob/main/doc/cli.md) |
+| A fitness function is an objective pass / fail check of an architectural aim, so the tool runs first | architecture-reviewer | [Thoughtworks: Fitness function-driven development](https://www.thoughtworks.com/en-us/insights/articles/fitness-function-driven-development) |
+| Explain why; label severity; design first; read whole files; do not accept changes that degrade code health | architecture-reviewer | [Google eng-practices: Comments](https://google.github.io/eng-practices/review/reviewer/comments.html), [What to look for](https://google.github.io/eng-practices/review/reviewer/looking-for.html) |
+| Verification (meets the requirements) is distinct from validation (right product); methods test, analysis, inspection, demonstration | plan-verifier | [NASA SE Handbook 2.4](https://www.nasa.gov/reference/2-4-distinctions-between-product-verification-and-product-validation/), [NASA SP-2016-6105](https://www.nasa.gov/sites/default/files/atoms/files/nasa_systems_engineering_handbook_0.pdf), [IEEE 1012 (scope)](https://standards.ieee.org/ieee/1012/7324) |
+| Forward and backward traceability | plan-verifier | [Requirements traceability](https://en.wikipedia.org/wiki/Requirements_traceability) (secondary) |
+| Evidence first, retract claims without a quote, allow "I don't know" | plan-verifier | [Claude: Reduce hallucinations](https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations) |
+| Fixed, checkable grader output; grade with a different model than the generator | plan-verifier | [Claude: Develop tests](https://platform.claude.com/docs/en/test-and-evaluate/develop-tests) |
+| LLM judges show position, verbosity and self-preference bias | plan-verifier | [Zheng et al., arXiv 2306.05685](https://arxiv.org/abs/2306.05685), [Gu et al., arXiv 2411.15594](https://arxiv.org/pdf/2411.15594) |
+| One documentation type per document; no empty sections in advance | doc-writer | [Diátaxis](https://diataxis.fr/start-here/), [Diátaxis compass](https://diataxis.fr/compass/), [How to use Diátaxis](https://diataxis.fr/how-to-use-diataxis/) |
+| Docs as code; active voice, present tense, no future features | doc-writer | [Write the Docs: Docs as code](https://www.writethedocs.org/guide/docs-as-code/), [Google style highlights](https://developers.google.com/style/highlights), [Google: Tense](https://developers.google.com/style/tense) |
+| C4 levels, named elements and labelled arrows; ADR structure and statuses | doc-writer | [C4 model](https://c4model.com/), [C4 checklist](https://c4model.com/diagrams/checklist), [M. Nygard: Documenting architecture decisions](https://www.cognitect.com/blog/2011/11/15/documenting-architecture-decisions), [adr.github.io](https://adr.github.io/), [arc42](https://docs.arc42.org/home/) |
+| Diagram type by content; diagrams as text next to the docs | doc-writer | [Mermaid](https://mermaid.js.org/intro/), [Sequence](https://mermaid.js.org/syntax/sequenceDiagram.html), [State](https://mermaid.js.org/syntax/stateDiagram.html), [ER (experimental)](https://mermaid.js.org/syntax/entityRelationshipDiagram.html) |
+
 **Our own design choices, not taken from a source:**
-- the exact tool sets and the blocked command and path lists in the guard hook;
-- one `routing.json` as the skill map for planning, implementation and review;
-- the plan Status lifecycle and the Implementation log;
+- the exact tool sets and the blocked command and path lists in the guard hook, the read-only
+  allowlist, fail-closed roles and the hook self-test;
+- one `routing.json` as the skill map for planning, implementation, tests and review;
+- the plan Status lifecycle and the Implementation log; only the implementer or the main session
+  writes to a plan;
 - the rule to stop after 3 failed fix attempts;
-- the model choice (opus for planning, sonnet for implementation and research).
+- the model choice (opus for planning, plan verification and architecture review; sonnet for
+  implementation, tests, docs and research);
+- test-writer: no temporary mutation of product code, no MSW, unit tests by default;
+- architecture-reviewer: tool first, then a manual pass; findings marked tool or manual; no quote →
+  unverified; severity scale taken from `/pr-self-review`;
+- plan-verifier: the four-value verdict scale, the backward pass as a scope-creep check, no fixes,
+  an explicit "out of scope" section;
+- doc-writer: the section map, "document the code, not the plan", "link, don't copy", about 10–15
+  nodes per diagram, no new sections without the user.
 
 ## Adding or changing an agent
 
 1. Keep the frontmatter minimal and least-privilege. Disallow `Agent` unless the agent really needs to
    delegate.
 2. Give the agent a fixed output format and explicit stop conditions.
-3. Enforce hard limits with a hook as well as the prompt. Test the hook directly and in a live run,
-   after a restart.
+3. Enforce hard limits with a hook as well as the prompt. Add a role to `agent-guard.sh` and allow /
+   block cases to `../hooks/tests/agent-guard.test.sh`, run it, then test in a live run after a
+   restart.
 4. Update the table and the agent's section on this page.

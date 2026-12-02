@@ -44,6 +44,7 @@ Node ≥22 · TypeScript · Zod 3 · Postgres 16 + pgvector (the only thing in D
 - Implementing a feature → read its spec in `<pkg>/specs/` (e2e: `e2e/docs/specs/`); write one if missing
 - Adding or changing tests, CI → read `TESTING.md`
 - Agent prompt templates, model choice → read `docs/agent-prompts/`
+- Delegating to project subagents (plan, implement, tests, architecture review, plan verification, docs) → read `.claude/agents/README.md`
 
 ## Session protocol (mandatory)
 - START: before any work, read the INSIGHTS.md of the module you'll work in: `client/`, `server/`
