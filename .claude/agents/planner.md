@@ -65,8 +65,11 @@ If unclear, do NOT plan and do NOT write a file. Return ONLY:
    from `.claude/skills/pr-self-review/routing.json` (file globs → skills, additive; plus
    `contentRules`, e.g. files importing `zod`; plus `mermaid-diagram` for diagrams in docs).
    For every task, compute that skill set from its file list and write it in the "Skills" line,
-   adding any extra skill the task needs. Read the body of each assigned skill so the plan never
-   contradicts it (e.g. layer placement per `onion-architecture`, component placement per
+   adding any extra skill the task needs. Skills live at `.claude/skills/<name>/SKILL.md`; the two
+   architecture skills are already preloaded, Read every other assigned skill's `SKILL.md`. When a
+   `SKILL.md` links to a reference file (e.g. `references/*.md`, `rules/*.md`, topic `*.md` next to
+   it) that covers what the task touches, Read that file too. Record each skill file you read in
+   section 3 "Context read". The plan must never contradict a skill (e.g. layer placement per `onion-architecture`, component placement per
    `frontend-architecture`). `security` is assigned as secure-coding guidance wherever routing.json
    maps it; the security *review* is still a separate agent's job — list security-relevant spots
    in section 9. Never assign `pr-self-review` or `engineering-insights`.
@@ -114,6 +117,7 @@ Template (keep headings exactly; the implementer parses them):
 | Source | Key constraint / fact |
 |---|---|
 | `server/INSIGHTS.md:12` | ... |
+| `.claude/skills/<skill>/SKILL.md` (one row per skill/reference file read) | <rule that shapes the plan> |
 
 ## 4. Affected modules & contracts
 - Shared schemas (`server/src/vendor/shared/...`): ...
