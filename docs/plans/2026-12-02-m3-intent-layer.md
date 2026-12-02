@@ -1,9 +1,9 @@
 # Development Plan: M3 Intent Layer (derived PR intent, intent-aware prompt, safe scope filter)
 
-- Status: DRAFT        <!-- DRAFT → APPROVED (by user) → IN PROGRESS → DONE / BLOCKED -->
-- Revision: 1
+- Status: APPROVED     <!-- DRAFT → APPROVED (by user) → IN PROGRESS → DONE / BLOCKED -->
+- Revision: 2 (2026-12-03: user decisions — intent cost counts in `totalPrCost`; no e2e; plan approved)
 - Date: 2026-12-02
-- Modules: server | client | reviewer-core   (e2e: none unless decided, see §8)
+- Modules: server | client | reviewer-core   (e2e: none — user decision 2026-12-03)
 
 Source of truth for scope: the approved design
 `~/.claude/plans/pasted-content-id-de2a-mighty-parrot-of-2c0943bd-4c17-4d47-82d2-e9105a85f0df.md`
@@ -66,7 +66,8 @@ Done criteria:
   - Wiring the unused `platform/model-router.ts` (`TaskKind 'intent'`) — design §5.
   - Fetching external links (Jira, Notion, …) — recorded as `unresolved` only.
   - PR Brief (M5) composition; `PrBrief.intent` keeps its current shape.
-  - Counting intent cost in `totalPrCost` and an e2e flow — open decisions (§8, final list).
+  - e2e flow for the intent card — out of scope (user decision 2026-12-03).
+  - Intent cost IS counted in the PR total (`totalPrCost`) — user decision 2026-12-03, task T10a.
   - Any change to the `INJECTION_GUARD` text or to grounding rules.
 
 ## 3. Context read
@@ -213,7 +214,9 @@ Done criteria:
 - `pr_intent` ADD: `head_sha text NOT NULL`, `derived_at timestamptz NOT NULL DEFAULT now()`,
   `confidence text NOT NULL`, `sources jsonb NOT NULL DEFAULT '[]'`, `prompt_tokens jsonb NOT NULL DEFAULT '{}'`,
   `provider text NOT NULL`, `model text NOT NULL`, `tokens_in integer NOT NULL DEFAULT 0`,
-  `tokens_out integer NOT NULL DEFAULT 0`, `cost_usd double precision` (NULL = unknown).
+  `tokens_out integer NOT NULL DEFAULT 0`, `cost_usd double precision` (NULL = unknown; last derivation),
+  `cost_usd_total double precision` (NULL = no known cost yet; sum of the known `cost_usd` of EVERY derivation of
+  this PR, re-derivations included — `pr_intent` is upserted, so without it earlier spend would be lost).
   Migration starts with `DELETE FROM "pr_intent";` (derived cache; `upsertIntent` has no callers, so the table
   is empty — the delete only guards the NOT NULL adds).
 - `findings` ADD `scope text` (NULL; values `in|out`, TS enum via `text(..., { enum })`, no DB CHECK — repo convention).
@@ -232,7 +235,7 @@ Done criteria:
 - Files: `server/specs/m3-intent.md` (new), `reviewer-core/specs/m3-intent-prompt.md` (new),
   `client/specs/m3-intent-card.md` (new)
 - Change: copy the drafts from §10 (decisions included: safe filter, low-confidence skip, no-intent →
-  scope null, score recompute, cost not in `totalPrCost` pending decision).
+  scope null, score recompute, intent cost counted in `totalPrCost` via `pr_intent.cost_usd_total`).
 - Skills: — (markdown; `routing.json` excludes `**/*.md`)
 - Depends on: —
 - Acceptance: three files exist with Goal · Scope/Non-goals · Behaviour · Acceptance · Open questions;
@@ -330,7 +333,7 @@ Done criteria:
 ### T6 [server] Schema + migration 0016 — DB MIGRATION
 - Files: `server/src/db/schema/reviews.ts` (edit), `server/src/db/migrations/0016_*.sql` + `meta/*` (new,
   generated)
-- Change: columns from §4 "DB tables"; `findings.scope: text('scope', { enum: ['in','out'] })`;
+- Change: columns from §4 "DB tables" (incl. `cost_usd_total`); `findings.scope: text('scope', { enum: ['in','out'] })`;
   `reviews.outOfScopeDropped`; `pr_intent` columns with `$type<IntentSource[]>()` / `$type<Record<string,number>>()`.
   Run `pnpm db:generate`, then prepend `DELETE FROM "pr_intent";--> statement-breakpoint` to the new SQL
   (new file, not an existing migration). Do not run `db:migrate` (agent-guard blocks it; integration tests
@@ -414,7 +417,9 @@ Done criteria:
       `AppError('llm_key_missing', …, 422, {provider})`), `completeStructured({ schema: IntentResult,
       schemaName: INTENT_SCHEMA_NAME, requireParameters: true, temperature, maxTokens })` wrapped like
       `conventions/service.ts:179` (status 404 → hint "no endpoint for strict structured output; pick another
-      model in Settings → Models"), `clampIntent`, `finalConfidence`, upsert, pino log (refs/tokens/cost only).
+      model in Settings → Models"), `clampIntent`, `finalConfidence`, upsert (`cost_usd_total` = previous total + new known `cost_usd`; a NULL new
+      cost leaves the total unchanged; first known cost starts it — single SQL upsert, no read-modify-write race),
+      pino log (refs/tokens/cost only).
   - Routes: `GET`/`POST /pulls/:id/intent` with `IdParams`, `z.preprocess(v => v ?? {}, IntentDeriveInput)`,
     response schemas `PrIntent.nullable()` / `PrIntent`, POST rate limit `{max:10,'1 minute'}`.
   - Compose: module-level `inFlight` map; `createIntentService(container, log)` with explicit getters
@@ -428,6 +433,22 @@ Done criteria:
   two concurrent force POSTs → one 409; LLM request has `requireParameters: true`; pino/log captures and the
   stored `sources` contain no description/issue/plan text.
 - Verify: `cd server && pnpm vitest run intent && pnpm arch:check && pnpm typecheck`
+
+### T10a [server] PR total cost includes intent derivations (user decision 2026-12-03)
+- Files: `server/src/modules/pulls/repository.ts` (edit: `listRunCosts` — or a sibling `listIntentCosts(prIds)` —
+  also returns one `RunCostRow { prId, costUsd: pr_intent.cost_usd_total }` per PR with an intent row,
+  workspace-scoped via `pull_requests`), `server/src/modules/pulls/status.ts` (doc comment of `totalPrCost`:
+  "runs + intent derivations"; the function itself stays pure and unchanged), `server/test/` pulls cost tests (edit).
+- Change: `withRollups` (`pulls/service.ts:113`) feeds run rows AND intent rows into `totalPrCost`. NULL-vs-0
+  rule unchanged (`server/INSIGHTS.md` 2026-11-24/25): NULL intent total adds nothing and never turns a known
+  sum into 0; a PR with only an intent cost shows that cost. No import of the `intent` module (reads the table
+  through the pulls repository, like other rollups).
+- Skills: onion-architecture, typescript-expert, security, drizzle-orm-patterns
+- Depends on: T6, T10
+- Acceptance: PR with runs $0.010 + intent total $0.002 → `cost_usd` 0.012; runs only NULL + intent $0.002 →
+  0.002; intent total NULL + runs $0.010 → 0.010; two re-derivations ($0.001 each) → total includes both;
+  other-workspace intent rows never counted.
+- Verify: `cd server && pnpm vitest run pulls && pnpm typecheck && pnpm arch:check`
 
 ### T11 [server] Review executor: derive intent, pass to engine, persist + trace
 - Files: `server/src/modules/reviews/run-executor.ts`, `reviews/service.ts`, `reviews/compose.ts`,
@@ -529,7 +550,7 @@ Done criteria:
 
 ## 6. Order & dependencies
 
-T0 → T1 → T2 → T3 → T4 → T5 → T6 → T7 → (T8, T9) → T10 → T11 → T12 → (T13, T14) → T15 → T16
+T0 → T1 → T2 → T3 → T4 → T5 → T6 → T7 → (T8, T9) → T10 → T10a → T11 → T12 → (T13, T14) → T15 → T16
 
 (reviewer-core and shared first, then server, then client, then docs. T8/T9/T12 depend only on T1 and may
 run earlier if convenient, but keep the stated order to limit red typechecks.)
@@ -545,7 +566,7 @@ run earlier if convenient, but keep the stated order to limit red typechecks.)
 - client: `keys.test.ts` (T12), `IntentCard.test.tsx` (T13), `FindingCard.test.tsx`, `RunTraceDrawer.test.tsx`,
   fixture updates (T14).
 - Final checks per touched package (T15): typecheck, test, arch:check (+ client lint),
-  `./scripts/check-shared.sh`. e2e: not run/added unless the user decides otherwise (decisions list).
+  `./scripts/check-shared.sh`. e2e: no new flow (user decision); `server/test` pulls cost tests cover T10a.
 
 ## 8. Risks, assumptions, open questions
 
@@ -572,8 +593,11 @@ run earlier if convenient, but keep the stated order to limit red typechecks.)
    `reviews/` would break `onion-no-cross-module-internals`.
 9. **`fetchPullHead` refspec gets `+`** to survive force-pushes; assumption: no other caller (grep shows none).
 10. **Cost of derivation** per new head SHA; intent repeated in every map-reduce chunk. Kept short by caps.
-11. **e2e drift**: an extra card on Overview could affect `e2e/specs/02-*`/`04-*` text lookups (not verified,
-    e2e not run in this plan).
+11. **e2e drift**: no new e2e flow (user decision 2026-12-03). An extra card on Overview could still affect
+    existing `e2e/specs/02-*`/`04-*` text lookups — the implementer checks those flows' selectors by reading them
+    (no run) and reports a likely break under "Notes for reviewers".
+14. **Intent cost in PR total** (user decision 2026-12-03): counted via cumulative `pr_intent.cost_usd_total`
+    (T6, T10, T10a). The per-run trace and `agent_runs` are unchanged; intent spend is a PR-level cost.
 12. **`confidence_note`** is requested from the model but not persisted (no column); it only helps the model.
 13. **`IntentCard` placement** under `OverviewTab/_components/` instead of the design's PR-level `_components/`
     (frontend-architecture: single consumer → nest).
@@ -610,12 +634,13 @@ out-of-scope remarks without ever hiding serious defects.
 ## Scope / Non-goals
 - In: `intent` module (GET/POST `/pulls/:id/intent`), derivation on review, `pr_intent` cache by head SHA,
   `findings.scope`, `reviews.out_of_scope_dropped`, trace `intent` + `dropped`.
-- Out: CI runner intent, external link fetching, `model-router.ts`, PR Brief, intent cost in `totalPrCost`
-  (open question).
+- Out: CI runner intent, external link fetching, `model-router.ts`, PR Brief, e2e flow.
+- Decision: intent cost counts in the PR total (`totalPrCost`) through cumulative `pr_intent.cost_usd_total`.
 
 ## Data (migration 0016)
 - `pr_intent` + head_sha, derived_at, confidence, sources (refs + counts, never content), prompt_tokens,
-  provider, model, tokens_in/out, cost_usd (NULL = unknown). `intent` column = summary.
+  provider, model, tokens_in/out, cost_usd (NULL = unknown, last derivation), cost_usd_total (sum of known costs
+  of every derivation). `intent` column = summary.
 - `findings.scope` (`in|out|NULL`); `reviews.out_of_scope_dropped int not null default 0`.
 
 ## Sources
@@ -666,8 +691,7 @@ Bodies of findings dropped as out of scope live only in `RunTrace.dropped` (the 
 - `test/intent-refs.test.ts`, `test/git-adapter-safety.test.ts`: ref parsing, path allowlist, traversal.
 
 ## Open questions
-- Count intent cost in the PR total (`totalPrCost`)?
-- e2e flow for the intent card?
+- none (2026-12-03: intent cost counted in the PR total; no e2e flow).
 ```
 
 ### 10.2 `reviewer-core/specs/m3-intent-prompt.md`
@@ -736,7 +760,7 @@ Show what the PR is for, where the intent came from, and what the scope filter h
 - `keys.test.ts`: `["pr-intent", id]`.
 
 ## Open questions
-- e2e flow for the card (`e2e/docs/specs/`)?
+- none (2026-12-03: no e2e flow for the card).
 ```
 
 ## Implementation log
