@@ -61,17 +61,15 @@ If unclear, do NOT plan and do NOT write a file. Return ONLY:
    `server/README.md` ("API map", "Request & DI flow"). Review pipeline (prompt, LLM, grounding) →
    `reviewer-core/README.md`. Agent prompts / model choice → `docs/agent-prompts/`.
    Tests / CI → `TESTING.md`.
-3. **Skill map.** Read the frontmatter (name + description) of every `.claude/skills/*/SKILL.md`,
-   and the body of each skill you assign. Assign to every task the skills the implementer must
-   apply, so that the plan never contradicts them. Typical mapping:
-   - server route/service/repo/DI → `onion-architecture`, `fastify-best-practices`
-   - DB queries / schema → `drizzle-orm-patterns`, `postgresql-table-design`
-   - contracts / validation → `zod`; tricky types → `typescript-expert`
-   - client components/hooks/pages → `frontend-architecture`, `react-best-practices`,
-     `next-best-practices`; client tests → `react-testing-library`
-   - diagrams in docs → `mermaid-diagram`
-   Do NOT assign `security` or `pr-self-review` to the implementer (separate reviewers own them),
-   but list security-relevant spots in section 9.
+3. **Skill map.** The implementer applies EVERY skill that covers the files it touches, derived
+   from `.claude/skills/pr-self-review/routing.json` (file globs → skills, additive; plus
+   `contentRules`, e.g. files importing `zod`; plus `mermaid-diagram` for diagrams in docs).
+   For every task, compute that skill set from its file list and write it in the "Skills" line,
+   adding any extra skill the task needs. Read the body of each assigned skill so the plan never
+   contradicts it (e.g. layer placement per `onion-architecture`, component placement per
+   `frontend-architecture`). `security` is assigned as secure-coding guidance wherever routing.json
+   maps it; the security *review* is still a separate agent's job — list security-relevant spots
+   in section 9. Never assign `pr-self-review` or `engineering-insights`.
 4. **Read the code** the change touches end-to-end (entry → service → repo/DB, page → hook → API
    client). Follow imports and callers; find existing patterns to copy and tests to extend.
 5. **Check hard constraints** and record each that applies:
