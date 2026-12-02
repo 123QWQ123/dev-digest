@@ -15,6 +15,8 @@ an agent's behaviour; this page does not repeat it.
 | `architecture-reviewer` | Checks architectural boundaries of a change, findings with evidence | opus | No | Yes | diff base or paths → Architecture Review (message) | [architecture-reviewer.md](architecture-reviewer.md) |
 | `plan-verifier` | Checks finished code against every plan item and referenced spec | opus | No | Yes | plan path → Plan Verification (message) | [plan-verifier.md](plan-verifier.md) |
 | `doc-writer` | Documents implemented features with Mermaid diagrams in the right docs section | sonnet | Markdown in the section map only | Yes | plan / report / materials → docs, Documentation Report | [doc-writer.md](doc-writer.md) |
+| `brainstorm` | Validates ideas against the codebase, roadmap and INSIGHTS; verdict per idea and a planner brief | opus | No | Yes | ideas or a problem → Brainstorm report (message) | [brainstorm.md](brainstorm.md) |
+| `insight-curator` | Reads every `INSIGHTS*.md`, dedups and checks entries against the code, proposes promotions to skills / docs / specs | opus | No | Yes | scope (all or a package / module) → Curation report (message) | [insight-curator.md](insight-curator.md) |
 
 The `model:` in an agent file is used as is. When an agent sets no model, the main session asks the
 user which model to use.
@@ -22,6 +24,9 @@ user which model to use.
 ## Pipeline
 
 ```
+idea ──► brainstorm (optional) ──► verdict + brief for planner
+                          │
+                          ▼
 task ──► planner ──► docs/plans/<date>-<slug>.md  (Status: DRAFT)
                           │  user reviews, sets Status: APPROVED
                           ▼
@@ -45,7 +50,11 @@ task ──► planner ──► docs/plans/<date>-<slug>.md  (Status: DRAFT)
 ```
 
 `researcher` sits outside the pipeline. The main session calls it for fact-finding questions.
-None of the seven agents can spawn other agents. Agents return reports to the main session; only
+`insight-curator` also sits outside it: run it periodically (the INSIGHTS.md headers ask for a
+monthly review) or when a file grows large. It only proposes; the user picks proposal IDs, and the
+main session applies them (INSIGHTS.md edits, skills via `skill-creator`, AGENTS.md / CLAUDE.md),
+or hands docs to `doc-writer` and specs to `planner`.
+None of the nine agents can spawn other agents. Agents return reports to the main session; only
 the implementer (or the main session) writes to a plan. The main session appends a one-line summary
 of each test-writer / plan-verifier report to the plan's Implementation log.
 
@@ -64,6 +73,8 @@ later by `/pr-self-review`, so a plan, its implementation and the review all fol
 | `architecture-reviewer` | Preloads `onion-architecture` and `frontend-architecture`; reads their reference files when a case needs them. No Skill tool. |
 | `plan-verifier` | None: it checks the plan, not skill compliance (that is `/pr-self-review`). |
 | `doc-writer` | Preloads `mermaid-diagram`. No Skill tool. |
+| `brainstorm` | None. Reads skill files only when an idea touches their domain. |
+| `insight-curator` | No Skill tool. Reads `engineering-insights` (sections, entry format) and every skill it might promote into, to detect overlap and contradictions. |
 
 ## Agents
 
@@ -209,6 +220,42 @@ later by `/pr-self-review`, so a plan, its implementation and the review all fol
 - **Stops when:** no materials or the feature is not implemented. A missing section or an
   unconfirmed fact is reported, not created.
 
+### brainstorm
+
+- **Responsibility:** check ideas against the code before anyone plans them: does it already exist,
+  is it already planned (roadmap, specs, `docs/plans/`, pre-declared contracts, empty roadmap
+  tables), which constraints and INSIGHTS dead ends it hits, where it lands, a pre-mortem, cheaper
+  variants. Given a problem instead of an idea, it first generates 3–6 candidates. No planning.
+- **Model:** opus.
+- **Permissions:**
+  - tools: Read, Grep, Glob, Bash; disallowed: Write, Edit, NotebookEdit, Agent, WebFetch,
+    WebSearch, Skill;
+  - hook: no writes; read-only shell allowlist (as doc-writer).
+- **Input:** one or more ideas, or a problem / area. Nothing usable → clarifying questions.
+- **Output:** Brainstorm report as its final message: summary table, per idea (exists, planned,
+  constraints, INSIGHTS hits, landing zone, pre-mortem, variants, verdict `GO | ADAPT | PARK | DROP`
+  with effort S/M/L and confidence), recommended next step, brief for planner, questions for the
+  user and for researcher, unverified.
+
+### insight-curator
+
+- **Responsibility:** the periodic review of every `INSIGHTS*.md` next to a package or module that
+  the append-only `engineering-insights` skill cannot do. Hygiene: stale entries (cited code gone or
+  changed), superseded and duplicate ones (also across files), misplaced ones, answered Open
+  Questions. Promotion: where stable knowledge should live instead — a skill (rule with a trigger
+  while editing), docs (how the system works), a spec (product behaviour decision), `AGENTS.md` /
+  `CLAUDE.md` (rule every session needs). No evidence → keep; doubt → `needs human`.
+- **Model:** opus.
+- **Permissions:**
+  - tools: Read, Grep, Glob, Bash; disallowed: Write, Edit, NotebookEdit, Agent, WebFetch,
+    WebSearch, Skill;
+  - hook: no writes; read-only shell allowlist (as doc-writer).
+- **Input:** scope — all files (default), or one package / module.
+- **Output:** Curation report as its final message: summary per file; hygiene proposals (IDs `R`
+  remove, `M` merge, `W` rewrite, `V` move, each with evidence and the proposed line); promotion
+  proposals `P` (target, source entries, exact text or skill outline with `routing.json` rule and
+  catalog line, the pointer line that stays in INSIGHTS.md, who applies it); needs human; not checked.
+
 ## Guard hook
 
 [`../hooks/agent-guard.sh`](../hooks/agent-guard.sh) is a `PreToolUse` hook wired through the `hooks:`
@@ -218,11 +265,12 @@ field in the frontmatter of every agent except `researcher`, with the agent's ro
 - An unknown or empty role is blocked (fail-closed).
 - Common blocks for all roles: git writes, `gh`, Docker and DB, dependency changes, `pnpm exec`,
   `arch:baseline`, `PR_SELF_REVIEW_SKIP`, `sudo` / `curl` / `wget`.
-- Read-only roles (`architecture-reviewer`, `plan-verifier`, `doc-writer` in the shell) use an
+- Read-only roles (`architecture-reviewer`, `plan-verifier`, `brainstorm`, `insight-curator`, and
+  `doc-writer` in the shell) use an
   **allowlist**: each command segment must start with an allowed read command, with no command
   substitution and no redirection to files; package scripts are allowed per role.
 - Self-test: `bash .claude/hooks/tests/agent-guard.test.sh` (table of allow / block cases for all
-  six roles, including planner and implementer regressions).
+  eight roles, including planner and implementer regressions).
 - Exit code 2 blocks the tool call, and the subagent sees the reason.
 - It matches command text against patterns. That stops accidental misuse, but it is not a sandbox: a
   deliberately obfuscated command can slip through.
@@ -286,8 +334,12 @@ Claude Code rows above (tool allowlists, hooks as the real limit, fresh context,
 - the plan Status lifecycle and the Implementation log; only the implementer or the main session
   writes to a plan;
 - the rule to stop after 3 failed fix attempts;
-- the model choice (opus for planning, plan verification and architecture review; sonnet for
-  implementation, tests, docs and research);
+- the model choice (opus for planning, plan verification, architecture review, brainstorming and
+  insight curation; sonnet for implementation, tests, docs and research);
+- brainstorm: the verdict scale `GO | ADAPT | PARK | DROP`, the "already planned" checklist, a
+  mandatory pre-mortem and variants for every idea;
+- insight-curator: read-only proposals only, "no evidence → keep", the promotion table
+  (skill / docs / spec / AGENTS.md by what the entry is), a pointer line stays in INSIGHTS.md;
 - test-writer: no temporary mutation of product code, no MSW, unit tests by default;
 - architecture-reviewer: tool first, then a manual pass; findings marked tool or manual; no quote →
   unverified; severity scale taken from `/pr-self-review`;

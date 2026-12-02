@@ -3,6 +3,7 @@
 # so it applies ONLY inside those subagents — the main session is not affected).
 # Usage: agent-guard.sh <role>   (hook JSON on stdin)
 #   role: planner | implementer | test-writer | architecture-reviewer | plan-verifier | doc-writer
+#         | brainstorm | insight-curator
 #   An unknown or empty role is blocked (fail-closed).
 # Exit 2 = block; stderr is shown to the subagent.
 # Self-test: .claude/hooks/tests/agent-guard.test.sh
@@ -15,7 +16,7 @@ root="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}
 block() { echo "agent-guard($role): blocked — $1. This is outside your role; report it to the main session instead." >&2; exit 2; }
 
 case "$role" in
-  planner|implementer|test-writer|architecture-reviewer|plan-verifier|doc-writer) ;;
+  planner|implementer|test-writer|architecture-reviewer|plan-verifier|doc-writer|brainstorm|insight-curator) ;;
   *) block "unknown agent role '${role}' (fail-closed)";;
 esac
 
@@ -102,7 +103,7 @@ if [[ "$tool" == "Bash" ]]; then
       ;;
     architecture-reviewer) ro_shell "$ARCH" ;;
     plan-verifier)         ro_shell "$ARCH|$CHECKS|^bash -n [^[:space:]]+$|^bash \.claude/hooks/tests/agent-guard\.test\.sh$" ;;
-    doc-writer)            ro_shell "" ;;
+    doc-writer|brainstorm|insight-curator) ro_shell "" ;;
   esac
   exit 0
 fi
@@ -128,7 +129,7 @@ if [[ "$tool" == "Write" || "$tool" == "Edit" || "$tool" == "NotebookEdit" || "$
         .env|*/.env|.env.*|*/.env.*) block "editing env/secrets file ($rel)";;
       esac
       ;;
-    architecture-reviewer|plan-verifier)
+    architecture-reviewer|plan-verifier|brainstorm|insight-curator)
       block "$role is read-only (no file writes)"
       ;;
     test-writer)

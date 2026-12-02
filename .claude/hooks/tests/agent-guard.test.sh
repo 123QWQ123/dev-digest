@@ -140,6 +140,26 @@ doc-writer|Bash|0|grep -rn x server/src
 doc-writer|Bash|0|git log --oneline -3
 doc-writer|Bash|2|pnpm test
 doc-writer|Bash|2|echo x > server/README.md
+# --- brainstorm
+brainstorm|Bash|0|rg -n agent_runs server/src | head -20
+brainstorm|Bash|0|git log --oneline -5 -- server/src/db
+brainstorm|Bash|2|pnpm test
+brainstorm|Bash|2|echo x > notes.md
+brainstorm|Write|2|docs/plans/x.md
+brainstorm|Edit|2|server/INSIGHTS.md
+# --- insight-curator (read-only)
+insight-curator|Bash|0|find . -name 'INSIGHTS*.md' -not -path '*/node_modules/*'
+insight-curator|Bash|0|git log -S 'latestRoundCost' --oneline -3
+insight-curator|Bash|0|sed -n '1,40p' server/INSIGHTS.md
+insight-curator|Edit|2|server/INSIGHTS.md
+insight-curator|Write|2|server/INSIGHTS-skills.md
+insight-curator|Write|2|.claude/skills/new-skill/SKILL.md
+insight-curator|Edit|2|server/README.md
+insight-curator|Edit|2|server/specs/x.md
+insight-curator|Bash|2|sed -i '' '/x/d' server/INSIGHTS.md
+insight-curator|Bash|2|echo x >> server/INSIGHTS.md
+insight-curator|Bash|2|rm server/INSIGHTS.md
+insight-curator|Bash|2|pnpm test
 EOF
 )
 
