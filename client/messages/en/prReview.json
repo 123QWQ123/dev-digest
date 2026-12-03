@@ -121,6 +121,8 @@
     "retry": "Retry",
     "emptyTitle": "Intent not derived yet",
     "emptyBody": "Derive what this PR is for so reviewers can tell in-scope findings from pre-existing ones.",
+    "autoDerivingTitle": "Deriving intent…",
+    "autoDerivingBody": "Working out what this PR is for from its description, linked issue, plan or spec and the changed files.",
     "derive": "Derive intent",
     "deriving": "Deriving…",
     "rederive": "Re-derive",

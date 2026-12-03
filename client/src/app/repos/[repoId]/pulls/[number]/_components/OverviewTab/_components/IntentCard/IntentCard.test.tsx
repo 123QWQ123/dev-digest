@@ -64,13 +64,53 @@ describe("IntentCard", () => {
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
-  it("empty state derives with an empty body", async () => {
+  it("first open with no intent derives it automatically, exactly once", () => {
+    state.query = { data: null, isLoading: false, isError: false };
+    const { rerender } = render(
+      <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
+        <IntentCard prId="p1" />
+      </NextIntlClientProvider>,
+    );
+    rerender(
+      <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
+        <IntentCard prId="p1" />
+      </NextIntlClientProvider>,
+    );
+    expect(mutate).toHaveBeenCalledTimes(1);
+    expect(mutate).toHaveBeenCalledWith({});
+  });
+
+  it("shows the deriving state while the automatic derive runs", () => {
+    state.query = { data: null, isLoading: false, isError: false };
+    state.derive = { isPending: true, error: null };
+    renderCard();
+    expect(screen.getByText("Deriving intent…")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Deriving…" })).toBeDisabled();
+  });
+
+  it("does not auto-derive while loading, on a load error, or when an intent exists (even stale)", () => {
+    state.query = { data: undefined, isLoading: true, isError: false };
+    renderCard();
+    cleanup();
+    state.query = { data: undefined, isLoading: false, isError: true };
+    renderCard();
+    cleanup();
+    state.query = { data: { ...INTENT, stale: true }, isLoading: false, isError: false };
+    renderCard();
+    expect(mutate).not.toHaveBeenCalled();
+  });
+
+  it("after a failed automatic derive the Derive button retries manually with an empty body", async () => {
     const user = userEvent.setup();
     state.query = { data: null, isLoading: false, isError: false };
+    state.derive = { isPending: false, error: new ApiError("provider down", 502, "external_service", {}) };
     renderCard();
+    expect(mutate).toHaveBeenCalledTimes(1); // the one automatic attempt
     expect(screen.getByText("Intent not derived yet")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("provider down");
     await user.click(screen.getByRole("button", { name: "Derive intent" }));
-    expect(mutate).toHaveBeenCalledWith({});
+    expect(mutate).toHaveBeenCalledTimes(2);
+    expect(mutate).toHaveBeenLastCalledWith({});
   });
 
   it("loaded + stale: shows scope lists, chips, stale badge and re-derives with force", async () => {

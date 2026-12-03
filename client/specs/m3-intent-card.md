@@ -7,7 +7,11 @@ Show what the PR is for, where the intent came from, and what the scope filter h
 - Overview tab: `IntentCard` first. Summary quote; IN SCOPE ✓ / OUT OF SCOPE ✕ lists; confidence badge;
   source chips (description, issue #N, plan/spec path; `unresolved` marked); `stale` badge when the PR head
   moved; Re-derive (`POST {force:true}`).
-- States: skeleton; empty with Derive (`POST {}`); error; `llm_key_missing` → "Add a <provider> key in Settings"
+- Auto-derive: the first time the Overview tab opens a PR whose stored intent is `null`, the card sends `POST {}`
+  once (shows "Deriving intent…"). An existing intent — even `stale` — is never re-derived automatically;
+  refreshing is manual via Re-derive. A failed auto-derive is not retried: the empty state shows the error
+  and Derive. (decision 2026-12-03)
+- States: skeleton; deriving; empty with Derive (`POST {}`); error; `llm_key_missing` → "Add a <provider> key in Settings"
   link to `/settings/api-keys` (review still runs without intent).
 - Findings: "Out of scope" badge on kept findings with `scope === 'out'`; per run "N out-of-scope finding(s)
   hidden" with a link opening the run trace (`?trace=<runId>`).
@@ -18,7 +22,8 @@ Show what the PR is for, where the intent came from, and what the scope filter h
   invalidate it. Strings in `messages/en/prReview.json` (`intent.*`).
 
 ## Acceptance criteria
-- `IntentCard.test.tsx`: skeleton, empty → Derive, stale + Re-derive (force), missing-key hint.
+- `IntentCard.test.tsx`: skeleton, auto-derive once on `null`, no auto-derive when loading / load error / intent exists
+  (even stale), deriving state, failed auto-derive → manual Derive, stale + Re-derive (force), missing-key hint.
 - `FindingCard.test.tsx`: badge only for `scope: 'out'`. `RunTraceDrawer.test.tsx`: Intent section + dropped list.
 - `keys.test.ts`: `["pr-intent", id]`.
 

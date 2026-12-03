@@ -3,7 +3,7 @@
    as React text nodes (the intent is LLM-derived from untrusted PR text). */
 "use client";
 
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Badge, Button, Icon, SectionLabel, Skeleton } from "@devdigest/ui";
@@ -16,6 +16,18 @@ export function IntentCard({ prId }: { prId: string | null }) {
   const t = useTranslations("prReview");
   const { data: intent, isLoading, isError, refetch } = usePrIntent(prId);
   const derive = useDeriveIntent(prId);
+
+  // First open of a PR with no intent yet → derive it once automatically. Later
+  // refreshes (incl. a stale intent) are manual via Re-derive. A failed auto-derive
+  // is not retried: the empty state shows the error and the Derive button.
+  const autoDerivedFor = useRef<string | null>(null);
+  const { mutate } = derive;
+  useEffect(() => {
+    if (!prId || isLoading || isError || intent !== null) return;
+    if (autoDerivedFor.current === prId) return;
+    autoDerivedFor.current = prId;
+    mutate({});
+  }, [prId, isLoading, isError, intent, mutate]);
 
   if (isLoading) {
     return (
@@ -65,9 +77,9 @@ export function IntentCard({ prId }: { prId: string | null }) {
       <section>
         <SectionLabel icon="Target">{t("intent.title")}</SectionLabel>
         <div style={s.card}>
-          <div style={s.message}>
-            <strong>{t("intent.emptyTitle")}</strong>
-            <span>{t("intent.emptyBody")}</span>
+          <div style={s.message} aria-live="polite">
+            <strong>{derive.isPending ? t("intent.autoDerivingTitle") : t("intent.emptyTitle")}</strong>
+            <span>{derive.isPending ? t("intent.autoDerivingBody") : t("intent.emptyBody")}</span>
           </div>
           <div>
             <Button
