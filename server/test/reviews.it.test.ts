@@ -398,7 +398,7 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
     expect(trace.prompt_tokens.intent).toBeGreaterThan(0);
     expect(trace.intent).toMatchObject({ cache: 'derived', confidence: 'high', head_sha: 'a1b2c3d4' });
     // refs/counts only: the PR body never reaches the trace log or the intent block
-    expect(JSON.stringify([trace.log, trace.intent])).not.toContain('Add rate limiting. Closes');
+    expect(JSON.stringify([trace.log, trace.intent])).not.toContain('to the public API endpoints');
     await app.close();
   });
 
