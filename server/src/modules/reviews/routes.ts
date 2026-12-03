@@ -22,7 +22,7 @@ const OptionalRunRequest = z.preprocess((v) => v ?? {}, RunRequest);
 export default async function reviewsRoutes(appBase: FastifyInstance) {
   const app = appBase.withTypeProvider<ZodTypeProvider>();
   const { container } = app;
-  const service = createReviewService(container);
+  const service = createReviewService(container, app.log);
 
   // ---- Run a review (manual trigger) -------------------------------
   // Tight per-route limit: each call can fan out to expensive LLM runs.

@@ -1,8 +1,9 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import { render, screen, cleanup } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import type { FindingRecord } from "@devdigest/shared";
-import messages from "../../../../../../../../messages/en/prReview.json";
+import messages from "../../../../messages/en/prReview.json";
 import { FindingCard } from "./FindingCard";
 
 afterEach(cleanup);
@@ -21,6 +22,7 @@ const FINDING: FindingRecord = {
   kind: "finding",
   trifecta_components: null,
   evidence: null,
+  scope: null,
   review_id: "r1",
   accepted_at: null,
   dismissed_at: null,
@@ -49,12 +51,30 @@ describe("FindingCard (smoke, both themes)", () => {
     });
   });
 
-  it("fires accept/dismiss actions", () => {
+  it("fires accept/dismiss actions", async () => {
+    const user = userEvent.setup();
     const onAction = vi.fn();
     renderWithIntl(<FindingCard f={FINDING} defaultExpanded onAction={onAction} />);
-    fireEvent.click(screen.getByText("Accept"));
+    await user.click(screen.getByRole("button", { name: /accept/i }));
     expect(onAction).toHaveBeenCalledWith("accept");
-    fireEvent.click(screen.getByText("Dismiss"));
+    await user.click(screen.getByRole("button", { name: /dismiss/i }));
     expect(onAction).toHaveBeenCalledWith("dismiss");
+  });
+
+  it("shows the Out of scope badge only for scope 'out'", () => {
+    const { rerender } = renderWithIntl(<FindingCard f={{ ...FINDING, scope: "out" }} />);
+    expect(screen.getByText("Out of scope")).toBeInTheDocument();
+    rerender(
+      <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
+        <FindingCard f={{ ...FINDING, scope: "in" }} />
+      </NextIntlClientProvider>,
+    );
+    expect(screen.queryByText("Out of scope")).not.toBeInTheDocument();
+    rerender(
+      <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
+        <FindingCard f={{ ...FINDING, scope: null }} />
+      </NextIntlClientProvider>,
+    );
+    expect(screen.queryByText("Out of scope")).not.toBeInTheDocument();
   });
 });

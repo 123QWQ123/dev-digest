@@ -63,7 +63,8 @@ export interface RunCostRow {
 /**
  * PR-list COST = total spend on the PR (M1): the sum of the known (non-null)
  * `cost_usd` of EVERY run — reruns included, any agent, any status (failed /
- * cancelled runs store NULL today, so they add nothing). A PR with runs but no
+ * cancelled runs store NULL today, so they add nothing) — plus the intent
+ * derivations (M3: one row per PR carrying `pr_intent.cost_usd_total`). A PR with rows but no
  * known cost maps to null (rendered "—", never "$0.00"); a PR without runs has
  * no entry.
  */

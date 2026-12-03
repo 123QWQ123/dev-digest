@@ -45,6 +45,18 @@ describe('AI contracts parse fixtures', () => {
     });
     expect(review.findings).toHaveLength(1);
     expect(review.score).toBe(61);
+    // scope is tolerant: missing / invalid parse to null instead of rejecting the finding
+    expect(review.findings[0]?.scope).toBeNull();
+  });
+
+  it('Finding.scope keeps in/out and nulls anything else', () => {
+    const base = {
+      id: 'f', severity: 'WARNING', category: 'bug', title: 't', file: 'a.ts',
+      start_line: 1, end_line: 1, rationale: 'r', confidence: 0.5,
+    };
+    expect(Finding.parse({ ...base, scope: 'out' }).scope).toBe('out');
+    expect(Finding.parse({ ...base, scope: 'in' }).scope).toBe('in');
+    expect(Finding.parse({ ...base, scope: 'maybe' }).scope).toBeNull();
   });
 
   it('lethal-trifecta Finding variant', () => {
@@ -115,6 +127,21 @@ describe('AI contracts parse fixtures', () => {
       split_suggestion: { too_big: false, total_lines: 285, proposed_splits: [] },
     });
     expect(d.groups[0]!.role).toBe('core');
+  });
+
+  it('SmartDiff accepts tests/docs roles and rejects an unknown role', () => {
+    const split = { too_big: false, total_lines: 0, proposed_splits: [] };
+    const d = SmartDiff.parse({
+      groups: [
+        { role: 'tests', files: [] },
+        { role: 'docs', files: [] },
+      ],
+      split_suggestion: split,
+    });
+    expect(d.groups.map((g) => g.role)).toEqual(['tests', 'docs']);
+    expect(() =>
+      SmartDiff.parse({ groups: [{ role: 'misc', files: [] }], split_suggestion: split }),
+    ).toThrow();
   });
 
   it('Conformance / Onboarding / EvalRun / MemoryItem', () => {

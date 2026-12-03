@@ -1,0 +1,53 @@
+import type { CSSProperties } from "react";
+
+/** Styles of a Smart Diff group. No `overflow: hidden` on the wrapper: it would break the sticky header. */
+export const gs = {
+  group: { display: "flex", flexDirection: "column", gap: 10 } satisfies CSSProperties,
+  header: (clickable: boolean, muted: boolean): CSSProperties => ({
+    position: "sticky",
+    top: 0,
+    zIndex: 2,
+    display: "flex",
+    alignItems: "center",
+    gap: 10,
+    padding: "8px 12px",
+    background: "var(--bg-surface)",
+    border: "1px solid var(--border)",
+    borderRadius: 7,
+    cursor: clickable ? "pointer" : "default",
+    opacity: muted ? 0.6 : 1,
+  }),
+  chip: (color: string): CSSProperties => ({
+    width: 8,
+    height: 8,
+    borderRadius: 2,
+    background: color,
+    flexShrink: 0,
+  }),
+  label: { fontSize: 13, fontWeight: 700, color: "var(--text-primary)" } satisfies CSSProperties,
+  hint: {
+    fontSize: 12,
+    color: "var(--text-muted)",
+    flex: 1,
+    minWidth: 0,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  } satisfies CSSProperties,
+  count: { fontSize: 12, color: "var(--text-secondary)" } satisfies CSSProperties,
+  findingCount: { fontSize: 12, fontWeight: 600, color: "var(--accent)" } satisfies CSSProperties,
+  body: { display: "flex", flexDirection: "column", gap: 10 } satisfies CSSProperties,
+  filesToggle: {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    width: 22,
+    height: 22,
+    padding: 0,
+    border: "1px solid var(--border)",
+    borderRadius: 5,
+    background: "transparent",
+    color: "var(--text-muted)",
+    cursor: "pointer",
+  } satisfies CSSProperties,
+} as const;

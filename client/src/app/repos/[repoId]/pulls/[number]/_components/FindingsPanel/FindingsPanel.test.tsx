@@ -27,6 +27,7 @@ const FINDINGS: FindingRecord[] = [
     kind: "finding",
     trifecta_components: null,
     evidence: null,
+    scope: null,
     review_id: "r1",
     accepted_at: null,
     dismissed_at: null,

@@ -32,11 +32,45 @@ flowchart TD
   CONV["/repos/:repoId/conventions<br/>extract · accept · create skill"]
 
   PULLS -->|"GET /repos/:id/pulls · /repos/:id/index-state"| API
-  PR -->|"GET /pulls/:id · /reviews · /pulls/:id/comments<br/>POST /pulls/:id/review · /findings/:id/(accept|dismiss)"| API
+  PR -->|"GET /pulls/:id · /reviews · /pulls/:id/comments · /pulls/:id/smart-diff<br/>POST /pulls/:id/review · /findings/:id/(accept|dismiss)"| API
   AGENTS -->|"/agents · /agents/:id"| API
   SETTINGS -->|"/settings · /providers"| API
   CONV -->|"/repos/:id/conventions(/extract|/skill) · PATCH /conventions/:id"| API
 ```
+
+### PR page — Files changed (M3 Smart Diff)
+
+The Files changed tab (`DiffTab`) defaults to **Smart order**: files grouped by role (Core, Tests, Wiring,
+Docs, Boilerplate; docs and boilerplate start collapsed) from `useSmartDiff` (`src/lib/hooks/smart-diff.ts`,
+`GET /pulls/:id/smart-diff`). `?order=original` (the toggle) restores GitHub's flat list; the same fallback
+applies while the smart diff loads or no longer matches the PR's files.
+
+- After a review ran, group headers show `● N` (files with findings) and files get a dot; the latest
+  round's findings (`usePrReviews`) sit under their line as `FindingCard`s, with a left stripe and a
+  severity label. Findings whose line is not in the patch land in a block at the end of the file.
+- One Show/Hide comments toggle (default shown) controls GitHub threads and finding cards.
+- Run review, finding actions, run/review deletion and a run settling invalidate `reviews` and
+  `pr-smart-diff`, so counters update without a reload.
+
+Spec: `specs/m3-smart-diff.md`.
+
+### PR page — Overview tab (M3 intent)
+
+The Overview tab shows only the `IntentCard`
+(`src/app/repos/[repoId]/pulls/[number]/_components/OverviewTab/_components/IntentCard/`), fed by
+`usePrIntent` / `useDeriveIntent` (`src/lib/hooks/intent.ts`, `GET`/`POST /pulls/:id/intent`):
+
+- **First open, no intent stored** → the card sends `POST {}` once and shows "Deriving intent…". A failed
+  automatic derive is not retried; the card shows the error (or "Add a <provider> key in Settings") and a
+  Derive button.
+- **Intent stored** (even `stale` after new commits) → never re-derived automatically; refresh is the
+  Re-derive button (`POST {force: true}`).
+- Starting a review also derives intent on the server when it is missing or the head moved; run start and
+  settle invalidate the `prIntent` query.
+- The raw PR description is not shown — it is one of the intent sources (a chip on the card).
+
+Findings with `scope: 'out'` that survived the filter carry an "Out of scope" badge; each run shows
+"N out-of-scope finding(s) hidden" linking to its trace. Spec: `specs/m3-intent-card.md`.
 
 Cross-cutting chrome lives in `src/components/app-shell` (nav, breadcrumbs,
 `g`-then-key shortcuts). Pages are thin; feature logic sits in colocated

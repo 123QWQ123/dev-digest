@@ -8,6 +8,7 @@ export { usePrActiveRuns, usePrRuns, usePrReviews, useDeleteRun, useCancelRun, u
 export type { ActiveRun, CreateCommentInput, RunReviewInput } from "./reviews";
 export { useSkills, useSkill, useSkillVersions, useSkillStats, useCreateSkill, useUpdateSkill, useDeleteSkill, useRestoreSkillVersion, useImportSkillPreview, useAgentSkills, useSetAgentSkills } from "./skills";
 export type { UpdateSkillArgs } from "./skills";
+export { usePrIntent, useDeriveIntent } from "./intent";
 export { useRunTrace } from "./trace";
 export { useRepoIntelStatus, useResyncRepoIntel } from "./repo-intel";
 export type { RepoIntelState } from "./repo-intel";

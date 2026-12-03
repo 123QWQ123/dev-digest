@@ -86,4 +86,7 @@ The reader must know what to do without digging. Name the file, command, value.
 ## Rules
 
 - **Size.** File over ~200 entries → tell the user to prune or split into domain files (`INSIGHTS-<domain>.md`).
+- **Pruning is not this skill's job.** Removing stale entries, merging superseded ones and
+  promoting them to skills / docs / specs is proposed by the read-only `insight-curator` agent; the user approves
+  and the main session applies. Suggest it instead of editing.
 - **Not here:** a rule every session needs → propose it for the package CLAUDE.md instead.

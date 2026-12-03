@@ -8,6 +8,8 @@ import type {
 } from '@devdigest/shared';
 import { Review as ReviewSchema } from '@devdigest/shared';
 import { assemblePrompt } from '../prompt.js';
+import type { ReviewIntent } from '../intent/schema.js';
+import { applyScopeFilter } from './scope.js';
 import { groundFindings, groundingSummary } from '../grounding.js';
 import { reduceReviews, scoreFromFindings, sliceDiff } from './reduce.js';
 
@@ -71,6 +73,12 @@ export interface ReviewInput {
   /** PR author's description/body (untrusted; truncated + delimiter-wrapped in
       the prompt). Empty/undefined → section omitted. */
   prDescription?: string;
+  /**
+   * Derived PR intent (untrusted). Rendered in every chunk's prompt and enables
+   * the safe scope filter (skipped when `confidence` is `low`). Absent → no
+   * intent section and every finding's scope is forced to null.
+   */
+  intent?: ReviewIntent;
   /** Task framing line, e.g. "Review PR #482 …". */
   task?: string;
   /** Override the structured-output retry budget. */
@@ -99,6 +107,8 @@ export interface ReviewOutcome {
   grounding: string;
   /** Findings dropped by grounding, with reasons (for logs / "never go silent"). */
   dropped: { finding: Finding; reason: string }[];
+  /** Findings removed by the scope filter (also listed in `dropped`, reason `out_of_scope`). */
+  outOfScopeDropped: number;
   /** Which path ran. */
   mode: ReviewMode;
   /** Prompt assembly (for the run trace). Single-pass: the one call; map-reduce: the whole-diff assembly. */
@@ -135,6 +145,7 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
     callers: input.callers,
     repoMap: input.repoMap,
     prDescription: input.prDescription,
+    intent: input.intent,
     task: input.task,
   };
 
@@ -201,13 +212,34 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
   }
   emit('result', `Citation grounding: ${grounding}`);
 
-  // Score is derived from the findings that SURVIVED grounding (not the model's
-  // self-reported number, and not the pre-grounding set) so the score, the
-  // findings list, and the deterministic event always agree.
+  // Scope filter (after grounding). No intent → labels are meaningless, force null.
+  // Low-confidence intent → keep labels but never drop. Otherwise the SAFE filter.
+  let kept = ground.kept;
+  const scopeDropped: ReviewOutcome['dropped'] = [];
+  if (!input.intent) {
+    kept = kept.map((f) => ({ ...f, scope: null }));
+  } else if (input.intent.confidence !== 'low') {
+    const filtered = applyScopeFilter(kept);
+    kept = filtered.kept;
+    scopeDropped.push(...filtered.dropped);
+    if (scopeDropped.length > 0) {
+      emit(
+        'info',
+        `Scope filter: dropped ${scopeDropped.length} out-of-scope finding(s): ${scopeDropped
+          .map((d) => `"${d.finding.title}"`)
+          .join(', ')}`,
+      );
+    }
+  }
+
+  // Score is derived from the findings that SURVIVED grounding AND the scope
+  // filter (not the model's self-reported number) so the score, the findings
+  // list, and the deterministic event always agree.
   return {
-    review: { ...merged, findings: ground.kept, score: scoreFromFindings(ground.kept) },
+    review: { ...merged, findings: kept, score: scoreFromFindings(kept) },
     grounding,
-    dropped: ground.dropped,
+    dropped: [...ground.dropped, ...scopeDropped],
+    outOfScopeDropped: scopeDropped.length,
     mode,
     assembly,
     chunks: chunks.map((c) => ({ label: c.label })),

@@ -4,7 +4,7 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Icon, SeverityBadge, CategoryTag, ConfidenceNum, type Severity, type Category } from "@devdigest/ui";
 import type { FindingRecord } from "@devdigest/shared";
-import { lineLabel } from "../FindingCard/helpers";
+import { lineLabel } from "@/components/findings/FindingCard";
 
 /**
  * A severity counter in a timeline run row ("⊘ 2", "⚠ 1", "💡 3"). Hovering

@@ -9,7 +9,8 @@
     "replyToAuthor": "Reply to author",
     "replyPlaceholder": "Reply to the author about this finding…",
     "sendReply": "Send reply",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "outOfScope": "Out of scope"
   },
   "trifecta": {
     "lethal": "LETHAL TRIFECTA — ALL 3 PRESENT",
@@ -60,7 +61,32 @@
     "largeBody": "Consider splitting it into smaller, focused PRs for easier review:",
     "filesCount": "{count} files",
     "findingLines": "{count} finding-lines",
-    "groupedByRole": "Smart Diff · grouped by role"
+    "groupedByRole": "Smart Diff · grouped by role",
+    "testsLabel": "Tests",
+    "docsLabel": "Docs",
+    "coreHint": "Business logic — review first",
+    "testsHint": "Tests and fixtures",
+    "wiringHint": "Config, build, CI, barrels, agent setup",
+    "docsHint": "Documentation",
+    "boilerplateHint": "Lock files, snapshots, generated",
+    "smartOrder": "Smart order",
+    "originalOrder": "Original order",
+    "orderLabel": "File order",
+    "summary": "{files, plural, one {# file} other {# files}} · +{additions} −{deletions}",
+    "filesChanged": "Files changed · {count} files",
+    "showComments": "Show comments ({count})",
+    "hideComments": "Hide comments ({count})",
+    "noReviewYet": "Review not run yet",
+    "filesWithFindings": "{count, plural, one {# file} other {# files}} with findings",
+    "fileHasFindings": "This file has review findings",
+    "unanchoredFindings": "{count, plural, one {# finding} other {# findings}} not on a changed line",
+    "sevLabel": {
+      "critical": "blocker",
+      "warning": "warning",
+      "suggestion": "suggestion"
+    },
+    "collapseFiles": "Collapse all files",
+    "expandFiles": "Expand all files"
   },
   "list": {
     "breadcrumb": "Pull Requests",
@@ -113,5 +139,44 @@
     "warningCount": "{count, plural, one {# warning} other {# warnings}}",
     "suggestionCount": "{count, plural, one {# suggestion} other {# suggestions}}",
     "loadingFindings": "Loading findings…"
+  },
+  "intent": {
+    "title": "Intent",
+    "loadFailed": "Couldn't load the PR intent.",
+    "retry": "Retry",
+    "emptyTitle": "Intent not derived yet",
+    "emptyBody": "Derive what this PR is for so reviewers can tell in-scope findings from pre-existing ones.",
+    "autoDerivingTitle": "Deriving intent…",
+    "autoDerivingBody": "Working out what this PR is for from its description, linked issue, plan or spec and the changed files.",
+    "derive": "Derive intent",
+    "deriving": "Deriving…",
+    "rederive": "Re-derive",
+    "inScope": "In scope",
+    "outOfScope": "Out of scope",
+    "none": "Nothing listed",
+    "confidence": "Confidence: {level}",
+    "confidenceHigh": "high",
+    "confidenceMedium": "medium",
+    "confidenceLow": "low",
+    "stale": "Stale — the PR head moved since this was derived",
+    "sources": "Sources",
+    "unresolved": "unresolved",
+    "truncated": "truncated",
+    "sourceTitle": "title",
+    "sourceDescription": "description",
+    "sourceIssue": "issue {ref}",
+    "sourcePlan": "plan {ref}",
+    "sourceSpec": "spec {ref}",
+    "sourceCommits": "commits",
+    "sourceOutline": "diff outline",
+    "sourceExternal": "link {ref}",
+    "deriveFailed": "Couldn't derive the intent: {message}",
+    "keyMissing": "Add a {provider} key in Settings to derive the intent. Reviews still run without it.",
+    "keyMissingLink": "Open API keys",
+    "modelInfo": "{provider} · {model}"
+  },
+  "runAccordion": {
+    "outOfScopeHidden": "{count, plural, one {# out-of-scope finding hidden} other {# out-of-scope findings hidden}}",
+    "viewTrace": "View in trace"
   }
 }

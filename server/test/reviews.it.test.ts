@@ -4,7 +4,7 @@ import { waitForPrRuns } from './helpers/runs.js';
 import { buildApp } from '../src/app.js';
 import { loadConfig } from '../src/platform/config.js';
 import { seed } from '../src/db/seed.js';
-import { MockLLMProvider, MockEmbedder, MockGitClient } from '../src/adapters/mocks.js';
+import { MockLLMProvider, MockEmbedder, MockGitClient, MockGitHubClient } from '../src/adapters/mocks.js';
 import * as t from '../src/db/schema.js';
 import { eq } from 'drizzle-orm';
 import type { Review } from '@devdigest/shared';
@@ -44,6 +44,7 @@ const REVIEW_FIXTURE: Review = {
       suggestion: 'Move the key to an environment variable.',
       confidence: 0.95,
       kind: 'finding',
+      scope: null,
     },
     {
       id: 'f-halluc',
@@ -56,6 +57,7 @@ const REVIEW_FIXTURE: Review = {
       rationale: 'This line does not exist in the diff.',
       confidence: 0.5,
       kind: 'finding',
+      scope: null,
     },
   ],
 };
@@ -82,7 +84,7 @@ async function setupRepoAndPr(db: PgFixture['handle']['db'], workspaceId: string
       deletions: 0,
       filesCount: 1,
       status: 'needs_review',
-      body: 'Add rate limiting. Closes #471.',
+      body: 'Add rate limiting to the public API endpoints. Closes #471.',
     })
     .returning();
   // persist the patch so the reviewer can reconstruct a diff (MockGit also returns one)
@@ -110,15 +112,31 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
     await pg?.stop();
   });
 
-  function appWith(structured: unknown, provider: 'openai' | 'anthropic' = 'openai') {
+  // review_intent defaults to openrouter: always override it (and GitHub) so a run never
+  // reaches a real provider with a key from the developer's secrets file.
+  const INTENT = {
+    summary: 'Adds rate limiting',
+    in_scope: ['rate limiter'],
+    out_of_scope: ['logging cleanup'],
+    confidence: 'high',
+    confidence_note: 'ok',
+  };
+
+  function appWith(
+    structured: unknown,
+    provider: 'openai' | 'anthropic' = 'openai',
+    intentLlm: MockLLMProvider = new MockLLMProvider('openai', { structuredBySchema: { Intent: INTENT } }),
+  ) {
     return buildApp({
       config: config(),
       db: pg.handle.db,
       overrides: {
         embedder: new MockEmbedder(),
         git: new MockGitClient({ diff: DIFF }),
+        github: new MockGitHubClient(),
         llm: {
           [provider]: new MockLLMProvider(provider, { structured }),
+          openrouter: intentLlm,
         },
       },
     });
@@ -317,6 +335,112 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
     ).json();
     // seed has 2 enabled agents; we may have created more above in this PR's ws.
     expect(body.runs.length).toBeGreaterThanOrEqual(2);
+    await app.close();
+  });
+
+  // ---- M3 intent layer ------------------------------------------------------
+
+  const f = (id: string, over: Record<string, unknown>) => ({
+    id,
+    severity: 'WARNING',
+    category: 'style',
+    title: `T-${id}`,
+    file: 'src/config.ts',
+    start_line: 11,
+    end_line: 11,
+    rationale: 'r',
+    confidence: 0.6,
+    kind: 'finding',
+    scope: 'in',
+    ...over,
+  });
+  const SCOPED_REVIEW = {
+    verdict: 'comment',
+    summary: 's',
+    score: 50,
+    findings: [
+      f('in', { scope: 'in', severity: 'SUGGESTION' }),
+      f('out-w', { scope: 'out', severity: 'WARNING' }),
+      f('out-c', { scope: 'out', severity: 'CRITICAL', category: 'perf' }),
+    ],
+  };
+
+  async function runReviewOnce(app: Awaited<ReturnType<typeof appWith>>, prId: string, agentId: string) {
+    const res = await app.inject({ method: 'POST', url: `/pulls/${prId}/review`, payload: { agentId } });
+    const runId = res.json().runs[0].run_id as string;
+    await waitForPrRuns(pg.handle.db, prId);
+    return runId;
+  }
+  async function newAgent(app: Awaited<ReturnType<typeof appWith>>, name: string) {
+    return (
+      await app.inject({
+        method: 'POST',
+        url: '/agents',
+        payload: { name, provider: 'openai', model: 'gpt-4.1', system_prompt: 'sec' },
+      })
+    ).json() as { id: string };
+  }
+
+  it('intent: out-of-scope WARNING is dropped and counted, CRITICAL kept, scope + trace persisted', async () => {
+    const app = await appWith(SCOPED_REVIEW);
+    const { pr } = await setupRepoAndPr(pg.handle.db, workspaceId);
+    const agent = await newAgent(app, 'Scoped');
+    const runId = await runReviewOnce(app, pr.id, agent.id);
+
+    const [review] = (await app.inject({ method: 'GET', url: `/pulls/${pr.id}/reviews` })).json();
+    expect(review.out_of_scope_dropped).toBe(1);
+    expect(review.findings.map((x: { title: string }) => x.title).sort()).toEqual(['T-in', 'T-out-c']);
+    expect(review.findings.find((x: { title: string }) => x.title === 'T-out-c').scope).toBe('out');
+
+    const trace = (await app.inject({ method: 'GET', url: `/runs/${runId}/trace` })).json();
+    expect(trace.dropped.filter((d: { reason: string }) => d.reason === 'out_of_scope')).toHaveLength(1);
+    expect(trace.prompt_assembly.intent).toContain('PR intent (derived, untrusted)');
+    expect(trace.prompt_tokens.intent).toBeGreaterThan(0);
+    expect(trace.intent).toMatchObject({ cache: 'derived', confidence: 'high', head_sha: 'a1b2c3d4' });
+    // refs/counts only: the PR body never reaches the trace log or the intent block
+    expect(JSON.stringify([trace.log, trace.intent])).not.toContain('to the public API endpoints');
+    await app.close();
+  });
+
+  it('intent: classifier failure → review still done, warning in the log, no intent in the trace', async () => {
+    const failing = new MockLLMProvider('openai', {});
+    failing.completeStructured = async () => {
+      throw new Error('classifier down');
+    };
+    const app = await appWith(SCOPED_REVIEW, 'openai', failing);
+    const { pr } = await setupRepoAndPr(pg.handle.db, workspaceId);
+    const agent = await newAgent(app, 'NoIntent');
+    const runId = await runReviewOnce(app, pr.id, agent.id);
+
+    const [run] = await pg.handle.db.select().from(t.agentRuns).where(eq(t.agentRuns.id, runId));
+    expect(run!.status).toBe('done');
+    const trace = (await app.inject({ method: 'GET', url: `/runs/${runId}/trace` })).json();
+    expect(trace.intent ?? null).toBeNull();
+    expect(trace.log.some((l: { msg: string }) => l.msg.includes('reviewing without intent'))).toBe(true);
+    // no intent → nothing filtered, all three findings kept
+    const [review] = (await app.inject({ method: 'GET', url: `/pulls/${pr.id}/reviews` })).json();
+    expect(review.findings).toHaveLength(3);
+    expect(review.out_of_scope_dropped).toBe(0);
+    await app.close();
+  });
+
+  it('intent: a second review of the same head reuses it; a new head re-derives', async () => {
+    const intentLlm = new MockLLMProvider('openai', { structuredBySchema: { Intent: INTENT } });
+    const app = await appWith(SCOPED_REVIEW, 'openai', intentLlm);
+    const { pr } = await setupRepoAndPr(pg.handle.db, workspaceId);
+    const agent = await newAgent(app, 'Cache');
+    const intentCalls = () => intentLlm.calls.filter((c) => c.method === 'completeStructured').length;
+
+    await runReviewOnce(app, pr.id, agent.id);
+    expect(intentCalls()).toBe(1);
+    const second = await runReviewOnce(app, pr.id, agent.id);
+    expect(intentCalls()).toBe(1);
+    const trace = (await app.inject({ method: 'GET', url: `/runs/${second}/trace` })).json();
+    expect(trace.intent.cache).toBe('hit');
+
+    await pg.handle.db.update(t.pullRequests).set({ headSha: 'newhead99' }).where(eq(t.pullRequests.id, pr.id));
+    await runReviewOnce(app, pr.id, agent.id);
+    expect(intentCalls()).toBe(2);
     await app.close();
   });
 });
