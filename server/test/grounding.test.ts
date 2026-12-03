@@ -31,6 +31,7 @@ function f(partial: Partial<Finding>): Finding {
     end_line: 12,
     rationale: 'r',
     confidence: 0.8,
+    scope: null,
     ...partial,
   };
 }

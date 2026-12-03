@@ -11,6 +11,7 @@ import type {
   GitCommit,
 } from '@devdigest/shared';
 import { parseUnifiedDiff } from './diff-parser.js';
+import { classifyDocPath } from '../../modules/intent/domain/refs.js';
 
 /**
  * Depth fetched by `sync()`. Deeper than the shallow clone (CLONE_DEPTH=1) so the
@@ -204,10 +205,11 @@ export class SimpleGitClient implements GitClient {
   }
 
   async fetchPullHead(repo: RepoRef, n: number): Promise<void> {
-    // Fetch the PR head ref into a local ref (GitHub exposes pull/<n>/head).
+    // Fetch the PR head ref into a local ref (GitHub exposes pull/<n>/head). The leading
+    // `+` lets a force-pushed PR move the local ref (read-only mirror, nothing to lose).
     const dest = this.clonePathFor(repo);
     await this.scrubRemote(dest, repo);
-    await (await this.netGit(dest)).fetch(['origin', `pull/${n}/head:pr-${n}`]);
+    await (await this.netGit(dest)).fetch(['origin', `+pull/${n}/head:pr-${n}`]);
   }
 
   async sync(repo: RepoRef, branch: string): Promise<{ head: string }> {
@@ -274,7 +276,30 @@ export class SimpleGitClient implements GitClient {
     }
     return readFile(target, 'utf8');
   }
+
+  /**
+   * Read a plan/spec file at a git ref WITHOUT touching the working tree.
+   * Inputs are untrusted (PR text): the ref must be `pr-<n>` or a full sha and the
+   * path must pass the plan/spec allowlist BEFORE any git call; the object is
+   * read through `git show --end-of-options` (never parsed as a flag), size-
+   * capped, and a symlink blob comes back as its link text (never followed).
+   */
+  async readFileAt(repo: RepoRef, ref: string, path: string): Promise<string> {
+    if (!REF_RE.test(ref)) throw new Error('Invalid git ref');
+    if (classifyDocPath(path) === null) throw new Error('Path is not an allowed plan/spec file');
+    const g = this.git(repo);
+    const spec = `${ref}:${path}`;
+    const size = Number((await g.raw(['cat-file', '-s', '--end-of-options', spec])).trim());
+    if (!Number.isFinite(size) || size > MAX_DOC_BYTES) throw new Error('File is too large to read');
+    return g.raw(['show', '--end-of-options', spec]);
+  }
 }
+
+/** `pr-<n>` (local ref made by fetchPullHead) or a full 40-hex commit sha. */
+/** Plan/spec files larger than this are never read. */
+const MAX_DOC_BYTES = 256 * 1024;
+
+const REF_RE = /^(?:pr-\d{1,9}|[0-9a-f]{40})$/;
 
 function parseBlamePorcelain(raw: string): BlameLine[] {
   const out: BlameLine[] = [];

@@ -1,0 +1,177 @@
+/* IntentCard — the derived "why does this PR exist": summary, in/out of scope,
+   confidence, where it came from, and a Re-derive action. All text is rendered
+   as React text nodes (the intent is LLM-derived from untrusted PR text). */
+"use client";
+
+import React from "react";
+import Link from "next/link";
+import { useTranslations } from "next-intl";
+import { Badge, Button, Icon, SectionLabel, Skeleton } from "@devdigest/ui";
+import { usePrIntent, useDeriveIntent } from "@/lib/hooks/intent";
+import { ApiError } from "@/lib/api-error";
+import { SOURCE_LABEL_KEY, confidenceColors, missingKeyProvider, sourceRef } from "./helpers";
+import { s } from "./styles";
+
+export function IntentCard({ prId }: { prId: string | null }) {
+  const t = useTranslations("prReview");
+  const { data: intent, isLoading, isError, refetch } = usePrIntent(prId);
+  const derive = useDeriveIntent(prId);
+
+  if (isLoading) {
+    return (
+      <section aria-busy="true">
+        <SectionLabel icon="Target">{t("intent.title")}</SectionLabel>
+        <Skeleton height={120} />
+      </section>
+    );
+  }
+
+  const error = derive.error;
+  const keyProvider =
+    error instanceof ApiError && error.code === "llm_key_missing" ? missingKeyProvider(error.details) : null;
+  const errorBlock = error ? (
+    keyProvider ? (
+      <div style={s.message} role="alert">
+        <span>{t("intent.keyMissing", { provider: keyProvider })}</span>
+        <Link href="/settings/api-keys">{t("intent.keyMissingLink")}</Link>
+      </div>
+    ) : (
+      <div style={s.error} role="alert">
+        {t("intent.deriveFailed", { message: error.message })}
+      </div>
+    )
+  ) : null;
+
+  if (isError) {
+    return (
+      <section>
+        <SectionLabel icon="Target">{t("intent.title")}</SectionLabel>
+        <div style={s.card}>
+          <div style={s.error} role="alert">
+            {t("intent.loadFailed")}
+          </div>
+          <div>
+            <Button kind="secondary" size="sm" onClick={() => refetch()}>
+              {t("intent.retry")}
+            </Button>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  if (!intent) {
+    return (
+      <section>
+        <SectionLabel icon="Target">{t("intent.title")}</SectionLabel>
+        <div style={s.card}>
+          <div style={s.message}>
+            <strong>{t("intent.emptyTitle")}</strong>
+            <span>{t("intent.emptyBody")}</span>
+          </div>
+          <div>
+            <Button
+              kind="primary"
+              size="sm"
+              icon="Sparkles"
+              loading={derive.isPending}
+              disabled={derive.isPending || !prId}
+              onClick={() => derive.mutate({})}
+            >
+              {derive.isPending ? t("intent.deriving") : t("intent.derive")}
+            </Button>
+          </div>
+          {errorBlock}
+        </div>
+      </section>
+    );
+  }
+
+  const conf = confidenceColors(intent.confidence);
+  const levelLabel = t(
+    intent.confidence === "high"
+      ? "intent.confidenceHigh"
+      : intent.confidence === "medium"
+        ? "intent.confidenceMedium"
+        : "intent.confidenceLow",
+  );
+
+  return (
+    <section>
+      <SectionLabel
+        icon="Target"
+        right={
+          <div style={s.headerRight}>
+            <Badge color={conf.color} bg={conf.bg}>
+              {t("intent.confidence", { level: levelLabel })}
+            </Badge>
+            {intent.stale && (
+              <Badge color="var(--warn)" bg="var(--warn-bg)" icon="AlertTriangle">
+                {t("intent.stale")}
+              </Badge>
+            )}
+            <Button
+              kind="secondary"
+              size="sm"
+              icon="RefreshCw"
+              loading={derive.isPending}
+              disabled={derive.isPending}
+              onClick={() => derive.mutate({ force: true })}
+            >
+              {t("intent.rederive")}
+            </Button>
+          </div>
+        }
+      >
+        {t("intent.title")}
+      </SectionLabel>
+      <div style={s.card}>
+        <blockquote style={s.summary}>{intent.intent}</blockquote>
+
+        <div style={s.columns}>
+          <ScopeList label={t("intent.inScope")} items={intent.in_scope} mark="in" none={t("intent.none")} />
+          <ScopeList label={t("intent.outOfScope")} items={intent.out_of_scope} mark="out" none={t("intent.none")} />
+        </div>
+
+        <div style={s.sourcesRow}>
+          <span style={s.sourcesLabel}>{t("intent.sources")}</span>
+          {intent.sources
+            .filter((src) => src.kind !== "title")
+            .map((src, i) => (
+              <Badge key={`${src.kind}-${src.ref ?? i}`} mono={src.kind === "issue" || src.kind === "plan" || src.kind === "spec"}>
+                {t(`intent.${SOURCE_LABEL_KEY[src.kind]}`, { ref: sourceRef(src) })}
+                {src.status !== "used" ? ` · ${t(src.status === "unresolved" ? "intent.unresolved" : "intent.truncated")}` : ""}
+              </Badge>
+            ))}
+        </div>
+
+        <div style={s.meta}>{t("intent.modelInfo", { provider: intent.provider, model: intent.model })}</div>
+        {errorBlock}
+      </div>
+    </section>
+  );
+}
+
+function ScopeList({ label, items, mark, none }: { label: string; items: string[]; mark: "in" | "out"; none: string }) {
+  return (
+    <div>
+      <div style={s.listLabel}>{label}</div>
+      {items.length === 0 ? (
+        <div style={s.none}>{none}</div>
+      ) : (
+        <ul style={s.list}>
+          {items.map((item, i) => (
+            <li key={`${i}-${item}`} style={s.item}>
+              {mark === "in" ? (
+                <Icon.Check size={14} style={{ color: "var(--ok)", flexShrink: 0, marginTop: 2 }} />
+              ) : (
+                <Icon.X size={14} style={{ color: "var(--text-muted)", flexShrink: 0, marginTop: 2 }} />
+              )}
+              <span>{item}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

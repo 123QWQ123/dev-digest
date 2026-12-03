@@ -94,6 +94,24 @@ describe('totalPrCost (M1 PR-list COST)', () => {
   it('has no entry for a PR without runs', () => {
     expect(totalPrCost([]).has('p1')).toBe(false);
   });
+
+  // M3: the intent row (cumulative `pr_intent.cost_usd_total`) is just one more cost row.
+  it('adds the intent total to the run costs (runs + intent)', () => {
+    expect(totalPrCost([run('p1', 0.01), run('p1', 0.002)]).get('p1')).toBeCloseTo(0.012);
+  });
+
+  it('shows an intent-only cost when every run cost is unknown', () => {
+    expect(totalPrCost([run('p1', null), run('p1', 0.002)]).get('p1')).toBeCloseTo(0.002);
+  });
+
+  it('an unknown intent total never turns a known run sum into 0', () => {
+    expect(totalPrCost([run('p1', 0.01), run('p1', null)]).get('p1')).toBeCloseTo(0.01);
+  });
+
+  it('a cumulative total of two re-derivations counts both', () => {
+    // pr_intent.cost_usd_total after two derivations of $0.001 each
+    expect(totalPrCost([run('p1', 0.001 + 0.001)]).get('p1')).toBeCloseTo(0.002);
+  });
 });
 
 describe('latestReviewPerAgent (M1 PR-list FINDINGS)', () => {

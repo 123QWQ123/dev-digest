@@ -5,6 +5,7 @@ import type { AgentRow } from '../../db/rows.js';
 import type { ReviewRepository } from './repository.js';
 import { type ReviewDto, type ReviewDtoFinding } from './helpers.js';
 import { ReviewRunExecutor, type Logger } from './run-executor.js';
+import type { IntentService } from '../intent/index.js';
 import { actOnFinding as actOnFindingImpl } from './findings.js';
 import { reviewToDto } from './helpers.js';
 
@@ -36,10 +37,14 @@ export class ReviewService {
   private agents: Container['agentsRepo'];
   private executor: ReviewRunExecutor;
 
-  constructor(private container: ReviewServiceDeps, repo: ReviewRepository) {
+  constructor(
+    private container: ReviewServiceDeps,
+    repo: ReviewRepository,
+    intent: Pick<IntentService, 'getOrDerive'>,
+  ) {
     this.repo = repo;
     this.agents = container.agentsRepo;
-    this.executor = new ReviewRunExecutor(container, this.repo, this.agents);
+    this.executor = new ReviewRunExecutor(container, this.repo, this.agents, intent);
   }
 
   // ===========================================================================

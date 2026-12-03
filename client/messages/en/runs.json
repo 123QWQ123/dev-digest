@@ -55,12 +55,29 @@
       "search": "Search in this block…",
       "noMatches": "No matches for “{q}”.",
       "tokens": "{count} tok",
-      "skillsUsed": "Skills: {list}"
+      "skillsUsed": "Skills: {list}",
+      "intent": "PR intent — derived (dynamic)"
     },
     "tools": {
       "args": "args",
       "result": "result",
       "previewTruncated": "(preview truncated)"
+    },
+    "intent": {
+      "title": "Intent",
+      "none": "No intent was used for this run.",
+      "model": "Model",
+      "confidence": "Confidence",
+      "cache": "Cache",
+      "cacheHit": "reused (same PR head)",
+      "cacheDerived": "derived for this run",
+      "derivedAt": "Derived",
+      "sources": "Sources",
+      "statusUsed": "used",
+      "statusTruncated": "truncated",
+      "statusUnresolved": "unresolved",
+      "droppedTitle": "Dropped as out of scope",
+      "droppedNone": "No findings were dropped as out of scope."
     }
   },
   "drawer": {

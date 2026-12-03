@@ -45,6 +45,18 @@ describe('AI contracts parse fixtures', () => {
     });
     expect(review.findings).toHaveLength(1);
     expect(review.score).toBe(61);
+    // scope is tolerant: missing / invalid parse to null instead of rejecting the finding
+    expect(review.findings[0]?.scope).toBeNull();
+  });
+
+  it('Finding.scope keeps in/out and nulls anything else', () => {
+    const base = {
+      id: 'f', severity: 'WARNING', category: 'bug', title: 't', file: 'a.ts',
+      start_line: 1, end_line: 1, rationale: 'r', confidence: 0.5,
+    };
+    expect(Finding.parse({ ...base, scope: 'out' }).scope).toBe('out');
+    expect(Finding.parse({ ...base, scope: 'in' }).scope).toBe('in');
+    expect(Finding.parse({ ...base, scope: 'maybe' }).scope).toBeNull();
   });
 
   it('lethal-trifecta Finding variant', () => {

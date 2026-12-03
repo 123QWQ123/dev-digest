@@ -4,7 +4,7 @@
  * truncation, and ordering (before the diff).
  */
 import { describe, it, expect } from 'vitest';
-import { assemblePrompt } from '../src/prompt.js';
+import { assemblePrompt, INJECTION_GUARD } from '../src/prompt.js';
 
 function userOf(parts: Parameters<typeof assemblePrompt>[0]): string {
   const { messages } = assemblePrompt(parts);
@@ -62,5 +62,45 @@ describe('assemblePrompt — ## PR description', () => {
       prDescription: 'x'.repeat(10_000),
     });
     expect((assembly.pr_description as string).length).toBe(4000);
+  });
+});
+
+describe('assemblePrompt — ## PR intent', () => {
+  const intent = {
+    summary: 'Adds retries',
+    in_scope: ['retry loop'],
+    out_of_scope: ['logging cleanup'],
+    confidence: 'high' as const,
+  };
+
+  it('renders after the description and before skills, wrapped as untrusted', () => {
+    const { assembly, messages } = assemblePrompt({
+      system: 'sys',
+      diff: 'DIFF',
+      prDescription: 'Desc',
+      skills: ['### S\n\nbody'],
+      intent,
+    });
+    const user = messages[1]!.content;
+    expect(user).toContain('## PR intent (derived, untrusted)');
+    expect(user).toContain('<untrusted source="pr-intent">');
+    expect(user).toContain('Summary: Adds retries');
+    const at = (h: string) => user.indexOf(h);
+    expect(at('## PR description')).toBeLessThan(at('## PR intent'));
+    expect(at('## PR intent')).toBeLessThan(at('## Skills / rules'));
+    expect(assembly.intent).toContain('## PR intent (derived, untrusted)');
+  });
+
+  it('without intent the prompt is identical and assembly.intent is null', () => {
+    const a = assemblePrompt({ system: 'sys', diff: 'DIFF', prDescription: 'D' });
+    const b = assemblePrompt({ system: 'sys', diff: 'DIFF', prDescription: 'D', intent: undefined });
+    expect(b.messages).toEqual(a.messages);
+    expect(a.assembly.intent ?? null).toBeNull();
+    expect(a.messages[1]!.content).not.toContain('PR intent');
+  });
+
+  it('system message is the system prompt + guard only', () => {
+    const { messages } = assemblePrompt({ system: 'SYS', diff: 'D', intent });
+    expect(messages[0]!.content).toBe(`SYS\n\n${INJECTION_GUARD}`);
   });
 });

@@ -1,6 +1,6 @@
 import type { Db } from '../../db/client.js';
 import * as t from '../../db/schema.js';
-import type { Finding, Intent, RunSummary, RunTrace } from '@devdigest/shared';
+import type { Finding, RunSummary, RunTrace } from '@devdigest/shared';
 
 /**
  * A2 — review data-access. The ONLY layer touching the DB for the review
@@ -51,6 +51,7 @@ export class ReviewRepository {
     summary: string | null;
     score: number | null;
     model: string | null;
+    outOfScopeDropped: number;
   }): Promise<ReviewRow> {
     return reviewRepo.insertReview(this.db, values);
   }
@@ -123,16 +124,6 @@ export class ReviewRepository {
 
   setFindingDismissed(findingId: string, at: Date | null): Promise<FindingRow | undefined> {
     return reviewRepo.setFindingDismissed(this.db, findingId, at);
-  }
-
-  // ---- intent -------------------------------------------------------------
-
-  upsertIntent(prId: string, intent: Intent): Promise<void> {
-    return pullRepo.upsertIntent(this.db, prId, intent);
-  }
-
-  getIntent(prId: string): Promise<Intent | undefined> {
-    return pullRepo.getIntent(this.db, prId);
   }
 
   // ---- observability: agent_runs + run_traces ----------------------------

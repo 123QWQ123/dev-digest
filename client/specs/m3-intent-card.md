@@ -1,0 +1,26 @@
+# M3 — Intent card & scope UI (client)
+
+## Goal
+Show what the PR is for, where the intent came from, and what the scope filter hid.
+
+## Behaviour
+- Overview tab: `IntentCard` first. Summary quote; IN SCOPE ✓ / OUT OF SCOPE ✕ lists; confidence badge;
+  source chips (description, issue #N, plan/spec path; `unresolved` marked); `stale` badge when the PR head
+  moved; Re-derive (`POST {force:true}`).
+- States: skeleton; empty with Derive (`POST {}`); error; `llm_key_missing` → "Add a <provider> key in Settings"
+  link to `/settings/api-keys` (review still runs without intent).
+- Findings: "Out of scope" badge on kept findings with `scope === 'out'`; per run "N out-of-scope finding(s)
+  hidden" with a link opening the run trace (`?trace=<runId>`).
+- Trace drawer: `intent` prompt block with tokens; Intent section (provider/model, confidence, sources +
+  status, cache) and the list of findings dropped as `out_of_scope`.
+- Settings → Models: `review_intent` default openrouter / deepseek/deepseek-v4-flash (local mirror).
+- Hooks: `usePrIntent`, `useDeriveIntent` (`setQueryData`); key `prIntent`; run start and run settle
+  invalidate it. Strings in `messages/en/prReview.json` (`intent.*`).
+
+## Acceptance criteria
+- `IntentCard.test.tsx`: skeleton, empty → Derive, stale + Re-derive (force), missing-key hint.
+- `FindingCard.test.tsx`: badge only for `scope: 'out'`. `RunTraceDrawer.test.tsx`: Intent section + dropped list.
+- `keys.test.ts`: `["pr-intent", id]`.
+
+## Open questions
+- none (2026-12-03: no e2e flow for the card).

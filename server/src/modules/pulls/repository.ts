@@ -122,6 +122,21 @@ export class PullsRepository {
     return rows.filter((r): r is { prId: string; costUsd: number | null } => r.prId != null);
   }
 
+  /**
+   * Intent derivation spend per PR (M3): `pr_intent.cost_usd_total` is the running
+   * sum of every derivation, so one row per PR. Workspace-scoped through the PR.
+   */
+  async listIntentCosts(
+    workspaceId: string,
+    prIds: string[],
+  ): Promise<{ prId: string; costUsd: number | null }[]> {
+    return this.db
+      .select({ prId: t.prIntent.prId, costUsd: t.prIntent.costUsdTotal })
+      .from(t.prIntent)
+      .innerJoin(t.pullRequests, eq(t.pullRequests.id, t.prIntent.prId))
+      .where(and(eq(t.pullRequests.workspaceId, workspaceId), inArray(t.prIntent.prId, prIds)));
+  }
+
   listFindingSeverities(reviewIds: string[]): Promise<{ reviewId: string; severity: string }[]> {
     return this.db
       .select({ reviewId: t.findings.reviewId, severity: t.findings.severity })

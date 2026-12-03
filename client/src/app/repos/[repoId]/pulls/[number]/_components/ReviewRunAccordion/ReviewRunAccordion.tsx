@@ -6,6 +6,7 @@
 "use client";
 
 import React from "react";
+import { useTranslations } from "next-intl";
 import { Icon, Badge } from "@devdigest/ui";
 import type { ReviewRecord, Verdict } from "@devdigest/shared";
 import { FindingsPanel } from "../FindingsPanel";
@@ -32,6 +33,7 @@ export function ReviewRunAccordion({
   targetRunId = null,
   targetFindingId = null,
   targetNonce = 0,
+  onOpenTrace,
 }: {
   review: ReviewRecord;
   prId: string;
@@ -44,7 +46,10 @@ export function ReviewRunAccordion({
   /** With targetRunId: the finding to expand + scroll to (instead of the run header). */
   targetFindingId?: string | null;
   targetNonce?: number;
+  /** Open the run's trace drawer (used by the "out-of-scope hidden" line). */
+  onOpenTrace?: (runId: string) => void;
 }) {
+  const t = useTranslations("prReview");
   const [open, setOpen] = React.useState(defaultOpen);
   // The finding to reveal inside this run. Kept here (not read straight from
   // props) so it is cleared on collapse — re-opening later must not re-scroll.
@@ -155,6 +160,20 @@ export function ReviewRunAccordion({
                 blockers={blockers}
                 agentName={review.agent_name}
               />
+            </div>
+          )}
+          {review.out_of_scope_dropped > 0 && (
+            <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12, fontSize: 12.5, color: "var(--text-muted)" }}>
+              <span>{t("runAccordion.outOfScopeHidden", { count: review.out_of_scope_dropped })}</span>
+              {review.run_id && onOpenTrace && (
+                <button
+                  type="button"
+                  onClick={() => onOpenTrace(review.run_id!)}
+                  style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--accent)", font: "inherit" }}
+                >
+                  {t("runAccordion.viewTrace")}
+                </button>
+              )}
             </div>
           )}
           <FindingsPanel

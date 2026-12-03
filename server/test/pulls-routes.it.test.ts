@@ -169,6 +169,17 @@ d('pulls routes (Testcontainers pg)', () => {
       { workspaceId, prId: pr.id, costUsd: 0.02 },
       { workspaceId, prId: pr.id, costUsd: null },
     ]);
+    // M3: intent derivations count in the PR total (cumulative cost_usd_total).
+    await db.insert(t.prIntent).values({
+      prId: pr.id,
+      intent: 's',
+      headSha: 'deadbeef',
+      confidence: 'high',
+      provider: 'openrouter',
+      model: 'm',
+      costUsd: 0.001,
+      costUsdTotal: 0.002,
+    });
 
     const res = await app.inject({ method: 'GET', url: `/repos/${repo.id}/pulls` });
     expect(res.statusCode).toBe(200);
@@ -182,7 +193,7 @@ d('pulls routes (Testcontainers pg)', () => {
       score: 80,
       latest_round: { review_ids: [newer!.id], critical: 0, warning: 1, suggestion: 1 },
     });
-    expect(list[0]!.cost_usd).toBeCloseTo(0.03);
+    expect(list[0]!.cost_usd).toBeCloseTo(0.032);
     await app.close();
   });
 

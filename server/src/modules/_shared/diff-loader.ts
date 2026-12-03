@@ -1,11 +1,16 @@
-import type { Container } from '../../platform/container.js';
-
-/** The container members this code actually uses (explicit deps, not a service locator). */
-export type DiffLoaderDeps = Pick<Container, 'git'>;
-import type { UnifiedDiff } from '@devdigest/shared';
+import type { GitClient, UnifiedDiff } from '@devdigest/shared';
 import { parseUnifiedDiff } from '../../adapters/git/diff-parser.js';
-import type { RepoRow } from '../../db/rows.js';
-import type { ReviewRepository, PullRow } from './repository.js';
+import type { PullRow, RepoRow } from '../../db/rows.js';
+
+/** What the loader needs from the container (explicit deps, not a service locator). */
+export interface DiffLoaderDeps {
+  git: Pick<GitClient, 'diff'>;
+}
+
+/** The one repository capability the loader needs (any module's repository satisfies it). */
+export interface PrFilesSource {
+  getPrFiles(prId: string): Promise<{ path: string; patch: string | null }[]>;
+}
 
 /**
  * Load the unified diff for a PR. Prefers a real `git diff base...head`; falls
@@ -14,8 +19,7 @@ import type { ReviewRepository, PullRow } from './repository.js';
  */
 export async function loadDiff(
   container: DiffLoaderDeps,
-  repo: ReviewRepository,
-  workspaceId: string,
+  repo: PrFilesSource,
   pull: PullRow,
   repoRow: RepoRow,
 ): Promise<UnifiedDiff> {
@@ -33,7 +37,7 @@ export async function loadDiff(
 }
 
 /** Reconstruct a UnifiedDiff from persisted pr_files patches. */
-export async function diffFromPrFiles(repo: ReviewRepository, prId: string): Promise<UnifiedDiff> {
+export async function diffFromPrFiles(repo: PrFilesSource, prId: string): Promise<UnifiedDiff> {
   const files = await repo.getPrFiles(prId);
   const parts: string[] = [];
   for (const f of files) {

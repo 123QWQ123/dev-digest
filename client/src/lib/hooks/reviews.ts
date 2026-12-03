@@ -132,6 +132,8 @@ export function useRunReview() {
       }),
     onSuccess: (_d, { prId }) => {
       qc.invalidateQueries({ queryKey: queryKeys.reviews(prId) });
+      // A run derives the PR intent when it is missing or stale.
+      qc.invalidateQueries({ queryKey: queryKeys.prIntent(prId) });
     },
   });
 }
@@ -237,7 +239,10 @@ export function useRunStateInvalidation(prId: string | null | undefined) {
       if (prId) qc.invalidateQueries({ queryKey: queryKeys.prActiveRuns(prId) });
     },
     invalidateRunHistory: () => {
-      if (prId) qc.invalidateQueries({ queryKey: queryKeys.prRuns(prId) });
+      if (prId) {
+        qc.invalidateQueries({ queryKey: queryKeys.prRuns(prId) });
+        qc.invalidateQueries({ queryKey: queryKeys.prIntent(prId) });
+      }
     },
   };
 }

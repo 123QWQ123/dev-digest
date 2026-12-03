@@ -1,6 +1,6 @@
 # Development Plan: M3 Intent Layer (derived PR intent, intent-aware prompt, safe scope filter)
 
-- Status: APPROVED     <!-- DRAFT → APPROVED (by user) → IN PROGRESS → DONE / BLOCKED -->
+- Status: DONE            <!-- DRAFT → APPROVED (by user) → IN PROGRESS → DONE / BLOCKED -->
 - Revision: 2 (2026-12-03: user decisions — intent cost counts in `totalPrCost`; no e2e; plan approved)
 - Date: 2026-12-02
 - Modules: server | client | reviewer-core   (e2e: none — user decision 2026-12-03)
@@ -765,3 +765,20 @@ Show what the PR is for, where the intent came from, and what the scope filter h
 
 ## Implementation log
 <!-- filled by implementer -->
+- T0 ✅ 2026-12-03 — files: server/specs/m3-intent.md, reviewer-core/specs/m3-intent-prompt.md, client/specs/m3-intent-card.md; verify: ls → pass
+- T1 ✅ 2026-12-03 — files: shared contracts findings/review-api/trace/platform + adapters.ts (client copy synced); verify: check-shared.sh --fix && check-shared.sh → pass
+- T2 ✅ 2026-12-03 — files: reviewer-core/src/llm/openrouter.ts, test/openrouter-structured.test.ts; also (needed because `scope` uses `.catch()`, Zod input type becomes unknown) adapters.ts `StructuredRequest.schema: ZodType<T, ZodTypeDef, unknown>` + reviewer-core/src/llm/structured.ts signatures; verify: npm test -- openrouter-structured && typecheck → pass
+- T3 ✅ 2026-12-03 — files: reviewer-core/src/intent/{schema,prompt,outline,confidence,index}.ts, src/prompt.ts (export INJECTION_GUARD, text unchanged), src/index.ts, test/intent.test.ts, test/structured-scope.test.ts; schema print confirmed `scope: anyOf[{type:string,enum:[in,out]},{type:null}]`, required; verify: npm test -- intent structured-scope && typecheck → pass
+- T4 ✅ 2026-12-03 — files: reviewer-core/src/prompt.ts, test/prompt.test.ts; verify: npm test -- prompt && typecheck → pass
+- T5 ✅ 2026-12-03 — files: reviewer-core/src/review/scope.ts, src/review/run.ts, src/index.ts, test/scope.test.ts, test/run.test.ts; verify: npm test (61) && typecheck → pass
+- T6 ✅ 2026-12-03 — files: server/src/db/schema/reviews.ts, migrations/0016_orange_millenium_guard.sql (+DELETE prefix) + meta; verify: db:generate; typecheck red only in T7/T9 files as expected
+- T7 ✅ 2026-12-03 — files: modules/_shared/diff-loader.ts (moved, narrow deps), reviews/{run-executor(import only),repository,repository/review.repo,repository/pull.repo,helpers}.ts, tests reviews-helpers/contracts/grounding; verify: vitest run reviews-helpers contracts grounding adapters && arch:check → pass (typecheck still red in run-executor insertReview → T11, readFileAt → T9)
+- T8 ✅ 2026-12-03 — files: modules/intent/{constants.ts,domain/refs.ts}, adapters/github/octokit.ts, test/intent-refs.test.ts; verify: vitest run intent-refs && arch:check → pass
+- T9 ✅ 2026-12-03 — files: adapters/git/simple-git.ts (readFileAt, +refspec), adapters/mocks.ts (filesAt, fetchedPulls), test/git-adapter-safety.test.ts; verify: vitest run git-adapter-safety → pass; typecheck only run-executor error left (T11)
+- T10 ⚠️ 2026-12-03 — files: modules/intent/{repository,service,helpers,compose,index,routes}.ts, modules/index.ts, test/intent-service.test.ts (10 unit tests, in-memory repo: derive/cache/stale/404/502/422/409/join/no-bodies), test/intent.it.test.ts (written; SKIPPED here — Docker/Testcontainers unavailable to the agent); verify: vitest run intent → unit pass, .it skipped; arch:check pass
+- T10a ✅ 2026-12-03 — files: modules/pulls/{repository,service,status}.ts, test/pulls-status.test.ts (4 cases), test/pulls-routes.it.test.ts (intent row in rollup; .it skipped locally); verify: vitest run pulls && arch:check → pass (unit)
+- T11 ⚠️ 2026-12-03 — files: reviews/{run-executor,service,compose,routes}.ts, app.ts, test/reviews.it.test.ts (3 new intent tests; .it skipped locally — no Docker); verify: pnpm typecheck && pnpm test (262 passed, 58 skipped = all .it) && arch:check → pass
+- T12 ✅ 2026-12-03 — files: lib/feature-models.ts, lib/hooks/{keys,intent,reviews,index}.ts, keys.test.ts; verify: vitest run keys → pass (typecheck red only in FindingCard/FindingsPanel test fixtures → T14)
+- T13 ✅ 2026-12-03 — files: client OverviewTab/{OverviewTab.tsx,_components/IntentCard/*}, page.tsx (prId), messages/en/prReview.json (intent.*); verify: vitest run IntentCard (4) && typecheck && lint && arch:check → pass
+- T14 ✅ 2026-12-03 — files: FindingCard (+test), ReviewRunAccordion (hidden line + onOpenTrace), FindingsTab, RunTraceDrawer/{constants,TraceBody,_components/IntentSection/*,test}, FindingsPanel.test fixture, messages prReview.json/runs.json (trace strings live in `runs` namespace, where the drawer reads them; IntentSection uses icon FileText to avoid editing TraceSection); verify: client pnpm test (131) && typecheck && lint && arch:check → pass
+- T15 ⚠️ 2026-12-03 — automated checks green: reviewer-core typecheck + test (61); server typecheck (src+test) + test (262 passed, 58 skipped = all *.it.test.ts, Docker not available to the agent) + arch:check; client typecheck + lint + test (131) + arch:check; check-shared.sh in sync. Live OpenRouter step, manual browser flow and the skipped *.it tests are pending for the user.

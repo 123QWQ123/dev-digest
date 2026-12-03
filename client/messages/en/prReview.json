@@ -9,7 +9,8 @@
     "replyToAuthor": "Reply to author",
     "replyPlaceholder": "Reply to the author about this finding…",
     "sendReply": "Send reply",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "outOfScope": "Out of scope"
   },
   "trifecta": {
     "lethal": "LETHAL TRIFECTA — ALL 3 PRESENT",
@@ -113,5 +114,42 @@
     "warningCount": "{count, plural, one {# warning} other {# warnings}}",
     "suggestionCount": "{count, plural, one {# suggestion} other {# suggestions}}",
     "loadingFindings": "Loading findings…"
+  },
+  "intent": {
+    "title": "Intent",
+    "loadFailed": "Couldn't load the PR intent.",
+    "retry": "Retry",
+    "emptyTitle": "Intent not derived yet",
+    "emptyBody": "Derive what this PR is for so reviewers can tell in-scope findings from pre-existing ones.",
+    "derive": "Derive intent",
+    "deriving": "Deriving…",
+    "rederive": "Re-derive",
+    "inScope": "In scope",
+    "outOfScope": "Out of scope",
+    "none": "Nothing listed",
+    "confidence": "Confidence: {level}",
+    "confidenceHigh": "high",
+    "confidenceMedium": "medium",
+    "confidenceLow": "low",
+    "stale": "Stale — the PR head moved since this was derived",
+    "sources": "Sources",
+    "unresolved": "unresolved",
+    "truncated": "truncated",
+    "sourceTitle": "title",
+    "sourceDescription": "description",
+    "sourceIssue": "issue {ref}",
+    "sourcePlan": "plan {ref}",
+    "sourceSpec": "spec {ref}",
+    "sourceCommits": "commits",
+    "sourceOutline": "diff outline",
+    "sourceExternal": "link {ref}",
+    "deriveFailed": "Couldn't derive the intent: {message}",
+    "keyMissing": "Add a {provider} key in Settings to derive the intent. Reviews still run without it.",
+    "keyMissingLink": "Open API keys",
+    "modelInfo": "{provider} · {model}"
+  },
+  "runAccordion": {
+    "outOfScopeHidden": "{count, plural, one {# out-of-scope finding hidden} other {# out-of-scope findings hidden}}",
+    "viewTrace": "View in trace"
   }
 }

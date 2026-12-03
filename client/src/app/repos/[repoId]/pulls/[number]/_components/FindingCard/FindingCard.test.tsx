@@ -21,6 +21,7 @@ const FINDING: FindingRecord = {
   kind: "finding",
   trifecta_components: null,
   evidence: null,
+  scope: null,
   review_id: "r1",
   accepted_at: null,
   dismissed_at: null,
@@ -56,5 +57,22 @@ describe("FindingCard (smoke, both themes)", () => {
     expect(onAction).toHaveBeenCalledWith("accept");
     fireEvent.click(screen.getByText("Dismiss"));
     expect(onAction).toHaveBeenCalledWith("dismiss");
+  });
+
+  it("shows the Out of scope badge only for scope 'out'", () => {
+    const { rerender } = renderWithIntl(<FindingCard f={{ ...FINDING, scope: "out" }} />);
+    expect(screen.getByText("Out of scope")).toBeInTheDocument();
+    rerender(
+      <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
+        <FindingCard f={{ ...FINDING, scope: "in" }} />
+      </NextIntlClientProvider>,
+    );
+    expect(screen.queryByText("Out of scope")).not.toBeInTheDocument();
+    rerender(
+      <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
+        <FindingCard f={{ ...FINDING, scope: null }} />
+      </NextIntlClientProvider>,
+    );
+    expect(screen.queryByText("Out of scope")).not.toBeInTheDocument();
   });
 });

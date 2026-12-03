@@ -10,7 +10,8 @@ import type { AgentRow } from '../../db/rows.js';
 import type { ReviewRepository, FindingRow, PullRow, ReviewRow } from './repository.js';
 import { REVIEW_STRATEGY } from './constants.js';
 import { promptTokens, taskLine } from './helpers.js';
-import { loadDiff } from './diff-loader.js';
+import { loadDiff } from '../_shared/diff-loader.js';
+import type { IntentOutcome, IntentService } from '../intent/index.js';
 
 /** Thrown by a run when the user cancels it mid-flight (between map files). */
 export class RunCancelledError extends Error {
@@ -48,6 +49,7 @@ export class ReviewRunExecutor {
     private container: RunExecutorDeps,
     private repo: ReviewRepository,
     private agents: Container['agentsRepo'],
+    private intent: Pick<IntentService, 'getOrDerive'>,
   ) {}
 
   /**
@@ -98,7 +100,7 @@ export class ReviewRunExecutor {
 
     let diff: UnifiedDiff;
     try {
-      diff = await runLog.step('Loading PR diff', () => loadDiff(this.container, this.repo, workspaceId, pull, repo), {
+      diff = await runLog.step('Loading PR diff', () => loadDiff(this.container, this.repo, pull, repo), {
         kind: 'tool',
       });
     } catch (err) {
@@ -108,6 +110,10 @@ export class ReviewRunExecutor {
     }
     runLog.info(`Diff ready — ${diff.files.length} changed file(s); starting ${jobs.length} agent run(s)`);
 
+    // M3 — derived PR intent (cached per head SHA). Never fatal: a classifier
+    // failure is logged and the review continues without intent.
+    const intent = await this.resolveIntent(workspaceId, pull, repo, diff, runLog);
+
     for (const { agent, runId } of jobs) {
       const agentStart = Date.now();
       logger?.info(
@@ -115,7 +121,7 @@ export class ReviewRunExecutor {
         `review: agent "${agent.name}" started (${agent.provider}/${agent.model})`,
       );
       try {
-        const outcome = await this.runOneAgent(workspaceId, pull, repo, diff, agent, runId, runLog);
+        const outcome = await this.runOneAgent(workspaceId, pull, repo, diff, intent, agent, runId, runLog);
         logger?.info(
           {
             runId,
@@ -144,6 +150,7 @@ export class ReviewRunExecutor {
     pull: PullRow,
     repo: RepoRow,
     diff: UnifiedDiff,
+    intent: IntentOutcome | null,
     agent: AgentRow,
     runId: string,
     parentLog: RunLogger,
@@ -219,6 +226,17 @@ export class ReviewRunExecutor {
         // PR author's description/body — untrusted; assemblePrompt wraps +
         // truncates it. Omitted when the PR has no body.
         ...(pull.body ? { prDescription: pull.body } : {}),
+        // Derived intent (untrusted, rendered after the description) + the safe scope filter.
+        ...(intent
+          ? {
+              intent: {
+                summary: intent.intent.intent,
+                in_scope: intent.intent.in_scope,
+                out_of_scope: intent.intent.out_of_scope,
+                confidence: intent.intent.confidence,
+              },
+            }
+          : {}),
         task,
         sessionId: `${repo.owner}/${repo.name}#${pull.number}:${agent.name}`,
         onEvent: (e) => runLog.event(e.kind, e.msg, e.data),
@@ -241,6 +259,7 @@ export class ReviewRunExecutor {
         summary: outcome.review.summary,
         score: outcome.review.score,
         model: agent.model,
+        outOfScopeDropped: outcome.outOfScopeDropped,
       });
       const findingRows = await this.repo.insertFindings(review.id, keptFindings);
       runLog.result(`Persisted review ${review.id} with ${findingRows.length} finding(s)`);
@@ -302,6 +321,20 @@ export class ReviewRunExecutor {
         prompt_tokens: promptTokens(outcome.assembly, (text) =>
           this.container.tokenizer.count(text),
         ),
+        // Refs + counts only — never the intent text or any source content.
+        intent: intent
+          ? {
+              derived_at: intent.intent.derived_at,
+              head_sha: intent.intent.head_sha,
+              provider: intent.intent.provider,
+              model: intent.intent.model,
+              confidence: intent.intent.confidence,
+              sources: intent.intent.sources.map((s) => ({ kind: s.kind, ref: s.ref, status: s.status })),
+              cache: intent.cache,
+            }
+          : null,
+        // Audit trail: findings removed by grounding and by the scope filter.
+        dropped: outcome.dropped,
         tool_calls: outcome.chunks.map((c) => ({
           tool: 'review_file',
           args: c.label,
@@ -344,6 +377,43 @@ export class ReviewRunExecutor {
         .catch(() => undefined);
       this.container.runBus.complete(runId);
       throw err;
+    }
+  }
+
+  /**
+   * Get the PR's intent (stored if fresh, else derived) and narrate it in the
+   * Live Log. Failure → an info line (NOT `step`, which emits an error event)
+   * and `null`: the review proceeds without intent.
+   */
+  private async resolveIntent(
+    workspaceId: string,
+    pull: PullRow,
+    repo: RepoRow,
+    diff: UnifiedDiff,
+    runLog: RunLogger,
+  ): Promise<IntentOutcome | null> {
+    runLog.tool('Deriving intent…');
+    try {
+      const out = await this.intent.getOrDerive(workspaceId, pull, repo, diff);
+      const total = Object.values(out.promptTokens).reduce((n, v) => n + v, 0);
+      runLog.result(`Intent ready (confidence ${out.intent.confidence}, cache ${out.cache})`, {
+        provider: out.intent.provider,
+        model: out.intent.model,
+        sources: out.intent.sources.map((s) => ({
+          kind: s.kind,
+          ref: s.ref,
+          tokens: s.tokens,
+          status: s.status,
+        })),
+        prompt_tokens: out.promptTokens,
+        total_estimate: total,
+        confidence: out.intent.confidence,
+        cache: out.cache,
+      });
+      return out;
+    } catch (err) {
+      runLog.info(`Intent unavailable — reviewing without intent: ${(err as Error).message}`);
+      return null;
     }
   }
 

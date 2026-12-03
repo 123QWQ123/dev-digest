@@ -20,6 +20,9 @@ export {
   type AssembledPrompt,
 } from './prompt.js';
 
+// Intent layer: classifier prompt/schema, diff outline, confidence (pure).
+export * from './intent/index.js';
+
 // Citation grounding — the mandatory mechanical gate for diff findings.
 export { groundFindings, groundingSummary, type GroundingResult } from './grounding.js';
 
@@ -31,6 +34,9 @@ export {
   type JsonSchema,
   type ParseResult,
 } from './llm/structured.js';
+
+// Safe scope filter (drops only out-of-scope WARNING/SUGGESTION, never CRITICAL/security/bug).
+export { applyScopeFilter, SCOPE_DROP_REASON, type ScopeFilterResult } from './review/scope.js';
 
 // Map-reduce helpers (reduce partials, slice a file's diff).
 export { reduceReviews, sliceDiff } from './review/reduce.js';
