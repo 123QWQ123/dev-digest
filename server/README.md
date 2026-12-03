@@ -68,6 +68,7 @@ flowchart TB
     pulls["pulls<br/>/pulls/:id · /pulls/:id/comments"]
     polling["polling<br/>/repos/:id/poll"]
     intent["intent (M3)<br/>GET · POST /pulls/:id/intent"]
+    smartDiff["smart-diff (M3)<br/>GET /pulls/:id/smart-diff"]
   end
   subgraph Review["Review & runs"]
     reviews["reviews<br/>/pulls/:id/review · /reviews · /findings/:id/(accept|dismiss)<br/>/runs/:id/(events|trace)"]
@@ -102,6 +103,18 @@ flowchart TB
 (no API key for the `review_intent` provider); `502` the classifier call failed.
 Rate limit: 10 requests per minute on `POST` (each call can be an LLM request).
 Without `force`, a stored intent for the current `head_sha` is returned as is.
+
+### Smart Diff route (M3)
+
+`modules/smart-diff/routes.ts`; behaviour in [`specs/m3-smart-diff.md`](./specs/m3-smart-diff.md).
+
+| Route | Response |
+|-------|----------|
+| `GET /pulls/:id/smart-diff` | `SmartDiffResponse`: 5 role groups (core, tests, wiring, docs, boilerplate) + the lines the latest review round flagged per file |
+
+Errors: `404` unknown PR or a PR of another workspace; `422` non-uuid `:id`. Never calls a model, GitHub
+or git: it reads the persisted `pr_files` and findings only. The pure `classifyFile(path)` is importable
+from `modules/smart-diff/index.ts` without HTTP or DB.
 
 ## Environment
 

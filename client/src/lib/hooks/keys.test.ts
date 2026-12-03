@@ -22,6 +22,7 @@ describe("queryKeys", () => {
     expect(queryKeys.agentSkills("a1")).toEqual(["agent-skills", "a1"]);
     expect(queryKeys.conventions("r1")).toEqual(["conventions", "r1"]);
     expect(queryKeys.prIntent("p1")).toEqual(["pr-intent", "p1"]);
+    expect(queryKeys.prSmartDiff("p1")).toEqual(["pr-smart-diff", "p1"]);
   });
 
   it("the all-agent-skills prefix matches every agent's link set", () => {

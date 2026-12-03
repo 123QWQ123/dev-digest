@@ -23,6 +23,7 @@ import {
   usePrRuns,
   useDeleteRun,
   useRunStateInvalidation,
+  useInvalidateOnRunsSettled,
 } from "@/lib/hooks/reviews";
 import { useActiveRepo, useRepoNotFound } from "@/lib/repo-context";
 import { ApiError } from "@/lib/api-error";
@@ -43,7 +44,7 @@ export default function PRDetailPage() {
   const { data: pr, isLoading: detailLoading, isError, error, refetch } = usePullDetail(prId);
 
   const isLoading = pullsLoading || (prId != null && detailLoading);
-  const { data: reviews, refetch: refetchReviews } = usePrReviews(prId);
+  const { data: reviews } = usePrReviews(prId);
 
   // Live run tracking is SERVER-SOURCED (agent_runs status='running'): survives
   // navigation AND reload, and self-clears via polling when runs finish.
@@ -54,10 +55,14 @@ export default function PRDetailPage() {
   const reviewRunning = liveRunIds.length > 0;
   const cancel = useCancelRun();
   // When a run settles (done OR failed) refresh live runs + the run history.
-  const { invalidateActiveRuns, invalidateRunHistory } = useRunStateInvalidation(prId);
+  const { invalidateActiveRuns, invalidateRunHistory, invalidateReviewResults } =
+    useRunStateInvalidation(prId);
+  // Also refresh when the live-run count drops to 0 while another tab is open.
+  useInvalidateOnRunsSettled(prId, liveRunIds.length);
 
   const tab = search.get("tab") ?? "overview";
   const traceRunId = search.get("trace");
+  const order = search.get("order") === "original" ? "original" : "smart";
   const setParam = (key: string, val: string | null) => {
     const sp = new URLSearchParams(search.toString());
     if (val == null) sp.delete(key);
@@ -158,7 +163,7 @@ export default function PRDetailPage() {
             onRunDone={() => {
               invalidateActiveRuns();
               invalidateRunHistory();
-              refetchReviews();
+              invalidateReviewResults();
             }}
           />
         )}
@@ -169,6 +174,10 @@ export default function PRDetailPage() {
             filesCount={pr.files_count}
             files={pr.files}
             canComment={pr.status === "open"}
+            order={order}
+            onOrderChange={(o) => setParam("order", o === "original" ? "original" : null)}
+            repoFullName={repoFullName}
+            headSha={pr.head_sha}
           />
         )}
       </div>

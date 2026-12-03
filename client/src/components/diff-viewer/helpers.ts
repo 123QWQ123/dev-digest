@@ -1,4 +1,5 @@
 /** Pure helpers for the DiffViewer. */
+import type { PrFile } from "@devdigest/shared";
 import { HUNK_HEADER_RE } from "./constants";
 
 export interface Line {
@@ -35,4 +36,17 @@ export function parsePatch(patch: string | null | undefined): Line[] {
     }
   }
   return out;
+}
+
+/** Toolbar totals: file count and summed additions/deletions (null counts as 0). */
+export function diffSummary(files: readonly PrFile[]): {
+  files: number;
+  additions: number;
+  deletions: number;
+} {
+  return {
+    files: files.length,
+    additions: files.reduce((n, f) => n + (f.additions ?? 0), 0),
+    deletions: files.reduce((n, f) => n + (f.deletions ?? 0), 0),
+  };
 }

@@ -1,11 +1,20 @@
 "use client";
 
 import React from "react";
-import { SectionLabel, Button } from "@devdigest/ui";
-import { DiffViewer, type DiffCommentApi } from "@/components/diff-viewer";
-import { usePrComments, useCreatePrComment } from "@/lib/hooks/reviews";
+import {
+  DiffViewer,
+  alignGroups,
+  diffSummary,
+  fileFindingLines,
+  reviewRanFor,
+  roundFindings,
+} from "@/components/diff-viewer";
+import type { DiffCommentApi, DiffFindingsApi } from "@/components/diff-viewer";
+import { usePrComments, useCreatePrComment, usePrReviews, useFindingAction } from "@/lib/hooks/reviews";
+import { useSmartDiff } from "@/lib/hooks/smart-diff";
 import { notify } from "@/lib/toast";
 import type { PrFile } from "@devdigest/shared";
+import { DiffToolbar, type DiffOrder } from "./_components/DiffToolbar";
 
 interface DiffTabProps {
   prId: string | null;
@@ -13,15 +22,46 @@ interface DiffTabProps {
   files: PrFile[];
   /** Inline commenting is offered only on open PRs (GitHub rejects otherwise). */
   canComment?: boolean;
+  /** Smart (role groups, default) or Original (GitHub's flat list); lives in `?order`. */
+  order?: DiffOrder;
+  onOrderChange?: (order: DiffOrder) => void;
+  /** For github.com links on finding cards ("owner/repo" + head sha); null = no link. */
+  repoFullName?: string | null;
+  headSha?: string | null;
 }
 
-export function DiffTab({ prId, filesCount, files, canComment }: DiffTabProps) {
+export function DiffTab({
+  prId,
+  filesCount,
+  files,
+  canComment,
+  order = "smart",
+  onOrderChange,
+  repoFullName = null,
+  headSha = null,
+}: DiffTabProps) {
   const { data: comments } = usePrComments(prId);
   const create = useCreatePrComment(prId);
-  // Comments start hidden so the diff is clean by default — toggle to reveal.
-  const [showComments, setShowComments] = React.useState(false);
+  const { data: reviews } = usePrReviews(prId);
+  const { data: smartDiff } = useSmartDiff(prId);
+  const action = useFindingAction();
+  // One toggle for GitHub comments AND review finding cards; shown by default.
+  const [showComments, setShowComments] = React.useState(true);
 
-  const commentCount = comments?.length ?? 0;
+  // The round is chosen by the server (single owner of the rule); cards come from the reviews cache.
+  const roundIds = smartDiff?.round_review_ids;
+  const findings = React.useMemo(
+    () => roundFindings(reviews ?? [], roundIds ?? []),
+    [reviews, roundIds],
+  );
+  const reviewRan = reviewRanFor(reviews ?? [], roundIds);
+  // Loading, error or a stale file set → null → the flat Original list.
+  const groups = React.useMemo(
+    () => (order === "smart" && smartDiff ? alignGroups(files, smartDiff) : null),
+    [order, smartDiff, files],
+  );
+
+  const toggleCount = (comments?.length ?? 0) + findings.length;
 
   const commenting: DiffCommentApi = {
     comments: comments ?? [],
@@ -40,26 +80,37 @@ export function DiffTab({ prId, filesCount, files, canComment }: DiffTabProps) {
     },
   };
 
+  const findingsApi: DiffFindingsApi = {
+    findings,
+    fileFindingLines: smartDiff ? fileFindingLines(smartDiff) : null,
+    showFindings: showComments,
+    pending: action.isPending,
+    onAction: (findingId, act) => action.mutate({ findingId, action: act, prId: prId ?? undefined }),
+    repoFullName,
+    headSha,
+  };
+
   return (
     <section>
-      <SectionLabel
-        icon="Code"
-        right={
-          commentCount > 0 ? (
-            <Button
-              kind="ghost"
-              size="sm"
-              icon={showComments ? "EyeOff" : "Eye"}
-              onClick={() => setShowComments((v) => !v)}
-            >
-              {showComments ? "Hide comments" : "Show comments"} ({commentCount})
-            </Button>
-          ) : undefined
+      <DiffToolbar
+        filesCount={filesCount}
+        order={order}
+        onOrderChange={(o) => onOrderChange?.(o)}
+        summary={diffSummary(files)}
+        reviewRan={reviewRan}
+        toggle={
+          toggleCount > 0
+            ? { shown: showComments, count: toggleCount, onToggle: () => setShowComments((v) => !v) }
+            : null
         }
-      >
-        Files changed · {filesCount} files
-      </SectionLabel>
-      <DiffViewer files={files} commenting={commenting} />
+      />
+      <DiffViewer
+        files={files}
+        commenting={commenting}
+        groups={groups}
+        findings={findingsApi}
+        reviewRan={reviewRan}
+      />
     </section>
   );
 }

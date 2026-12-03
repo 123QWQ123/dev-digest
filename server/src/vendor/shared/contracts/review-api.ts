@@ -103,6 +103,12 @@ export type PrIntent = z.infer<typeof PrIntent>;
 export const IntentDeriveInput = z.object({ force: z.boolean().optional() }).strict();
 export type IntentDeriveInput = z.infer<typeof IntentDeriveInput>;
 
-/** Smart-diff response for a PR (the SmartDiff). */
-export const SmartDiffResponse = SmartDiff;
+/**
+ * Smart-diff response for a PR: the SmartDiff plus the ids of the latest review round
+ * (newest `kind:'review'` per agent). The server is the single owner of that rule; the
+ * client picks the finding cards by these ids instead of re-deriving the round.
+ */
+export const SmartDiffResponse = SmartDiff.extend({
+  round_review_ids: z.array(z.string()),
+});
 export type SmartDiffResponse = z.infer<typeof SmartDiffResponse>;

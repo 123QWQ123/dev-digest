@@ -90,3 +90,43 @@ export function lineSignFor(kind: Line["kind"]): CSSProperties {
     flexShrink: 0,
   };
 }
+
+/** Left stripe of a diff row that hosts a counted finding (per-side longhands: the colour toggles on rerender). */
+export function findingStripeFor(color: string | null): CSSProperties {
+  return {
+    borderLeftWidth: 3,
+    borderLeftStyle: "solid",
+    borderLeftColor: color ?? "transparent",
+  };
+}
+
+/** Findings-related layout (labels, indented card rail, file dot). */
+export const fs = {
+  sevLabel: (color: string): CSSProperties => ({
+    marginLeft: "auto",
+    flexShrink: 0,
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 4,
+    padding: "0 10px",
+    fontSize: 11,
+    fontWeight: 700,
+    textTransform: "uppercase",
+    letterSpacing: "0.05em",
+    color,
+  }),
+  /** Indented rail for finding cards, aligned under the code (past the gutter). */
+  rail: {
+    margin: "6px 14px 8px 58px",
+    display: "flex",
+    flexDirection: "column",
+    gap: 8,
+  } satisfies CSSProperties,
+  dot: (color: string): CSSProperties => ({
+    width: 8,
+    height: 8,
+    borderRadius: "50%",
+    background: color,
+    flexShrink: 0,
+  }),
+} as const;
