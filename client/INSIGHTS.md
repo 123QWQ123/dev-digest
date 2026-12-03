@@ -31,6 +31,7 @@
 - 2026-11-27 · `@devdigest/ui` `FormField` renders a bare `<label>` not tied to its input, so `getByLabelText`/`getByRole(..., { name })` can't find form fields; and `@testing-library/user-event` is NOT installed — `fireEvent` is the only option until it's added as a devDep (`src/vendor/ui/kit/FormField.tsx:19`)
 - 2026-11-27 · Supersedes 2026-11-27 (`user-event` not installed): `@testing-library/user-event` is now a devDep — use `userEvent.setup()`, not `fireEvent`. After `user.clear()` a `getByDisplayValue(...)` lookup no longer finds the field, so grab the element once before editing (`src/app/agents/[id]/_components/AgentEditor/AgentEditor.test.tsx:53`)
 - 2026-11-28 · `@devdigest/ui` `Markdown` only styles p/strong/code/a — under Tailwind preflight `#`/`##` render as plain body text and lists lose bullets. For long-form markdown wrap it in a scoped class with prose rules in `src/app/globals.css` (see `.skill-prose`, used by `PreviewTab`); don't restyle `vendor/ui` (`src/vendor/ui/primitives/Markdown.tsx`)
+- 2026-12-04 · pr-self-review reviewers judge a `git mv`-ed file (e.g. `FindingCard.test.tsx` → `src/components/findings/`) as new code, so lines that predate the branch (theme loop, `fireEvent`) come back as majors. Before fixing, check `git log origin/main -- <old path>`; pre-existing issues in a moved file are fair to defer and say so in the PR (`src/components/findings/FindingCard/FindingCard.test.tsx:40`)
 
 ## Recurring Errors & Fixes
 - 2026-11-25 · `MISSING_MESSAGE: Could not resolve prReview.x` right after adding a key to `messages/en/*.json` while `next dev` runs — not a code bug: `loadMessages` reads the JSON with `readFileSync`, outside the webpack graph, so HMR hot-swaps the component but the open tab keeps the old messages. Fix: full page reload; confirm with `curl -s 127.0.0.1:3000/ | grep <key>` (`src/i18n/request.ts:16`)
@@ -50,5 +51,6 @@
 - 2026-11-27 · M2 Skills: `/skills` page (Config/Preview/Versions, import drawer) + agent editor Skills tab (optimistic `useSetAgentSkills`, native drag + ↑/↓); trace shows `skills_used` + per-slot `prompt_tokens` (`specs/m2-skills.md`)
 - 2026-11-28 · M2 Conventions: `/repos/[repoId]/conventions` (ConventionCard accept/reject/inline edit, Accept all, Create skill modal drafting `<repo>-conventions` via `buildSkillDraft`), sidebar item `g c`, hooks `lib/hooks/conventions.ts` (`specs/m2-conventions.md`)
 - 2026-12-03 · M3 Smart Diff: Files changed grouped by role (`FileGroup`, sticky, docs/boilerplate collapsed, Smart/Original via `?order`), findings on the diff (group `● N`, file dot, line stripe + label, inline FindingCard, unanchored block), one comments toggle default shown (`specs/m3-smart-diff.md`)
+- 2026-12-04 · Smart Diff self-review fixes: `reviewRanFor` (findings.ts) and `diffSummary` (helpers.ts) pure helpers with tests, DiffToolbar `styles.ts`, FindingCard test on `userEvent`; MSW rewrite / 8 DiffTab props deferred
 
 ## Open Questions
