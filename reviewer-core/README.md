@@ -34,6 +34,35 @@ feeding it — `skills` (M2), `memory` (M7), `specs` (M5), `callers` — plus a
 In the starter the server passes only the diff, system prompt, and repo map; the
 extra slots are omitted, so `assemblePrompt` simply leaves those sections out.
 
+## Intent (M3)
+
+The engine accepts an optional derived `intent` (`ReviewIntent`: summary,
+in/out-of-scope lists, confidence). Behaviour is specified in
+[`specs/m3-intent-prompt.md`](./specs/m3-intent-prompt.md).
+
+- **Prompt slot.** `assemblePrompt` renders `## PR intent (derived, untrusted)`
+  right after the PR description: a trusted instruction to set `scope` per
+  finding, then the intent wrapped in `<untrusted>`. No `intent` → no section and
+  the prompt is unchanged. `INJECTION_GUARD` is unchanged.
+- **`src/intent/` building blocks** (pure, no I/O): `buildIntentPrompt` /
+  `INTENT_SYSTEM_PROMPT` (classifier messages), `IntentResult` schema and
+  `clampIntent` (length limits applied after the call), `diffOutline` (file
+  paths, +/- counts and hunk headers, never hunk bodies), `computeConfidence` /
+  `finalConfidence` (deterministic confidence; the model can only lower it).
+- **`Finding.scope`** is `in` / `out` / `null`.
+- **`applyScopeFilter`** (`review/scope.ts`) runs after grounding. It drops only
+  `out` findings that are WARNING or SUGGESTION and not category `security` or
+  `bug`; CRITICAL and security/bug are always kept. If every `out` finding would
+  vanish, the single most serious one is kept as a signal. Intent with `low`
+  confidence → labels kept, nothing dropped; no intent → every `scope` is forced
+  to `null`. Dropped findings are added to `dropped` (reason `out_of_scope`) and
+  counted in `outOfScopeDropped`.
+- **Score** is recomputed from the findings that survive grounding **and** the
+  scope filter.
+- **`requireParameters`** (on the structured request): `OpenRouterProvider` then
+  sends `provider.require_parameters: true`, so only endpoints that honour strict
+  `json_schema` are used. The intent call opts in.
+
 ## Public API
 
 Exported from `src/index.ts`: `assemblePrompt` / `wrapUntrusted` (prompt),
