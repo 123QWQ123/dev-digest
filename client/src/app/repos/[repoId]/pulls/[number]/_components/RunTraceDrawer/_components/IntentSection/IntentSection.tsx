@@ -8,6 +8,7 @@ import { useTranslations } from "next-intl";
 import { Badge } from "@devdigest/ui";
 import type { RunTrace } from "@devdigest/shared";
 import { s } from "../../styles";
+import { is } from "./styles";
 import { TraceSection } from "../TraceSection";
 import { Row } from "../atoms";
 
@@ -60,16 +61,16 @@ export function IntentSection({
           </Row>
         </div>
       )}
-      <div style={{ marginTop: 12 }}>
+      <div style={is.droppedBlock}>
         <div style={s.statLabel}>{t("trace.intent.droppedTitle")}</div>
         {outOfScope.length === 0 ? (
           <span style={s.noToolCalls}>{t("trace.intent.droppedNone")}</span>
         ) : (
-          <ul style={{ margin: "6px 0 0", paddingLeft: 18, fontSize: 12.5, lineHeight: 1.6 }}>
+          <ul style={is.droppedList}>
             {outOfScope.map((d) => (
               <li key={d.finding.id}>
                 <strong>{d.finding.severity}</strong> {d.finding.title}{" "}
-                <span className="mono" style={{ color: "var(--text-muted)" }}>
+                <span className="mono" style={is.droppedLocation}>
                   {d.finding.file}:{d.finding.start_line}
                 </span>
               </li>

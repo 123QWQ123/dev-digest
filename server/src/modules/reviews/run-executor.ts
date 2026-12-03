@@ -413,7 +413,8 @@ export class ReviewRunExecutor {
       });
       return out;
     } catch (err) {
-      runLog.info(`Intent unavailable — reviewing without intent: ${(err as Error).message}`);
+      const reason = err instanceof Error ? err.message : String(err);
+      runLog.info(`Intent unavailable — reviewing without intent: ${reason}`);
       return null;
     }
   }

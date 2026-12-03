@@ -391,7 +391,8 @@ export class IntentService {
     } catch (err) {
       if (err instanceof AppError) throw err;
       const msg = err instanceof Error ? err.message : String(err);
-      const status = (err as { status?: number }).status;
+      const status =
+        typeof err === 'object' && err !== null && 'status' in err ? (err as { status: unknown }).status : undefined;
       const hint =
         status === 404
           ? ' — no endpoint supports strict structured output for this model; pick another model in Settings → Models'

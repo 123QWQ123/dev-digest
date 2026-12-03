@@ -1,25 +1,11 @@
-import { describe, it, expect, afterEach, vi } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+/** IntentCard — real React Query hooks; only the network boundary (fetch) is stubbed. */
+import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
+import { render, screen, cleanup, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { PrIntent } from "@devdigest/shared";
 import messages from "../../../../../../../../../../messages/en/prReview.json";
-import { ApiError } from "@/lib/api-error";
-
-const state = vi.hoisted(() => ({
-  query: { data: undefined, isLoading: false, isError: false } as {
-    data: unknown;
-    isLoading: boolean;
-    isError: boolean;
-  },
-  derive: { isPending: false, error: null } as { isPending: boolean; error: Error | null },
-}));
-const mutate = vi.fn();
-vi.mock("@/lib/hooks/intent", () => ({
-  usePrIntent: () => ({ ...state.query, refetch: vi.fn() }),
-  useDeriveIntent: () => ({ mutate, ...state.derive }),
-}));
-
 import { IntentCard } from "./IntentCard";
 
 const INTENT: PrIntent = {
@@ -41,100 +27,114 @@ const INTENT: PrIntent = {
   stale: false,
 };
 
+type Reply = { status: number; body: unknown } | "pending";
+const json = (status: number, body: unknown) => ({ status, body });
+const never = () => new Promise<Response>(() => {});
+
+let getReply: Reply;
+let postReplies: Reply[];
+const posts: unknown[] = [];
+
+beforeEach(() => {
+  posts.length = 0;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_url: string, init?: RequestInit) => {
+      const isPost = init?.method === "POST";
+      if (isPost) posts.push(init?.body ? JSON.parse(String(init.body)) : undefined);
+      const reply = isPost ? (postReplies.shift() ?? "pending") : getReply;
+      if (reply === "pending") return never();
+      return new Response(JSON.stringify(reply.body), {
+        status: reply.status,
+        headers: { "content-type": "application/json" },
+      });
+    }),
+  );
+});
 afterEach(() => {
   cleanup();
-  mutate.mockReset();
-  state.query = { data: undefined, isLoading: false, isError: false };
-  state.derive = { isPending: false, error: null };
+  vi.unstubAllGlobals();
 });
 
 function renderCard() {
-  render(
-    <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
-      <IntentCard prId="p1" />
-    </NextIntlClientProvider>,
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
+        <IntentCard prId="p1" />
+      </NextIntlClientProvider>
+    </QueryClientProvider>,
   );
 }
 
 describe("IntentCard", () => {
-  it("shows a skeleton while loading", () => {
-    state.query = { data: undefined, isLoading: true, isError: false };
+  it("shows a skeleton while the intent loads", () => {
+    getReply = "pending";
+    postReplies = [];
     renderCard();
     expect(screen.getByText("Intent")).toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
-  it("first open with no intent derives it automatically, exactly once", () => {
-    state.query = { data: null, isLoading: false, isError: false };
-    const { rerender } = render(
-      <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
-        <IntentCard prId="p1" />
-      </NextIntlClientProvider>,
-    );
-    rerender(
-      <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
-        <IntentCard prId="p1" />
-      </NextIntlClientProvider>,
-    );
-    expect(mutate).toHaveBeenCalledTimes(1);
-    expect(mutate).toHaveBeenCalledWith({});
+  it("first open with no intent derives it automatically, exactly once, and shows the result", async () => {
+    getReply = json(200, null);
+    postReplies = [json(200, INTENT)];
+    renderCard();
+    expect(await screen.findByText("Adds retries to the job runner")).toBeInTheDocument();
+    expect(posts).toEqual([{}]);
   });
 
-  it("shows the deriving state while the automatic derive runs", () => {
-    state.query = { data: null, isLoading: false, isError: false };
-    state.derive = { isPending: true, error: null };
+  it("shows the deriving state while the automatic derive runs", async () => {
+    getReply = json(200, null);
+    postReplies = ["pending"];
     renderCard();
-    expect(screen.getByText("Deriving intent…")).toBeInTheDocument();
+    expect(await screen.findByText("Deriving intent…")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Deriving…" })).toBeDisabled();
   });
 
-  it("does not auto-derive while loading, on a load error, or when an intent exists (even stale)", () => {
-    state.query = { data: undefined, isLoading: true, isError: false };
-    renderCard();
-    cleanup();
-    state.query = { data: undefined, isLoading: false, isError: true };
-    renderCard();
-    cleanup();
-    state.query = { data: { ...INTENT, stale: true }, isLoading: false, isError: false };
-    renderCard();
-    expect(mutate).not.toHaveBeenCalled();
-  });
-
-  it("after a failed automatic derive the Derive button retries manually with an empty body", async () => {
+  it("stale intent: lists, chips, stale badge; never auto-derived; Re-derive sends force", async () => {
     const user = userEvent.setup();
-    state.query = { data: null, isLoading: false, isError: false };
-    state.derive = { isPending: false, error: new ApiError("provider down", 502, "external_service", {}) };
+    getReply = json(200, { ...INTENT, stale: true });
+    postReplies = [json(200, INTENT)];
     renderCard();
-    expect(mutate).toHaveBeenCalledTimes(1); // the one automatic attempt
-    expect(screen.getByText("Intent not derived yet")).toBeInTheDocument();
-    expect(screen.getByRole("alert")).toHaveTextContent("provider down");
-    await user.click(screen.getByRole("button", { name: "Derive intent" }));
-    expect(mutate).toHaveBeenCalledTimes(2);
-    expect(mutate).toHaveBeenLastCalledWith({});
-  });
-
-  it("loaded + stale: shows scope lists, chips, stale badge and re-derives with force", async () => {
-    const user = userEvent.setup();
-    state.query = { data: { ...INTENT, stale: true }, isLoading: false, isError: false };
-    renderCard();
-    expect(screen.getByText("Adds retries to the job runner")).toBeInTheDocument();
+    expect(await screen.findByText("Adds retries to the job runner")).toBeInTheDocument();
     expect(screen.getByText("retry loop")).toBeInTheDocument();
     expect(screen.getByText("logging cleanup")).toBeInTheDocument();
     expect(screen.getByText("issue #12")).toBeInTheDocument();
     expect(screen.getByText(/plan docs\/plans\/x\.md · unresolved/)).toBeInTheDocument();
     expect(screen.getByText(/Stale/)).toBeInTheDocument();
+    expect(posts).toEqual([]);
     await user.click(screen.getByRole("button", { name: "Re-derive" }));
-    expect(mutate).toHaveBeenCalledWith({ force: true });
+    await waitFor(() => expect(posts).toEqual([{ force: true }]));
   });
 
-  it("missing provider key shows the Settings hint with a link", () => {
-    state.query = { data: null, isLoading: false, isError: false };
-    state.derive = {
-      isPending: false,
-      error: new ApiError("No API key", 422, "llm_key_missing", { provider: "openrouter" }),
-    };
+  it("a load error does not auto-derive", async () => {
+    getReply = json(500, { error: { code: "internal_error", message: "boom" } });
+    postReplies = [];
     renderCard();
-    expect(screen.getByText(/Add a openrouter key in Settings/)).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(posts).toEqual([]);
+  });
+
+  it("failed automatic derive is not retried; Derive retries manually with an empty body", async () => {
+    const user = userEvent.setup();
+    getReply = json(200, null);
+    postReplies = [json(502, { error: { code: "external_service_error", message: "provider down" } }), "pending"];
+    renderCard();
+    expect(await screen.findByRole("alert")).toHaveTextContent("provider down");
+    expect(screen.getByText("Intent not derived yet")).toBeInTheDocument();
+    expect(posts).toEqual([{}]);
+    await user.click(screen.getByRole("button", { name: "Derive intent" }));
+    await waitFor(() => expect(posts).toEqual([{}, {}]));
+  });
+
+  it("missing provider key shows the Settings hint with a link", async () => {
+    getReply = json(200, null);
+    postReplies = [
+      json(422, { error: { code: "llm_key_missing", message: "No API key", details: { provider: "openrouter" } } }),
+    ];
+    renderCard();
+    expect(await screen.findByText(/Add a openrouter key in Settings/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open API keys" })).toHaveAttribute("href", "/settings/api-keys");
   });
 });

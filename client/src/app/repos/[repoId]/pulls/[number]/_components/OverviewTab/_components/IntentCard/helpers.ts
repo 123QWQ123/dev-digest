@@ -7,6 +7,13 @@ export function confidenceColors(c: PrIntent["confidence"]): { color: string; bg
   return { color: "var(--text-muted)", bg: "var(--bg-hover)" };
 }
 
+/** Message key (under `intent.`) for the confidence badge's level label. */
+export const CONFIDENCE_LABEL_KEY = {
+  high: "confidenceHigh",
+  medium: "confidenceMedium",
+  low: "confidenceLow",
+} as const satisfies Record<PrIntent["confidence"], string>;
+
 /** Message key (under `intent.`) for a source's chip label. */
 export const SOURCE_LABEL_KEY = {
   title: "sourceTitle",
@@ -18,6 +25,13 @@ export const SOURCE_LABEL_KEY = {
   outline: "sourceOutline",
   external: "sourceExternal",
 } as const satisfies Record<IntentSource["kind"], string>;
+
+/** Message key (under `intent.`) for a non-`used` source status suffix; `used` has none. */
+export const SOURCE_STATUS_KEY = {
+  used: null,
+  truncated: "truncated",
+  unresolved: "unresolved",
+} as const satisfies Record<IntentSource["status"], string | null>;
 
 /** The `{ref}` value for a chip label (empty for ref-less sources). */
 export function sourceRef(s: IntentSource): string {

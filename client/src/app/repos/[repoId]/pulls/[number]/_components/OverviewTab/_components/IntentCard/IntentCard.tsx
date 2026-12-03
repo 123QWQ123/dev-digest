@@ -9,7 +9,7 @@ import { useTranslations } from "next-intl";
 import { Badge, Button, Icon, SectionLabel, Skeleton } from "@devdigest/ui";
 import { usePrIntent, useDeriveIntent } from "@/lib/hooks/intent";
 import { ApiError } from "@/lib/api-error";
-import { SOURCE_LABEL_KEY, confidenceColors, missingKeyProvider, sourceRef } from "./helpers";
+import { CONFIDENCE_LABEL_KEY, SOURCE_LABEL_KEY, SOURCE_STATUS_KEY, confidenceColors, missingKeyProvider, sourceRef } from "./helpers";
 import { s } from "./styles";
 
 export function IntentCard({ prId }: { prId: string | null }) {
@@ -37,22 +37,6 @@ export function IntentCard({ prId }: { prId: string | null }) {
       </section>
     );
   }
-
-  const error = derive.error;
-  const keyProvider =
-    error instanceof ApiError && error.code === "llm_key_missing" ? missingKeyProvider(error.details) : null;
-  const errorBlock = error ? (
-    keyProvider ? (
-      <div style={s.message} role="alert">
-        <span>{t("intent.keyMissing", { provider: keyProvider })}</span>
-        <Link href="/settings/api-keys">{t("intent.keyMissingLink")}</Link>
-      </div>
-    ) : (
-      <div style={s.error} role="alert">
-        {t("intent.deriveFailed", { message: error.message })}
-      </div>
-    )
-  ) : null;
 
   if (isError) {
     return (
@@ -93,20 +77,14 @@ export function IntentCard({ prId }: { prId: string | null }) {
               {derive.isPending ? t("intent.deriving") : t("intent.derive")}
             </Button>
           </div>
-          {errorBlock}
+          <IntentError error={derive.error} />
         </div>
       </section>
     );
   }
 
   const conf = confidenceColors(intent.confidence);
-  const levelLabel = t(
-    intent.confidence === "high"
-      ? "intent.confidenceHigh"
-      : intent.confidence === "medium"
-        ? "intent.confidenceMedium"
-        : "intent.confidenceLow",
-  );
+  const levelLabel = t(`intent.${CONFIDENCE_LABEL_KEY[intent.confidence]}`);
 
   return (
     <section>
@@ -152,15 +130,36 @@ export function IntentCard({ prId }: { prId: string | null }) {
             .map((src, i) => (
               <Badge key={`${src.kind}-${src.ref ?? i}`} mono={src.kind === "issue" || src.kind === "plan" || src.kind === "spec"}>
                 {t(`intent.${SOURCE_LABEL_KEY[src.kind]}`, { ref: sourceRef(src) })}
-                {src.status !== "used" ? ` · ${t(src.status === "unresolved" ? "intent.unresolved" : "intent.truncated")}` : ""}
+                {SOURCE_STATUS_KEY[src.status] && ` · ${t(`intent.${SOURCE_STATUS_KEY[src.status]}`)}`}
               </Badge>
             ))}
         </div>
 
         <div style={s.meta}>{t("intent.modelInfo", { provider: intent.provider, model: intent.model })}</div>
-        {errorBlock}
+        <IntentError error={derive.error} />
       </div>
     </section>
+  );
+}
+
+/** Derive failure: a missing provider key links to Settings; anything else shows the message. */
+function IntentError({ error }: { error: Error | null }) {
+  const t = useTranslations("prReview");
+  if (!error) return null;
+  const keyProvider =
+    error instanceof ApiError && error.code === "llm_key_missing" ? missingKeyProvider(error.details) : null;
+  if (keyProvider) {
+    return (
+      <div style={s.message} role="alert">
+        <span>{t("intent.keyMissing", { provider: keyProvider })}</span>
+        <Link href="/settings/api-keys">{t("intent.keyMissingLink")}</Link>
+      </div>
+    );
+  }
+  return (
+    <div style={s.error} role="alert">
+      {t("intent.deriveFailed", { message: error.message })}
+    </div>
   );
 }
 
