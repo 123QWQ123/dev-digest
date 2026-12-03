@@ -14,6 +14,7 @@
 - 2026-11-28 · Skill restore no longer appends a version — it points `skills.version` at the snapshot (`switchToVersion`). So a content bump must take `max(skill_versions.version) + 1`, never `skills.version + 1`: after restoring v2 with v4 present, `+1` = v3 collides and `snapshot()`'s `onConflictDoNothing` silently drops the new snapshot (`src/modules/skills/repository.ts:160`)
 - 2026-11-28 · `PUT /skills/:id {enabled:false}` now also sets `agent_skills.enabled = false` for every agent (same tx, `SkillsRepository.update`); re-enabling does NOT re-tick. Pre-existing data was backfilled by custom migration 0016 (`drizzle-kit generate --custom`) (`src/modules/skills/repository.ts:180`)
 - 2026-11-28 · Supersedes the entry above: the user wants a global off/on to RESTORE the agents' ticks, so global disable no longer touches `agent_skills.enabled` and migration 0016 was dropped (never pushed). "Off in all agents" comes from the effective-set rule (link AND skill enabled) plus the agent tab hiding disabled skills — don't untick links on disable (`src/modules/skills/repository.ts`)
+- 2026-12-03 · An `*.it` test that starts a review without mocking `llm.openrouter` is not hermetic: the M3 feature model `review_intent` defaults to openrouter, so intent derivation hits the real provider with the key from `~/.devdigest/secrets.json` (slow, flaky, leaks fixture text). Every review test passes `llm: { openai: …, openrouter: new MockLLMProvider(…, { structuredBySchema: { Intent: … } }) }` (`test/skills.it.test.ts:51`)
 
 ## Codebase Patterns
 - 2026-11-24 · Run cost: `agent_runs.cost_usd` NULL = unknown (pre-M1 run, failed/cancelled, unpriced model) vs `0` = known free model — never coalesce to 0; the UI renders NULL as "—". PR-list COST = newest DONE run per agent, summed via the pure `latestRoundCost` (rows must be newest-first) (`src/modules/pulls/status.ts:72`)
@@ -39,6 +40,9 @@
 
 ## Recurring Errors & Fixes
 - 2026-11-27 · Moving a tolerant `Schema.parse(req.body ?? {})` into `schema: { body }` turned an empty-body POST from 400 into 422: with fastify-type-provider-zod a missing body reaches the validator as `null`, so `Schema.default({})` never applies. Use `z.preprocess((v) => v ?? {}, Schema)` (`src/modules/reviews/routes.ts:21`)
+- 2026-12-03 · Supersedes the 2026-11-28 open question on flaky `skills.it`: root cause was the executor marking the run `done` BEFORE `saveRunTrace`, so a reader polling for `done` (tests, the client) could get 404 on `/runs/:id/trace`. Fix: `completeAgentRun('done')` now runs after `saveRunTrace` — keep that order for any new terminal write (`src/modules/reviews/run-executor.ts:339`)
+- 2026-12-03 · Intent test expecting the scope filter to drop findings saw `out_of_scope_dropped = 0`: a PR body under 40 chars counts as no meaningful description → confidence `low` → filter intentionally skipped. Fixture bodies for filter tests must be ≥40 chars (`../reviewer-core/src/intent/confidence.ts:11`)
+- 2026-12-03 · A test that parks an intent derivation (gated mock) must release it in `finally`: the in-flight map is module-level in `intent/compose.ts`, shared by every app the test file builds, so a leaked entry makes later tests get 409 `intent_in_progress` (`src/modules/intent/compose.ts:10`)
 
 ## Session Notes
 - 2026-11-24 · M1 run cost: persisted engine `costUsd` into `agent_runs.cost_usd` (migration 0010), exposed on RunSummary / RunStats / PrMeta
@@ -52,6 +56,7 @@
 - 2026-11-28 · Supersedes the tooltip note above ("any link state"): `agent_count`/`agent_names` now count only ticked links (`agent_skills.enabled = true`) — the user saw a skill still "connected" to an agent whose card said 0 skills. Agent `skill_count` additionally drops globally-disabled skills; the skill card doesn't, since its own toggle shows that (`src/modules/skills/repository.ts:76`)
 - 2026-11-28 · Create-agent modal model dropdown (live provider list), static ≈prices for OpenAI/Anthropic models in pickers, `:free` OpenRouter models probed: 8/10 work
 - 2026-11-29 · API Contract Reviewer seeded with 4 skills (`breaking-change`, `response-schema`, `semver-discipline`, `deprecation-policy`, each ❌/✅), with/without-skills experiment Part B; pr-self-review made manual-only (gate on `gh pr create`, not `git push`)
+- 2026-12-03 · M3 Intent Layer: `intent` module (GET/POST `/pulls/:id/intent`), derive-on-review cached by head SHA, safe scope filter, migrations 0016 (+0017 CHECKs), intent cost in PR total; `parseUnifiedDiff` moved to reviewer-core (`specs/m3-intent.md`)
 
 ## Open Questions
 - 2026-11-28 · `skills.it.test.ts` "a review renders only effective skills…" failed once in a full `pnpm test` with `trace.prompt_assembly` undefined (`:305`), passed in isolation and on rerun — likely the trace read races the run under parallel testcontainers load; `waitForPrRuns` returning `done` may precede the trace write (`test/skills.it.test.ts:305`)
