@@ -4,7 +4,8 @@
 Show what the PR is for, where the intent came from, and what the scope filter hid.
 
 ## Behaviour
-- Overview tab: `IntentCard` first. Summary quote; IN SCOPE ✓ / OUT OF SCOPE ✕ lists; confidence badge;
+- Overview tab: `IntentCard` only — the raw PR description block was removed (decision 2026-12-03: the
+  description is an intent source and is one click away via View on GitHub). Summary quote; IN SCOPE ✓ / OUT OF SCOPE ✕ lists; confidence badge;
   source chips (description, issue #N, plan/spec path; `unresolved` marked); `stale` badge when the PR head
   moved; Re-derive (`POST {force:true}`).
 - Auto-derive: the first time the Overview tab opens a PR whose stored intent is `null`, the card sends `POST {}`
