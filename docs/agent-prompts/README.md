@@ -40,6 +40,7 @@ delimiter-wrapped (`prompt.ts:104-122`):
 ```
 <task line, e.g. "Review PR #7 '…'">
 ## PR description        (untrusted, author-controlled, truncated to 4000 chars)
+## PR intent (derived, untrusted)  (M3: trusted scope instruction + wrapped intent; omitted without intent)
 ## Skills / rules        (enabled linked skills, in link order: "### <name>" + body — M2)
 ## Relevant memory       (curated memory items)
 ## Repo skeleton         (untrusted, repo-derived)
@@ -51,6 +52,23 @@ delimiter-wrapped (`prompt.ts:104-122`):
 Sections with no content are omitted. Everything repo- or author-derived is wrapped
 in `<untrusted source="…">…</untrusted>` so the model can tell instructions
 (system) from data (user).
+
+## The intent classifier prompt (M3)
+
+Before a review, a separate cheap call derives the PR intent `{summary, in_scope, out_of_scope,
+confidence}` that feeds the `## PR intent` section above.
+
+- **System prompt** = the constant `INTENT_SYSTEM_PROMPT` in `reviewer-core/src/intent/prompt.ts`,
+  followed by the same `INJECTION_GUARD` the reviewers get. It is edited in code, not through
+  `PUT /agents/:id`, and is not an agent.
+- **User message** = `## PR sources`: title, description, linked issues, plan/spec files read at the PR
+  head, commit messages and a diff outline (paths, +/- counts, hunk headers — never diff bodies); each
+  source wrapped as `<untrusted>`.
+- **Model** = the feature model `review_intent` (default `openrouter / deepseek/deepseek-v4-flash`),
+  chosen in Settings → Models separately from each reviewer's model.
+
+The intent only labels findings as in/out of scope; it never changes severity. Behaviour and the scope
+filter rules: `server/specs/m3-intent.md`, `reviewer-core/specs/m3-intent-prompt.md`.
 
 ## The output schema is NOT in the prompt
 

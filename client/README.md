@@ -38,6 +38,24 @@ flowchart TD
   CONV -->|"/repos/:id/conventions(/extract|/skill) · PATCH /conventions/:id"| API
 ```
 
+### PR page — Overview tab (M3 intent)
+
+The Overview tab shows only the `IntentCard`
+(`src/app/repos/[repoId]/pulls/[number]/_components/OverviewTab/_components/IntentCard/`), fed by
+`usePrIntent` / `useDeriveIntent` (`src/lib/hooks/intent.ts`, `GET`/`POST /pulls/:id/intent`):
+
+- **First open, no intent stored** → the card sends `POST {}` once and shows "Deriving intent…". A failed
+  automatic derive is not retried; the card shows the error (or "Add a <provider> key in Settings") and a
+  Derive button.
+- **Intent stored** (even `stale` after new commits) → never re-derived automatically; refresh is the
+  Re-derive button (`POST {force: true}`).
+- Starting a review also derives intent on the server when it is missing or the head moved; run start and
+  settle invalidate the `prIntent` query.
+- The raw PR description is not shown — it is one of the intent sources (a chip on the card).
+
+Findings with `scope: 'out'` that survived the filter carry an "Out of scope" badge; each run shows
+"N out-of-scope finding(s) hidden" linking to its trace. Spec: `specs/m3-intent-card.md`.
+
 Cross-cutting chrome lives in `src/components/app-shell` (nav, breadcrumbs,
 `g`-then-key shortcuts). Pages are thin; feature logic sits in colocated
 `_components/<Name>/` folders, each with its own `*.test.tsx`.
