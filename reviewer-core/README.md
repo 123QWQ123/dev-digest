@@ -66,7 +66,8 @@ in/out-of-scope lists, confidence). Behaviour is specified in
 ## Public API
 
 Exported from `src/index.ts`: `assemblePrompt` / `wrapUntrusted` (prompt),
-`groundFindings` / `groundingSummary` (grounding), `toJsonSchema` / `extractJson`
+`parseUnifiedDiff` (raw `git diff` → `UnifiedDiff`; used by the server's git adapter, mocks and diff
+loader), `groundFindings` / `groundingSummary` (grounding), `toJsonSchema` / `extractJson`
 / `parseWithRepair` (structured output), plus the `run` entrypoint and
 `reduce`. Contracts (`Review`, `Finding`, `Verdict`, …) come from
 `@devdigest/shared`.

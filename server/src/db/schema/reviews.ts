@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { pgTable, uuid, text, integer, jsonb, timestamp, doublePrecision } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, text, integer, jsonb, timestamp, doublePrecision, check } from 'drizzle-orm/pg-core';
 import type { IntentSource } from '@devdigest/shared';
 import { now } from './_shared';
 import { workspaces } from './core';
@@ -48,7 +48,7 @@ export const findings = pgTable('findings', {
   trifectaComponents: jsonb('trifecta_components').$type<string[]>(),
   acceptedAt: timestamp('accepted_at', { withTimezone: true }),
   dismissedAt: timestamp('dismissed_at', { withTimezone: true }),
-});
+}, (t) => [check('findings_scope_check', sql`${t.scope} IN ('in', 'out')`)]);
 
 export const prIntent = pgTable('pr_intent', {
   prId: uuid('pr_id')
@@ -72,7 +72,7 @@ export const prIntent = pgTable('pr_intent', {
   costUsd: doublePrecision('cost_usd'),
   /** Sum of the known cost of EVERY derivation (re-derivations included); NULL = none known yet. */
   costUsdTotal: doublePrecision('cost_usd_total'),
-});
+}, (t) => [check('pr_intent_confidence_check', sql`${t.confidence} IN ('high', 'medium', 'low')`)]);
 
 export const prBrief = pgTable('pr_brief', {
   prId: uuid('pr_id')

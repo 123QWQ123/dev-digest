@@ -34,12 +34,19 @@ const never = () => new Promise<Response>(() => {});
 let getReply: Reply;
 let postReplies: Reply[];
 const posts: unknown[] = [];
+const unexpected: string[] = [];
 
 beforeEach(() => {
   posts.length = 0;
+  unexpected.length = 0;
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (_url: string, init?: RequestInit) => {
+    vi.fn(async (url: string, init?: RequestInit) => {
+      // Only the intent endpoint is expected; anything else is a bug in the card or its hooks.
+      if (!url.endsWith("/pulls/p1/intent")) {
+        unexpected.push(`${init?.method ?? "GET"} ${url}`);
+        throw new Error(`unexpected request: ${url}`);
+      }
       const isPost = init?.method === "POST";
       if (isPost) posts.push(init?.body ? JSON.parse(String(init.body)) : undefined);
       const reply = isPost ? (postReplies.shift() ?? "pending") : getReply;
@@ -54,6 +61,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  // fail loudly: apiFetch would otherwise turn a wrong URL into a generic network error
+  expect(unexpected).toEqual([]);
 });
 
 function renderCard() {
@@ -72,7 +81,8 @@ describe("IntentCard", () => {
     getReply = "pending";
     postReplies = [];
     renderCard();
-    expect(screen.getByText("Intent")).toBeInTheDocument();
+    // the card region is marked busy (skeleton), with no actions until the intent is known
+    expect(screen.getByText("Intent").closest("section")).toHaveAttribute("aria-busy", "true");
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 

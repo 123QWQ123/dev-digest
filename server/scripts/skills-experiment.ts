@@ -14,7 +14,7 @@
 import { readFileSync } from 'node:fs';
 import { formatSkill, OpenRouterProvider, reviewPullRequest } from '@devdigest/reviewer-core';
 import { LocalSecretsProvider } from '../src/adapters/secrets/local.js';
-import { parseUnifiedDiff } from '../src/adapters/git/diff-parser.js';
+import { parseUnifiedDiff } from '@devdigest/reviewer-core';
 import { loadConfig } from '../src/platform/config.js';
 import { API_CONTRACT_REVIEWER_PROMPT } from '../src/db/seed-prompts.js';
 import { API_CONTRACT_SKILLS } from '../src/db/seed-skills.js';

@@ -174,9 +174,9 @@ function ScopeList({ label, items, mark, none }: { label: string; items: string[
           {items.map((item, i) => (
             <li key={`${i}-${item}`} style={s.item}>
               {mark === "in" ? (
-                <Icon.Check size={14} style={{ color: "var(--ok)", flexShrink: 0, marginTop: 2 }} />
+                <Icon.Check size={14} style={s.markIn} />
               ) : (
-                <Icon.X size={14} style={{ color: "var(--text-muted)", flexShrink: 0, marginTop: 2 }} />
+                <Icon.X size={14} style={s.markOut} />
               )}
               <span>{item}</span>
             </li>

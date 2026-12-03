@@ -13,11 +13,27 @@ import { TraceSection } from "../TraceSection";
 import { Row } from "../atoms";
 
 const OUT_OF_SCOPE = "out_of_scope";
+type TraceIntent = NonNullable<RunTrace["intent"]>;
 const STATUS_KEY = {
   used: "trace.intent.statusUsed",
   truncated: "trace.intent.statusTruncated",
   unresolved: "trace.intent.statusUnresolved",
-} as const;
+} as const satisfies Record<TraceIntent["sources"][number]["status"], string>;
+const CONFIDENCE_KEY = {
+  high: "trace.intent.confidenceHigh",
+  medium: "trace.intent.confidenceMedium",
+  low: "trace.intent.confidenceLow",
+} as const satisfies Record<TraceIntent["confidence"], string>;
+const KIND_KEY = {
+  title: "trace.intent.kindTitle",
+  description: "trace.intent.kindDescription",
+  issue: "trace.intent.kindIssue",
+  plan: "trace.intent.kindPlan",
+  spec: "trace.intent.kindSpec",
+  commits: "trace.intent.kindCommits",
+  outline: "trace.intent.kindOutline",
+  external: "trace.intent.kindExternal",
+} as const satisfies Record<TraceIntent["sources"][number]["kind"], string>;
 
 export function IntentSection({
   intent,
@@ -44,7 +60,7 @@ export function IntentSection({
             </span>
           </Row>
           <Row label={t("trace.intent.confidence")}>
-            <span>{intent.confidence}</span>
+            <span>{t(CONFIDENCE_KEY[intent.confidence])}</span>
           </Row>
           <Row label={t("trace.intent.cache")}>
             <span>{t(intent.cache === "hit" ? "trace.intent.cacheHit" : "trace.intent.cacheDerived")}</span>
@@ -53,7 +69,7 @@ export function IntentSection({
             <div style={s.specsWrap}>
               {intent.sources.map((src, i) => (
                 <span key={`${src.kind}-${src.ref ?? i}`} className="mono" style={s.spec}>
-                  {src.kind}
+                  {t(KIND_KEY[src.kind])}
                   {src.ref ? ` ${src.ref}` : ""} · {t(STATUS_KEY[src.status])}
                 </span>
               ))}

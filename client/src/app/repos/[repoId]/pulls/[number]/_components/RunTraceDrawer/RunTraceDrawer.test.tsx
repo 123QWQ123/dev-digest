@@ -90,6 +90,7 @@ describe("A5 Run Trace drawer (smoke)", () => {
     expect(screen.getByText("Intent")).toBeInTheDocument();
     expect(screen.getByText(/openrouter · deepseek\/deepseek-v4-flash/)).toBeInTheDocument();
     expect(screen.getByText("reused (same PR head)")).toBeInTheDocument();
+    expect(screen.getByText("high")).toBeInTheDocument(); // confidence via messages, not the raw enum
     expect(screen.getByText(/plan docs\/plans\/x\.md · unresolved/)).toBeInTheDocument();
     expect(screen.getByText("Rename helper")).toBeInTheDocument();
     // grounding drops are not "out of scope"

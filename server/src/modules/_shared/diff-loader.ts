@@ -1,5 +1,5 @@
 import type { GitClient, UnifiedDiff } from '@devdigest/shared';
-import { parseUnifiedDiff } from '../../adapters/git/diff-parser.js';
+import { parseUnifiedDiff } from '@devdigest/reviewer-core';
 import type { PullRow, RepoRow } from '../../db/rows.js';
 
 /** What the loader needs from the container (explicit deps, not a service locator). */

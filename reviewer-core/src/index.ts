@@ -24,6 +24,8 @@ export {
 export * from './intent/index.js';
 
 // Citation grounding — the mandatory mechanical gate for diff findings.
+// Unified-diff parsing (pure; the server's git adapter, mocks and diff loader all use it).
+export { parseUnifiedDiff } from './diff.js';
 export { groundFindings, groundingSummary, type GroundingResult } from './grounding.js';
 
 // Structured-output helpers (Zod → JSON Schema + parse-with-repair).

@@ -40,4 +40,6 @@ export const s = {
   meta: { fontSize: 12, color: "var(--text-muted)" } satisfies CSSProperties,
   message: { fontSize: 13, color: "var(--text-secondary)", display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" } satisfies CSSProperties,
   error: { fontSize: 13, color: "var(--crit)" } satisfies CSSProperties,
+  markIn: { color: "var(--ok)", flexShrink: 0, marginTop: 2 } satisfies CSSProperties,
+  markOut: { color: "var(--text-muted)", flexShrink: 0, marginTop: 2 } satisfies CSSProperties,
 } as const;

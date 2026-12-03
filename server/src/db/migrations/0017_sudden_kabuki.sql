@@ -1,0 +1,2 @@
+ALTER TABLE "findings" ADD CONSTRAINT "findings_scope_check" CHECK ("findings"."scope" IN ('in', 'out'));--> statement-breakpoint
+ALTER TABLE "pr_intent" ADD CONSTRAINT "pr_intent_confidence_check" CHECK ("pr_intent"."confidence" IN ('high', 'medium', 'low'));
