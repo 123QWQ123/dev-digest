@@ -84,7 +84,7 @@ async function setupRepoAndPr(db: PgFixture['handle']['db'], workspaceId: string
       deletions: 0,
       filesCount: 1,
       status: 'needs_review',
-      body: 'Add rate limiting. Closes #471.',
+      body: 'Add rate limiting to the public API endpoints. Closes #471.',
     })
     .returning();
   // persist the patch so the reviewer can reconstruct a diff (MockGit also returns one)

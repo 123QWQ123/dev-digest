@@ -48,7 +48,15 @@ d('M2 skills (Testcontainers pg)', () => {
       overrides: {
         git: new MockGitClient({ diff: DIFF }),
         github: new MockGitHubClient(),
-        llm: { openai: llm },
+        // review_intent defaults to openrouter: mock it so a review never reaches a real provider.
+        llm: {
+          openai: llm,
+          openrouter: new MockLLMProvider('openai', {
+            structuredBySchema: {
+              Intent: { summary: 's', in_scope: [], out_of_scope: [], confidence: 'low', confidence_note: '' },
+            },
+          }),
+        },
       },
     });
   }
