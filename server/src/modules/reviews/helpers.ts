@@ -2,11 +2,10 @@
  * Pure helpers for the review service (side-effect free; operate purely on
  * their arguments — no DB / network / `this`).
  */
-import { z } from 'zod';
 import {
+  Finding,
   PromptSlot,
   Verdict,
-  type Finding,
   type PromptAssembly,
   type PromptTokens,
 } from '@devdigest/shared';
@@ -15,9 +14,6 @@ import type { FindingRow, PullRow, ReviewRow } from './repository.js';
 // reduceReviews + sliceDiff live in @devdigest/reviewer-core (pure engine logic
 // shared with the CI runner); re-exported here for backward-compatible imports.
 export { reduceReviews, sliceDiff } from '@devdigest/reviewer-core';
-
-// Stored as free text; an unknown legacy value maps to null.
-const FindingScope = z.enum(['in', 'out']);
 
 export interface ReviewDtoFinding extends Finding {
   review_id: string;
@@ -55,7 +51,8 @@ export function findingRowToDto(row: FindingRow): ReviewDtoFinding {
     suggestion: row.suggestion ?? null,
     confidence: row.confidence,
     kind: (row.kind as Finding['kind']) ?? 'finding',
-    scope: FindingScope.safeParse(row.scope).data ?? null,
+    // Stored as free text; the shared schema's .catch(null) maps an unknown legacy value to null.
+    scope: Finding.shape.scope.parse(row.scope),
     trifecta_components: (row.trifectaComponents as Finding['trifecta_components']) ?? null,
     evidence: null,
     review_id: row.reviewId,
