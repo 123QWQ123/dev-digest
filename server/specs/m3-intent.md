@@ -58,8 +58,11 @@ cache, tokens/cost (manual). Never: description/issue/plan text, diff bodies, ke
 Bodies of findings dropped as out of scope live only in `RunTrace.dropped` (the audit trail for misses).
 
 ## Acceptance criteria
-- `test/intent.it.test.ts`: derive, cache hit, stale, force, 404, 409, 422, 502, `requireParameters`, no bodies in
-  logs/sources.
+- `test/intent.it.test.ts`: derive, cache hit, stale, force, 404 (unknown id and another workspace's PR), 409
+  (second concurrent force; a plain POST joins), 422 `llm_key_missing`, 502, `requireParameters`, no bodies in the
+  stored row / response (log redaction: `test/intent-service.test.ts`).
+- `test/pulls-routes.it.test.ts`, `test/pulls-status.test.ts`: intent cost in the PR total; another workspace's
+  intent rows never counted.
 - `test/reviews.it.test.ts`: scope persisted, out-of-scope WARNING dropped and counted, CRITICAL kept, review
   without intent on classifier failure, re-derive on new head SHA, trace `dropped`/`intent`.
 - `test/intent-refs.test.ts`, `test/git-adapter-safety.test.ts`: ref parsing, path allowlist, traversal.

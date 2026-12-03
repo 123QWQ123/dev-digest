@@ -4,6 +4,13 @@
 Pure building blocks for the intent classifier and an intent-aware review: no I/O, the only side effect stays
 the injected LLMProvider.
 
+## Scope / Non-goals
+- In: `src/intent/` (classifier schema, prompt, diff outline, confidence), the `intent` section of the
+  reviewer prompt, `Finding.scope`, `applyScopeFilter` + score recompute in `reviewPullRequest`,
+  `requireParameters` in `OpenRouterProvider`.
+- Out: any I/O (fetching issues/plans, DB, caching — that is the server `intent` module), intent in the CI
+  runner, changes to grounding rules or to the `INJECTION_GUARD` text.
+
 ## Behaviour
 - `src/intent/`: `IntentResult` (summary, in_scope[], out_of_scope[], confidence, confidence_note; no length
   constraints in the JSON schema), `clampIntent` (summary ≤300, ≤7 items × ≤200 chars), `buildIntentPrompt`
@@ -18,11 +25,15 @@ the injected LLMProvider.
   `outOfScopeDropped` count.
 - `OpenRouterProvider`: `StructuredRequest.requireParameters` → `provider.require_parameters = true`.
 
-## Decisions (discussed per AGENTS.md "do not touch without discussion")
+## Decisions (security-critical; discussed per AGENTS.md "do not touch without discussion")
 - `INJECTION_GUARD` text unchanged (pinned by test).
 - Grounding unchanged; scope filtering is a separate post-step; score recompute rule extended to "after
   grounding and scope filter".
 - Low-confidence intent never drops findings.
+- The filter only drops `scope: 'out'` WARNING / SUGGESTION; CRITICAL and category security / bug are always
+  kept, and if every out-of-scope finding would be dropped the most serious one stays as a single signal.
+  A wrong or injected intent can therefore hide only low-severity remarks — review changes here under
+  `/pr-self-review` as security-critical.
 
 ## Acceptance criteria
 - Tests: intent prompt wrapping, outline without bodies, confidence table, clamp, schema print/assert for

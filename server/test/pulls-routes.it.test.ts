@@ -13,6 +13,7 @@ import { loadConfig } from '../src/platform/config.js';
 import { seed } from '../src/db/seed.js';
 import { MockGitHubClient } from '../src/adapters/mocks.js';
 import * as t from '../src/db/schema.js';
+import { PullsRepository } from '../src/modules/pulls/repository.js';
 import type { PrDetail, PrMeta, RepoRef } from '@devdigest/shared';
 
 const hasDocker = await dockerAvailable();
@@ -195,6 +196,29 @@ d('pulls routes (Testcontainers pg)', () => {
     });
     expect(list[0]!.cost_usd).toBeCloseTo(0.032);
     await app.close();
+  });
+
+  it('intent cost rollup never counts another workspace\'s intent rows', async () => {
+    const db = pg.handle.db;
+    const [otherWs] = await db.insert(t.workspaces).values({ name: 'other-intent-cost' }).returning();
+    const { pr: foreignPr } = await setupRepoAndPr(db, otherWs!.id);
+    await db.insert(t.prIntent).values({
+      prId: foreignPr.id,
+      intent: 's',
+      headSha: 'feedface',
+      confidence: 'low',
+      provider: 'openrouter',
+      model: 'm',
+      costUsd: 0.5,
+      costUsdTotal: 0.5,
+    });
+    const repo = new PullsRepository(db);
+    // Asked for the foreign PR id from THIS workspace → nothing leaks into the total.
+    expect(await repo.listIntentCosts(workspaceId, [foreignPr.id])).toEqual([]);
+    // Sanity: the row is there for its own workspace.
+    const own = await repo.listIntentCosts(otherWs!.id, [foreignPr.id]);
+    expect(own).toHaveLength(1);
+    expect(own[0]!.costUsd).toBeCloseTo(0.5);
   });
 
   it('GET /repos/:id/pulls is 404 for an unknown repo', async () => {
