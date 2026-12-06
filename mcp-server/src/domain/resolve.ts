@@ -3,25 +3,26 @@ import { NEXT_STEP, ToolError } from './errors.js';
 import { sanitize } from './text.js';
 
 const REPO_FORMAT = /^[\w.-]+\/[\w.-]+$/;
+const REPO_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_LISTED_REPOS = 20;
 
-/** Validate the flat `repo` argument ("owner/name"). */
+/** Validate the flat `repo` argument: "owner/name", or a DevDigest repo id (uuid from the studio URL). */
 export function parseRepoArg(repo: string): string {
   const value = repo.trim();
-  if (!REPO_FORMAT.test(value)) {
+  if (!REPO_FORMAT.test(value) && !REPO_ID.test(value)) {
     throw new ToolError(
       'invalid_repo',
-      `Invalid repo "${sanitize(repo, 80)}": expected "owner/name"`,
+      `Invalid repo "${sanitize(repo, 80)}": expected "owner/name" or a DevDigest repo id`,
       'Pass repo as "owner/name" (e.g. from `gh repo view --json nameWithOwner`)',
     );
   }
   return value;
 }
 
-/** Exact `full_name` match, case-insensitive. */
+/** Exact repo id, or exact `full_name` (case-insensitive). Never a substring match. */
 export function pickRepo(repos: readonly Repo[], fullName: string): Repo {
   const wanted = fullName.toLowerCase();
-  const found = repos.find((r) => r.full_name.toLowerCase() === wanted);
+  const found = repos.find((r) => r.id.toLowerCase() === wanted || r.full_name.toLowerCase() === wanted);
   if (found) return found;
   const names = repos.slice(0, MAX_LISTED_REPOS).map((r) => sanitize(r.full_name, 100));
   const imported = names.length > 0 ? names.join(', ') : 'none';

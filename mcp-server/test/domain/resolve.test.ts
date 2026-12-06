@@ -18,7 +18,8 @@ function code(fn: () => unknown): string {
 
 describe('parseRepoArg', () => {
   it('accepts owner/name', () => expect(parseRepoArg(' acme/api.js ')).toBe('acme/api.js'));
-  it.each(['acme', 'a/b/c', '', 'acme/ api', 'https://github.com/a/b'])('rejects %j', (v) => {
+  it('accepts a DevDigest repo id', () => expect(parseRepoArg(` ${ids.repo} `)).toBe(ids.repo));
+  it.each(['acme', 'a/b/c', '', 'acme/ api', 'https://github.com/a/b', '4444-not-a-uuid'])('rejects %j', (v) => {
     expect(code(() => parseRepoArg(v))).toBe('invalid_repo');
   });
 });
@@ -26,6 +27,7 @@ describe('parseRepoArg', () => {
 describe('pickRepo', () => {
   const repos = [makeRepo(), makeRepo({ id: 'r2', full_name: 'acme/web' })];
   it('matches full_name case-insensitively', () => expect(pickRepo(repos, 'ACME/Web').id).toBe('r2'));
+  it('matches the repo id', () => expect(pickRepo(repos, ids.repo.toUpperCase()).full_name).toBe('acme/api'));
   it('no substring match', () => expect(code(() => pickRepo(repos, 'acme/a'))).toBe('repo_not_imported'));
   it('lists at most 20 imported repos', () => {
     const many = Array.from({ length: 30 }, (_, i) => makeRepo({ id: `r${i}`, full_name: `o/n${i}` }));

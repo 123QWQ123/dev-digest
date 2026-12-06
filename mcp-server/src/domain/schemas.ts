@@ -47,7 +47,7 @@ const optionalText = () =>
     .optional()
     .transform((s) => (s === '' ? undefined : s));
 
-const repo = text().describe('Repository as "owner/name", e.g. "acme/api"');
+const repo = text().describe('Repository as "owner/name", e.g. "acme/api" (a DevDigest repo id also works)');
 const pr = z.number().describe('Pull request number (positive integer), e.g. 3');
 
 /** Integer option clamped into [min, max]; out-of-range input is corrected, not rejected. */

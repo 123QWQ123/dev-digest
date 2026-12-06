@@ -6,7 +6,7 @@ grounded findings — not model guesses — plus the repo's accepted conventions
 
 ## Design principles
 - Result, not operation: run_agent_on_pr(repo, pr, agent) creates the run, waits, returns the findings.
-- Flat arguments: repo ("owner/name"), pr (number), agent (id from list_agents) as separate scalars.
+- Flat arguments: repo ("owner/name", or the DevDigest repo id; trimmed), pr (number), agent (id from list_agents) as separate scalars.
 - Concise structured response: {verdict, findings[]} with only the needed fields; never a raw dump.
 - Errors lead on: every error names the next tool or action.
 - No list duplicates: no list_repos / list_prs — `gh pr list` already returns PRs with auth at zero MCP

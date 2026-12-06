@@ -24,7 +24,8 @@ Typical flow for *"Review PR #3 with Security Reviewer, any critical findings?"*
 
 - **Result, not operation** — `run_agent_on_pr` creates the run, waits and returns findings in one call.
   On timeout it returns `status: "running"` + `run_id`, and `get_findings` reads it later.
-- **Flat arguments** — `repo` (`"owner/name"`), `pr` (number), `agent` (id) are separate scalars.
+- **Flat arguments** — `repo` (`"owner/name"`, or the repo id from the studio URL `/repos/<id>/…`), `pr` (number),
+  `agent` (id) are separate scalars. String arguments are trimmed.
 - **Concise structured output** — `structuredContent` with only the needed fields (default ≤ ~2k tokens,
   worst case < 36 000 chars); `detail: "full"` adds rationale and suggestion.
 - **Errors lead on** — every error is `isError: true` with `… Next step: <tool or action>`.
