@@ -18,6 +18,7 @@ Write to the file of the package the work actually touched:
 | server (`@devdigest/api`, incl. repo-intel) | `server/INSIGHTS.md` |
 | reviewer-core (`@devdigest/reviewer-core`) | `reviewer-core/INSIGHTS.md` |
 | e2e (`@devdigest/e2e`) | `e2e/INSIGHTS.md` |
+| mcp-server (`@devdigest/mcp-server`) | `mcp-server/INSIGHTS.md` |
 
 Several packages touched → write to the one where the root cause / fix lives. Never write to a package the work didn't touch.
 
