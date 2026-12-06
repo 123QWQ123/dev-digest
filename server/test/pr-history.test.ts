@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import type { PathPullRef } from '@devdigest/shared';
+import type { GitHubClient, PathPullRef } from '@devdigest/shared';
 import { buildPathHistoryQuery, parsePathHistory } from '../src/adapters/github/path-history.js';
 import { aggregatePriorPrs, selectHistoryPaths } from '../src/modules/blast/domain/history.js';
 import { PrHistoryService, type HistoryRepo } from '../src/modules/blast/history-service.js';
@@ -94,7 +94,7 @@ describe('domain/history', () => {
 });
 
 describe('PrHistoryService', () => {
-  function build(over: { github?: () => Promise<{ listPullsTouchingPaths: any }>; head?: string } = {}) {
+  function build(over: { github?: () => Promise<Pick<GitHubClient, 'listPullsTouchingPaths'>>; head?: string } = {}) {
     let head = over.head ?? 'h1';
     let t = 1_000;
     const repo: HistoryRepo = {

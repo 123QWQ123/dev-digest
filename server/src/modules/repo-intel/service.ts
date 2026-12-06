@@ -55,6 +55,7 @@ import {
   SUPPORTED_EXT,
 } from './constants.js';
 import { runFullIndex, type IndexPayload } from './pipeline/full.js';
+import { capCallersPerGroup } from './domain/cap-callers.js';
 import { runIncremental } from './pipeline/incremental.js';
 
 /** The container members this code actually uses (explicit deps, not a service locator). */
@@ -416,19 +417,7 @@ export class RepoIntelService implements RepoIntel {
     callers.sort((a, b) => b.rank - a.rank);
 
     // Cap per (declaring file, symbol) group, best-ranked first — not globally.
-    const perGroup = new Map<string, number>();
-    const capped: string[] = [];
-    const kept: BlastCallerRow[] = [];
-    for (const c of callers) {
-      const groupKey = `${c.viaFile}::${c.viaSymbol}`;
-      const n = perGroup.get(groupKey) ?? 0;
-      if (n >= MAX_CALLERS_PER_SYMBOL) {
-        if (!capped.includes(groupKey)) capped.push(groupKey);
-        continue;
-      }
-      perGroup.set(groupKey, n + 1);
-      kept.push(c);
-    }
+    const { kept, capped } = capCallersPerGroup(callers, MAX_CALLERS_PER_SYMBOL);
 
     // Precomputed facts per caller file (endpoints + crons), so consumers can
     // attribute them to the changed symbol whose callers live in that file.

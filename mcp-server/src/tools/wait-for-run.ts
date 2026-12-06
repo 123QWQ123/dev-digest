@@ -50,10 +50,10 @@ async function fetchRuns(api: DevDigestApi, prId: string, clock: Clock, signal?:
       if (attempt < MAX_POLL_ATTEMPTS) await clock.sleep(RETRY_BACKOFF_MS * attempt, signal);
     }
   }
-  const cause = lastError as ToolError;
+  if (!(lastError instanceof ToolError)) throw lastError;
   throw new ToolError(
-    cause.code,
-    `${cause.message} while waiting for the run (the review may still be running)`,
+    lastError.code,
+    `${lastError.message} while waiting for the run (the review may still be running)`,
     'Call get_findings with repo, pr and this run_id in ~1 minute',
   );
 }

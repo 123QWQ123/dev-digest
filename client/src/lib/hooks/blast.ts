@@ -4,7 +4,7 @@
    plus the Resync flow for a degraded index (POST /repos/:id/resync, then poll index-state). */
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { BlastRadiusReport, PrHistoryReport } from "@devdigest/shared";
 import { api } from "../api";
@@ -47,7 +47,7 @@ export function useBlastResync(repoId: string | null | undefined, prId: string |
 
   const { mutateAsync } = resync;
   const baselineNow = updatedAt;
-  const start = useCallback(async () => {
+  const start = async () => {
     setPhase("running");
     try {
       await mutateAsync();
@@ -55,7 +55,7 @@ export function useBlastResync(repoId: string | null | undefined, prId: string |
     } catch {
       setPhase("error");
     }
-  }, [mutateAsync, baselineNow]);
+  };
 
   // Synchronises with the polled server state and a deadline (external systems), not derived state.
   useEffect(() => {
