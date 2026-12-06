@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
-import { BlastRadiusReport } from '@devdigest/shared';
+import { BlastRadiusReport, PrHistoryReport } from '@devdigest/shared';
 import { startPg, dockerAvailable, type PgFixture } from './helpers/pg.js';
 import { buildApp } from '../src/app.js';
 import { loadConfig } from '../src/platform/config.js';
@@ -147,6 +148,44 @@ d('M4 blast radius (Testcontainers pg)', () => {
     const body = BlastRadiusReport.parse((await get(prId)).json());
     expect(body).toMatchObject({ degraded: true, reason: 'index_partial', indexed_sha: 'indexed-sha' });
     expect(body.downstream).toHaveLength(1);
+  });
+
+  it('history: 200 with prior merged PRs via the GitHub port; 404 / 422 on bad ids', async () => {
+    const github = new MockGitHubClient({
+      pathPulls: { 'src/ctx.ts': [{ number: 9, title: 'Old', merged_at: '2026-01-01T00:00:00Z', author: 'bob' }] },
+    });
+    const app = await buildApp({
+      config: loadConfig({ ...process.env, NODE_ENV: 'test' } as NodeJS.ProcessEnv),
+      db: pg.handle.db,
+      overrides: { git: new MockGitClient(), github, llm: { openai: llm, openrouter: llm, anthropic: llm } },
+    });
+    const res = await app.inject({ method: 'GET', url: `/pulls/${prId}/history` });
+    expect(res.statusCode).toBe(200);
+    const body = PrHistoryReport.parse(res.json());
+    expect(body).toMatchObject({ status: 'ok', reason: null, files_considered: 1, files_total: 1 });
+    expect(body.history.map((h) => h.pr_number)).toEqual([9]);
+    expect(github.pathQueries).toEqual([{ paths: ['src/ctx.ts'], perPath: 10 }]);
+    expect((await app.inject({ method: 'GET', url: `/pulls/${randomUUID()}/history` })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'GET', url: '/pulls/not-a-uuid/history' })).statusCode).toBe(422);
+  });
+
+  it('history: rate limited to 30 requests per minute', async () => {
+    // The global rate-limit plugin is only registered outside NODE_ENV=test; the per-route limit needs it.
+    const app = await buildApp({
+      config: loadConfig({ ...process.env, NODE_ENV: 'development' } as NodeJS.ProcessEnv),
+      db: pg.handle.db,
+      overrides: {
+        git: new MockGitClient(),
+        github: new MockGitHubClient(),
+        llm: { openai: llm, openrouter: llm, anthropic: llm },
+      },
+    });
+    const codes: number[] = [];
+    for (let i = 0; i < 31; i++) {
+      codes.push((await app.inject({ method: 'GET', url: `/pulls/${prId}/history` })).statusCode);
+    }
+    expect(codes.slice(0, 30).every((c) => c === 200)).toBe(true);
+    expect(codes[30]).toBe(429);
   });
 
   it('never calls a model', () => {

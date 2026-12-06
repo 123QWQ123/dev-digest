@@ -8,6 +8,7 @@ import type {
   StructuredResult,
   Embedder,
   GitHubClient,
+  PathPullRef,
   RepoRef,
   PrMeta,
   PrDetail,
@@ -125,6 +126,8 @@ export interface MockGitHubOptions {
   login?: string;
   /** Existing inline review comments returned by listReviewComments. */
   comments?: PrReviewComment[];
+  /** Pull requests per path returned by listPullsTouchingPaths. */
+  pathPulls?: Record<string, PathPullRef[]>;
 }
 
 export class MockGitHubClient implements GitHubClient {
@@ -134,6 +137,17 @@ export class MockGitHubClient implements GitHubClient {
   public createdComments: CreateReviewCommentInput[] = [];
 
   constructor(private opts: MockGitHubOptions = {}) {}
+
+  public pathQueries: { paths: string[]; perPath: number }[] = [];
+
+  async listPullsTouchingPaths(
+    _repo: RepoRef,
+    paths: string[],
+    perPath: number,
+  ): Promise<{ path: string; pulls: PathPullRef[] }[]> {
+    this.pathQueries.push({ paths, perPath });
+    return paths.map((path) => ({ path, pulls: this.opts.pathPulls?.[path] ?? [] }));
+  }
 
   async listPullRequests(_repo: RepoRef): Promise<PrMeta[]> {
     return (

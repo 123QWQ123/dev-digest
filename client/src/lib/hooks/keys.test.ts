@@ -22,6 +22,8 @@ describe("queryKeys", () => {
     expect(queryKeys.agentSkills("a1")).toEqual(["agent-skills", "a1"]);
     expect(queryKeys.conventions("r1")).toEqual(["conventions", "r1"]);
     expect(queryKeys.prIntent("p1")).toEqual(["pr-intent", "p1"]);
+    expect(queryKeys.prBlast("p1")).toEqual(["pr-blast", "p1"]);
+    expect(queryKeys.prHistory("p1")).toEqual(["pr-history", "p1"]);
     expect(queryKeys.prSmartDiff("p1")).toEqual(["pr-smart-diff", "p1"]);
   });
 

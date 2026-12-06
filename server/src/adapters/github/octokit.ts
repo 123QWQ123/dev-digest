@@ -11,8 +11,10 @@ import type {
   OpenPrPayload,
   CommitFilesPayload,
   IssueMeta,
+  PathPullRef,
 } from '@devdigest/shared';
 import { withRetry, withTimeout } from '../../platform/resilience.js';
+import { buildPathHistoryQuery, parsePathHistory } from './path-history.js';
 import { parseIssueRefs } from '../../modules/intent/domain/refs.js';
 
 const TIMEOUT = 30_000;
@@ -370,5 +372,18 @@ export class OctokitGitHubClient implements GitHubClient {
       withTimeout(this.octokit.rest.users.getAuthenticated(), TIMEOUT),
     );
     return res.data.login;
+  }
+
+  async listPullsTouchingPaths(
+    repo: RepoRef,
+    paths: string[],
+    perPath: number,
+  ): Promise<{ path: string; pulls: PathPullRef[] }[]> {
+    if (paths.length === 0) return [];
+    const { query, variables } = buildPathHistoryQuery(repo, paths, perPath);
+    const data = await withRetry(() =>
+      withTimeout(this.octokit.graphql<unknown>(query, variables), TIMEOUT),
+    );
+    return parsePathHistory(data, paths);
   }
 }

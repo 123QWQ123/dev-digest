@@ -1,4 +1,7 @@
 {
+  "title": "Blast radius",
+  "loadFailed": "Couldn't load the blast radius.",
+  "retry": "Retry",
   "stat": {
     "symbols": "symbols",
     "callers": "callers",
@@ -9,10 +12,44 @@
     "tree": "tree",
     "graph": "graph"
   },
-  "callerCount": "{count} callers",
+  "callerCount": "{count, plural, one {# caller} other {# callers}}",
   "noDownstream": "{count} changed symbol(s), no downstream callers found.",
+  "noSymbols": "No indexed symbols changed in this PR.",
+  "truncated": "Showing the top {count} callers.",
+  "moreSymbols": "+{count} more changed symbols not listed.",
+  "openOnGithub": "Open on GitHub",
+  "degraded": {
+    "badge": "Partial data",
+    "reason": {
+      "flag_off": "Repo intelligence is turned off.",
+      "index_failed": "The last index run failed.",
+      "index_partial": "The index is incomplete.",
+      "repo_too_large": "The repo is too large to index fully.",
+      "no_data": "The repo has not been indexed yet."
+    },
+    "flagOffHint": "Set REPO_INTEL_ENABLED=true on the server to enable it."
+  },
+  "resync": "Resync",
+  "resyncRunning": "Resyncing…",
+  "resyncDone": "Index updated.",
+  "resyncTimeout": "Still indexing — check back shortly.",
+  "resyncFailed": "Couldn't start the resync.",
   "graph": {
     "empty": "No downstream callers to graph.",
     "ariaLabel": "Blast radius graph"
+  },
+  "legend": {
+    "symbol": "Changed symbol",
+    "caller": "Caller",
+    "endpoint": "Endpoint",
+    "cron": "Cron job"
+  },
+  "prior": {
+    "title": "Prior PRs touching these files",
+    "empty": "No earlier merged PRs touched these files.",
+    "noToken": "Add a GitHub token in Settings to see prior PRs.",
+    "error": "Couldn't load prior PRs.",
+    "filesOverlap": "{count, plural, one {# shared file} other {# shared files}}",
+    "considered": "Based on the {considered} most-changed of {total} files."
   }
 }

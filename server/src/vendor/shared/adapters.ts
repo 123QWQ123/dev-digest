@@ -148,6 +148,14 @@ export interface CommitFilesPayload {
   files: CommitFile[];
 }
 
+/** A pull request that touched a path (from the default branch's commit history). */
+export interface PathPullRef {
+  number: number;
+  title: string;
+  merged_at: string | null;
+  author: string;
+}
+
 export interface GitHubClient {
   listPullRequests(repo: RepoRef): Promise<PrMeta[]>;
   getPullRequest(repo: RepoRef, n: number): Promise<PrDetail>;
@@ -172,6 +180,15 @@ export interface GitHubClient {
   getIssue(repo: RepoRef, n: number): Promise<IssueMeta>;
   /** GET /user — for "posting as @user". */
   currentLogin(): Promise<string>;
+  /**
+   * Pull requests behind the latest `perPath` default-branch commits of each path
+   * (one batched GraphQL request). Paths are sent as variables only.
+   */
+  listPullsTouchingPaths(
+    repo: RepoRef,
+    paths: string[],
+    perPath: number,
+  ): Promise<{ path: string; pulls: PathPullRef[] }[]>;
 }
 
 // ---------- Git (simple-git, heavy) ----------
