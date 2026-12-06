@@ -13,6 +13,8 @@
  *   AGENT_BROWSER_BIN  binary name/path (default "agent-browser")
  *   E2E_STEP_TIMEOUT   per-command timeout in ms (default 60000)
  *
+ * Demo (Blast Radius): an entry script nobody imports — no downstream callers.
+ *
  * Specs target read-only seeded data, so nothing here triggers an LLM call or
  * needs an API key. Run order is the lexical order of the spec filenames.
  */
