@@ -1,6 +1,6 @@
 import type { BlastRadiusReport } from '@devdigest/shared';
 import { NotFoundError } from '../../platform/errors.js';
-import { MAX_CALLERS_PER_SYMBOL, type RepoIntel } from '../repo-intel/index.js';
+import type { RepoIntel } from '../repo-intel/index.js';
 import type { BlastRepository } from './repository.js';
 import { buildBlastReport } from './index.js';
 
@@ -12,6 +12,8 @@ export interface BlastLogger {
 
 export interface BlastDeps {
   repoIntel: Pick<RepoIntel, 'getBlastRadius'>;
+  /** repo-intel `MAX_CALLERS_PER_SYMBOL`, injected by compose.ts (no runtime import of repo-intel here). */
+  maxCallersPerSymbol: number;
   log: BlastLogger;
 }
 
@@ -31,7 +33,7 @@ export class BlastService {
 
     const started = Date.now();
     const files = await this.repo.listFilePaths(prId);
-    const maxCallersPerSymbol = MAX_CALLERS_PER_SYMBOL;
+    const { maxCallersPerSymbol } = this.deps;
 
     // Nothing changed → nothing to ask the index.
     const result =

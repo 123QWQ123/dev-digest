@@ -25,7 +25,7 @@ function build(over: { repo?: Partial<BlastRepo>; blast?: BlastResult } = {}) {
   } as BlastRepo;
   const getBlastRadius = vi.fn(async () => over.blast ?? result);
   const log = { info: vi.fn() };
-  const svc = new BlastService({ repoIntel: { getBlastRadius }, log }, repo);
+  const svc = new BlastService({ repoIntel: { getBlastRadius }, maxCallersPerSymbol: 20, log }, repo);
   return { svc, repo, getBlastRadius, log };
 }
 
