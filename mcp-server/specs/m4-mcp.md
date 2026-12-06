@@ -19,7 +19,7 @@ grounded findings — not model guesses — plus the repo's accepted conventions
 | run_agent_on_pr | run review, wait (≤ ~120 s), return ready findings | the only write tool |
 | get_findings | concise verdict of an already finished run (repo, pr, run_id?, agent?) | read |
 | get_conventions | repo conventions from L02 (accepted by default) | read |
-| get_blast_radius | PR impact map — not_implemented until homework | read |
+| get_blast_radius | PR impact map (symbols, callers file:line, endpoints, crons) from the precomputed index | read |
 
 ## Data access
 Thin stdio wrapper over the local HTTP API (127.0.0.1:3001), reusing its validation and workspace scoping;
@@ -39,11 +39,15 @@ via a tsconfig path alias; run with tsx, no build.
 - get_findings: run_id, else latest done run (optionally of `agent`); min_severity, limit ≤ 50 (≤ 20 full),
   detail concise|full.
 - get_conventions: accepted only by default; include_candidates; no snippets.
-- get_blast_radius: {status:"not_implemented", blast_radius:null, message}.
+- get_blast_radius(repo, pr): resolve → refresh PR detail → GET /pulls/:id/blast → the same map as the studio
+  (same route, no recomputation, no caps below the server's `max_callers_per_symbol`): {repo, pr, summary, degraded,
+  reason, stats, indexed_sha, limits, changed_symbols, downstream[], next_step?}. Only a guard on size (≤50 groups,
+  ≤100 symbols, < 36 000 chars) sets `truncated` + `next_step`. `next_step` depends on the reason (partial /
+  no_data / index_failed / flag_off). Unknown PR → isError + next step. readOnlyHint.
 
 ## Permissions
 Allowlist: GET /agents, GET /repos, GET /repos/:id/pulls, GET /pulls/:id, POST /pulls/:id/review
-(body exactly {agentId}), GET /pulls/:id/runs, GET /pulls/:id/reviews, GET /repos/:id/conventions.
+(body exactly {agentId}), GET /pulls/:id/runs, GET /pulls/:id/reviews, GET /repos/:id/conventions, GET /pulls/:id/blast (9 routes).
 Disabled agents refused. No DB access; only @devdigest/shared contracts are imported from the server tree.
 
 ## Connect

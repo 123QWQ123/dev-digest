@@ -4,6 +4,8 @@ import {
   Finding,
   Intent,
   BlastRadius,
+  BlastRadiusReport,
+  PrHistoryReport,
   Risks,
   PrHistory,
   SmartDiff,
@@ -112,6 +114,47 @@ describe('AI contracts parse fixtures', () => {
             notes: 'n',
           },
         ],
+      }),
+    ).not.toThrow();
+  });
+
+  it('BlastRadiusReport extends BlastRadius and validates reason', () => {
+    const report = {
+      changed_symbols: [{ name: 'getContext', file: 'a.ts', kind: 'function' }],
+      downstream: [
+        {
+          symbol: 'getContext',
+          file: 'a.ts',
+          callers: [{ name: 'agentsRoutes', file: 'b.ts', line: 23 }],
+          endpoints_affected: ['GET /agents'],
+          crons_affected: [],
+          truncated: false,
+        },
+      ],
+      summary: 's',
+      degraded: true,
+      reason: 'index_partial',
+      indexed_sha: 'abc',
+      stats: { symbols: 1, callers: 1, endpoints: 1, crons: 0, files: 1 },
+      limits: { max_callers_per_symbol: 20, depth: 1 },
+    };
+    expect(() => BlastRadiusReport.parse(report)).not.toThrow();
+    expect(() => BlastRadius.parse(report)).not.toThrow();
+    expect(BlastRadiusReport.safeParse({ ...report, reason: 'nope' }).success).toBe(false);
+    expect(BlastRadiusReport.safeParse({ ...report, reason: null, indexed_sha: null }).success).toBe(true);
+    expect(
+      BlastRadiusReport.safeParse({ ...report, limits: { max_callers_per_symbol: 20, depth: 2 } }).success,
+    ).toBe(false);
+  });
+
+  it('PrHistoryReport', () => {
+    expect(() =>
+      PrHistoryReport.parse({
+        history: [],
+        status: 'unavailable',
+        reason: 'no_token',
+        files_considered: 0,
+        files_total: 3,
       }),
     ).not.toThrow();
   });

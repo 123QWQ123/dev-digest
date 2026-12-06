@@ -13,7 +13,7 @@
  * raw-SQL probes below MUST swallow `undefined_table` (Postgres 42P01) so the
  * facade keeps returning degraded — never throws.
  */
-import { and, asc, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm';
 import type { Db } from '../../db/client.js';
 import * as t from '../../db/schema.js';
 import { clampIndexedName } from '../../db/schema/context.js';
@@ -125,6 +125,8 @@ export interface FullSymbolRow {
 /** A resolved cross-file caller (reference whose decl_file is a changed file). */
 export interface ResolvedCallerRow {
   fromPath: string;
+  /** The changed file that declares `toSymbol`. */
+  declFile: string | null;
   toSymbol: string;
   line: number;
   rank: number;
@@ -509,6 +511,7 @@ export class RepoIntelRepository {
     return this.db
       .select({
         fromPath: t.references.fromPath,
+        declFile: t.references.declFile,
         toSymbol: t.references.toSymbol,
         line: t.references.line,
         rank: t.fileRank.rank,
@@ -525,6 +528,8 @@ export class RepoIntelRepository {
         and(
           eq(t.references.repoId, repoId),
           inArray(t.references.declFile, declFiles),
+          // A symbol's own file is never its caller.
+          ne(t.references.fromPath, t.references.declFile),
           inArray(t.references.toSymbol, names),
         ),
       );

@@ -1,6 +1,6 @@
 # Development Plan: Blast Radius — карта впливу PR (блок на Overview + `get_blast_radius` у devdigest-mcp)
 
-- Status: APPROVED        <!-- DRAFT → APPROVED (by user) → IN PROGRESS → DONE / BLOCKED -->
+- Status: IN PROGRESS        <!-- DRAFT → APPROVED (by user) → IN PROGRESS → DONE / BLOCKED -->
 - Revision: 1
 - Date: 2026-12-07
 - Author: planner agent (main session saved verbatim)
@@ -421,3 +421,6 @@ Main session (гілка, збереження плану) → T0 → T1 → T2 
 
 ## Implementation log
 <!-- filled by implementer -->
+- T0 ✅ 2026-12-06 22:50 — files: server/specs/m4-blast-radius.md, client/specs/m4-blast-radius.md (new), mcp-server/specs/m4-mcp.md, server/specs/README.md, client/specs/README.md; verify: docs only (no command)
+- T1 ✅ 2026-12-06 22:52 — files: server/src/vendor/shared/contracts/brief.ts (+client copy via check-shared --fix), server/test/contracts.test.ts; verify: `pnpm test contracts` → 12 passed; server typecheck ok; check-shared ok; mcp-server typecheck ok (the plan's direct vitest invocation is blocked by agent-guard; used the package test script with a filter)
+- T2 ✅ 2026-12-06 22:55 — files: server/src/modules/repo-intel/{types,service,repository}.ts, server/test/repo-intel-blast.test.ts (new), server/test/repo-intel-resync-full.test.ts (new); verify: `pnpm test repo-intel` → 39 passed; typecheck ok; arch:check no violations; full `pnpm test` → 399 passed (one earlier run had 1 failed file, passed on rerun)

@@ -43,6 +43,45 @@ export const BlastRadius = z.object({
 });
 export type BlastRadius = z.infer<typeof BlastRadius>;
 
+// Report returned by GET /pulls/:id/blast: BlastRadius plus index-state metadata.
+// Extends (not changes) BlastRadius, so PrBrief and stored briefs stay valid.
+export const BlastDegradedReason = z.enum([
+  'flag_off',
+  'index_failed',
+  'index_partial',
+  'repo_too_large',
+  'no_data',
+]);
+export type BlastDegradedReason = z.infer<typeof BlastDegradedReason>;
+
+export const BlastStats = z.object({
+  symbols: z.number().int(),
+  callers: z.number().int(),
+  endpoints: z.number().int(),
+  crons: z.number().int(),
+  files: z.number().int(),
+});
+export type BlastStats = z.infer<typeof BlastStats>;
+
+export const DownstreamImpactReport = DownstreamImpact.extend({
+  file: z.string(),
+  truncated: z.boolean(),
+});
+export type DownstreamImpactReport = z.infer<typeof DownstreamImpactReport>;
+
+export const BlastRadiusReport = BlastRadius.extend({
+  downstream: z.array(DownstreamImpactReport),
+  degraded: z.boolean(),
+  reason: BlastDegradedReason.nullable(),
+  indexed_sha: z.string().nullable(),
+  stats: BlastStats,
+  limits: z.object({
+    max_callers_per_symbol: z.number().int(),
+    depth: z.literal(1),
+  }),
+});
+export type BlastRadiusReport = z.infer<typeof BlastRadiusReport>;
+
 // ---- Risks ----
 export const RiskSeverity = z.enum(['high', 'medium', 'low']);
 export type RiskSeverity = z.infer<typeof RiskSeverity>;
@@ -76,6 +115,14 @@ export const PrHistory = z.object({
   history: z.array(PrHistoryItem),
 });
 export type PrHistory = z.infer<typeof PrHistory>;
+
+export const PrHistoryReport = PrHistory.extend({
+  status: z.enum(['ok', 'unavailable']),
+  reason: z.enum(['no_token', 'github_error', 'no_files']).nullable(),
+  files_considered: z.number().int(),
+  files_total: z.number().int(),
+});
+export type PrHistoryReport = z.infer<typeof PrHistoryReport>;
 
 // ---- Smart Diff ----
 export const SmartDiffRole = z.enum(['core', 'tests', 'wiring', 'docs', 'boilerplate']);
