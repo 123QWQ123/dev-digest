@@ -1,15 +1,33 @@
-// TEMPORARY placeholder for the T1 alias/zod check. Replaced by the real stdio
-// entrypoint in T6. stdout is reserved for JSON-RPC: diagnostics go to stderr only.
-import { z } from 'zod';
-import { Agent } from '@devdigest/shared';
+// stdio entrypoint. stdout is reserved for JSON-RPC: every diagnostic goes to stderr.
+// Run it directly with the tsx binary (not via `npm start`: npm's banner would corrupt stdout).
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { ConfigError, loadConfig } from './infra/config.js';
+import { systemClock } from './infra/clock.js';
+import { HttpDevDigestApi } from './infra/http-api.js';
+import { createServer } from './server.js';
 
-const sharedResolves = typeof Agent.safeParse === 'function';
-const singleZod = Agent instanceof z.ZodObject && Agent.constructor === z.ZodObject;
-
-process.stderr.write(
-  `[mcp-server] shared resolves: ${sharedResolves}; single zod instance: ${singleZod}\n`,
-);
-
-if (!sharedResolves || !singleZod) {
-  process.exitCode = 1;
+function log(message: string): void {
+  process.stderr.write(`[devdigest-mcp] ${message}\n`);
 }
+
+async function main(): Promise<void> {
+  let apiUrl: string;
+  try {
+    apiUrl = loadConfig(process.env).apiUrl;
+  } catch (err) {
+    log(err instanceof ConfigError ? err.message : 'invalid configuration');
+    process.exit(1);
+  }
+
+  // The API is not called at startup: the server stays usable while DevDigest is down
+  // and tools report api_unreachable with a next step instead.
+  const api = new HttpDevDigestApi({ baseUrl: apiUrl });
+  const server = createServer({ api, clock: systemClock }, log);
+  await server.connect(new StdioServerTransport());
+  log(`ready (API ${apiUrl})`);
+}
+
+main().catch((err: unknown) => {
+  log(`fatal: ${err instanceof Error ? err.message : 'unknown error'}`);
+  process.exit(1);
+});
