@@ -17,7 +17,7 @@ export async function getFindings(deps: ToolDeps, args: GetFindingsArgs): Promis
       ? undefined
       : pickAgent(await api.listAgents(), args.agent, { requireEnabled: false }).id;
 
-  const run = pickRun(await api.listRuns(prId), { run_id: args.run_id, agentId });
+  const run = pickRun(await api.listRuns(prId), { run_id: args.run_id, agentId, pr: args.pr });
   assertRunNotFailed(run);
 
   const review = run.status === 'done' ? reviewOfRun(await api.listReviews(prId), run.run_id) : null;

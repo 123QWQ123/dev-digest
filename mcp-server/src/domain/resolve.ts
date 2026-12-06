@@ -91,6 +91,8 @@ export function pickPr(pulls: readonly PrMeta[], number: number): { id: string; 
 
 export interface PickRunOptions {
   run_id?: string | undefined;
+  /** PR number, only for the error message. */
+  pr?: number | undefined;
   agentId?: string | undefined;
 }
 
@@ -109,8 +111,8 @@ export function pickRun(runs: readonly RunSummary[], opts: PickRunOptions): RunS
     if (!run) {
       throw new ToolError(
         'run_not_found',
-        'That run_id does not belong to this PR',
-        'Call get_findings with repo and pr only (latest finished run)',
+        `Run ${sanitize(opts.run_id, 64)} is not a run of PR #${opts.pr ?? '?'} in this repo`,
+        'Check that pr is the PR the run was started on, or call get_findings with repo and pr only (latest finished run)',
       );
     }
     return run;
