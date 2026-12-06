@@ -22,5 +22,7 @@ export async function getContext(
     container.auth.currentUser(req),
     container.auth.currentWorkspace(req),
   ]);
-  return { workspaceId: workspace.id, userId: user.id };
+  // Demo (Blast Radius): no behaviour change — every route module depends on this helper.
+  const ctx: RequestContext = { workspaceId: workspace.id, userId: user.id };
+  return ctx;
 }
