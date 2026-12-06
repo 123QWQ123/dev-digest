@@ -14,6 +14,7 @@
 - 2026-12-06 · A real review of a large PR outlasts the 120 s default wait: PR #3 (290 files) took 157–243 s with deepseek-v4-flash, so `run_agent_on_pr` returns `status:"running"` and the model must call `get_findings` later. For big PRs pass `wait_seconds` up to 300 and give Claude Code a matching `MCP_TOOL_TIMEOUT`; the SDK client needs `resetTimeoutOnProgress` or a timeout above the wait (`src/domain/schemas.ts:32`)
 
 ## Codebase Patterns
+- 2026-12-07 · The allowlist route count is repeated in README (text + mermaid), AGENTS.md, the spec and the `ALLOWED_ROUTES` length test — change them together (`src/infra/http-api.ts`)
 
 ## Tool & Library Notes
 - 2026-12-06 · @modelcontextprotocol/sdk 1.32.2: `validateToolOutput` returns early when `isError`, but a success result without `structuredContent` throws when the tool has an `outputSchema` — return errors without `structuredContent`. `InMemoryTransport` is `@modelcontextprotocol/sdk/inMemory.js`; progress = `extra.sendNotification({method:'notifications/progress', …})` only when `extra._meta.progressToken` is set (`src/server.ts`)
@@ -22,6 +23,7 @@
 
 ## Session Notes
 - 2026-12-06 · M4 devdigest-mcp: package scaffold, 5 tools over the API, 168 hermetic tests, CI (`docs/plans/2026-12-06-m4-devdigest-mcp.md`)
+- 2026-12-07 · Blast Radius: `get_blast_radius` calls `GET /pulls/:id/blast` and returns the route's map unchanged (safety caps only); allowlist 9 routes
 
 ## Open Questions
 - 2026-12-06 · Does `MCP_TOOL_TIMEOUT` in a `.mcp.json` `env` reach Claude Code, or only the server process? Verify in T9 (`README.md`)
