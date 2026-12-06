@@ -71,6 +71,13 @@ export function pickAgent(agents: readonly Agent[], input: string, opts: PickAge
 
 /** Find the PR by number; its id may be missing in list payloads, which makes it unusable. */
 export function pickPr(pulls: readonly PrMeta[], number: number): { id: string; meta: PrMeta } {
+  if (!Number.isInteger(number) || number <= 0) {
+    throw new ToolError(
+      'invalid_pr',
+      `pr must be a positive PR number, got ${String(number)}`,
+      'Pass the PR number as `pr`, e.g. 3 (list PRs with `gh pr list -R <repo>`)',
+    );
+  }
   const meta = pulls.find((p) => p.number === number);
   if (!meta || meta.id == null || meta.id === '') {
     throw new ToolError(

@@ -2,6 +2,7 @@
 
 export type ToolErrorCode =
   | 'invalid_repo'
+  | 'invalid_pr'
   | 'repo_not_imported'
   | 'pr_not_found'
   | 'agent_not_found'

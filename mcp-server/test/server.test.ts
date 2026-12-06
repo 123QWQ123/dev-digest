@@ -144,10 +144,41 @@ describe('tools/call', () => {
     expect(text).not.toContain('secret internals');
   });
 
-  it('schema violations from the SDK are still isError', async () => {
+  it('an invalid pr is an isError that still names the next step', async () => {
     const { client } = await connect();
     const res = await client.callTool({ name: 'get_findings', arguments: { repo: 'acme/api', pr: 0 } });
     expect(res.isError).toBe(true);
+    expect(res.structuredContent).toBeUndefined();
+    const text = (res.content as { text: string }[])[0]?.text ?? '';
+    expect(text).toContain('Next step:');
+    expect(text).toContain('gh pr list');
+  });
+
+  it('out-of-range numeric options are clamped, not rejected', async () => {
+    const { client, api } = await connect();
+    api.reviews = [makeReview({ findings: Array.from({ length: 80 }, () => makeFinding()) })];
+    const res = await client.callTool({
+      name: 'get_findings',
+      arguments: { repo: 'acme/api', pr: 3, limit: 999 },
+    });
+    expect(res.isError).toBeFalsy();
+    expect((res.structuredContent as { returned: number }).returned).toBe(50);
+
+    const low = await client.callTool({
+      name: 'get_findings',
+      arguments: { repo: 'acme/api', pr: 3, limit: -5 },
+    });
+    expect(low.isError).toBeFalsy();
+    expect((low.structuredContent as { returned: number }).returned).toBe(1);
+  });
+
+  it('clamped options still advertise type, default and range to the model', async () => {
+    const { client } = await connect();
+    const tool = (await client.listTools()).tools.find((t) => t.name === 'run_agent_on_pr');
+    const props = tool?.inputSchema.properties as Record<string, Record<string, unknown>>;
+    expect(props.wait_seconds).toMatchObject({ type: 'number', default: 120 });
+    expect(String(props.wait_seconds?.description)).toContain('10-300');
+    expect(props.limit).toMatchObject({ type: 'number', default: 20 });
   });
 
   it('get_blast_radius is a non-error stub', async () => {

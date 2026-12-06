@@ -33,10 +33,19 @@ export const WAIT = { defaultSeconds: 120, minSeconds: 10, maxSeconds: 300, poll
 
 // ---------------------------------------------------------------------------
 // Input shapes: flat scalars only (no nested objects, no arrays).
-// `repo` format ("owner/name") is checked in the handler so the error carries a next step.
+// Bounds are NOT enforced by zod: an SDK input-validation error carries no "Next step:".
+// `repo` format and `pr` are checked in the handler (ToolError with a next step); numeric
+// options are clamped into range instead of rejected. Ranges stay in the descriptions.
 // ---------------------------------------------------------------------------
-const repo = z.string().min(1).max(200).describe('Repository as "owner/name", e.g. "acme/api"');
-const pr = z.number().int().positive().describe('Pull request number, e.g. 3');
+const repo = z.string().describe('Repository as "owner/name", e.g. "acme/api"');
+const pr = z.number().describe('Pull request number (positive integer), e.g. 3');
+
+/** Integer option clamped into [min, max]; out-of-range input is corrected, not rejected. */
+const clampedInt = (min: number, max: number, def: number) =>
+  z
+    .number()
+    .default(def)
+    .transform((n) => Math.min(max, Math.max(min, Math.trunc(n))));
 const minSeverity = Severity.default('SUGGESTION').describe(
   'Return only findings at or above this severity (CRITICAL > WARNING > SUGGESTION)',
 );
@@ -48,46 +57,22 @@ export const listAgentsShape = {
 export const runAgentOnPrShape = {
   repo,
   pr,
-  agent: z
-    .string()
-    .min(1)
-    .max(100)
-    .describe('Agent id from list_agents (an exact agent name is tolerated)'),
+  agent: z.string().describe('Agent id from list_agents (an exact agent name is tolerated)'),
   min_severity: minSeverity,
-  limit: z
-    .number()
-    .int()
-    .min(1)
-    .max(LIMITS.maxFindings)
-    .default(LIMITS.defaultFindings)
-    .describe('Max findings returned (1-50)'),
-  wait_seconds: z
-    .number()
-    .int()
-    .min(WAIT.minSeconds)
-    .max(WAIT.maxSeconds)
-    .default(WAIT.defaultSeconds)
-    .describe('How long to wait for the review before returning status "running" (10-300)'),
+  limit: clampedInt(1, LIMITS.maxFindings, LIMITS.defaultFindings).describe('Max findings returned (1-50)'),
+  wait_seconds: clampedInt(WAIT.minSeconds, WAIT.maxSeconds, WAIT.defaultSeconds).describe('How long to wait for the review before returning status "running" (10-300)'),
 };
 
 export const getFindingsShape = {
   repo,
   pr,
-  run_id: z.string().uuid().optional().describe('A run id from run_agent_on_pr; default: latest finished run'),
+  run_id: z.string().optional().describe('A run id from run_agent_on_pr; default: latest finished run'),
   agent: z
     .string()
-    .min(1)
-    .max(100)
     .optional()
     .describe('Agent id from list_agents: only consider that agent\'s latest run'),
   min_severity: minSeverity,
-  limit: z
-    .number()
-    .int()
-    .min(1)
-    .max(LIMITS.maxFindings)
-    .default(LIMITS.defaultFindings)
-    .describe('Max findings returned (1-50; at most 20 with detail "full")'),
+  limit: clampedInt(1, LIMITS.maxFindings, LIMITS.defaultFindings).describe('Max findings returned (1-50; at most 20 with detail "full")'),
   detail: z
     .enum(['concise', 'full'])
     .default('concise')
@@ -100,13 +85,7 @@ export const getConventionsShape = {
     .boolean()
     .default(false)
     .describe('Also return conventions the user has not accepted yet'),
-  limit: z
-    .number()
-    .int()
-    .min(1)
-    .max(LIMITS.maxConventions)
-    .default(LIMITS.defaultConventions)
-    .describe('Max conventions returned (1-50)'),
+  limit: clampedInt(1, LIMITS.maxConventions, LIMITS.defaultConventions).describe('Max conventions returned (1-50)'),
 };
 
 export const getBlastRadiusShape = { repo, pr };
