@@ -11,6 +11,7 @@
 ## What Doesn't Work
 - 2026-12-06 · zod bounds (`.min/.max/.positive/.uuid`) in a tool's input schema: the SDK turns the violation into `isError` with its raw message and no "Next step:". Keep inputs unbounded and clamp (`clampedInt`) or throw a `ToolError` in the handler (`src/domain/schemas.ts:34`)
 - 2026-12-06 · Passing shared-derived zod schemas straight into the generic `McpServer.registerTool` made `tsc` run out of memory (4 GB heap). Register through the narrow `register()` wrapper; handlers stay typed (`src/server.ts:90`)
+- 2026-12-06 · A real review of a large PR outlasts the 120 s default wait: PR #3 (290 files) took 157–243 s with deepseek-v4-flash, so `run_agent_on_pr` returns `status:"running"` and the model must call `get_findings` later. For big PRs pass `wait_seconds` up to 300 and give Claude Code a matching `MCP_TOOL_TIMEOUT`; the SDK client needs `resetTimeoutOnProgress` or a timeout above the wait (`src/domain/schemas.ts:32`)
 
 ## Codebase Patterns
 

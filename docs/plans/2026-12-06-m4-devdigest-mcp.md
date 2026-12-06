@@ -631,3 +631,9 @@ T1 → T7 (main session, паралельно з T2–T6)
 - Fix (main session) 2026-12-06 — user chose clamping: input schemas carry no zod bounds; `limit`/`wait_seconds` clamped (`clampedInt`), `pr` validated in `pickPr` (`invalid_pr`), `run_id` no longer `.uuid()`; +2 tests (168). Commit 12a123b.
 - T7 ✅ (main session) 2026-12-06 — `.github/workflows/mcp-server.yml`, routing.json rules + package, insights table, agents README. Commit 89cd162.
 - T8 ✅ (main session) 2026-12-06 — `mcp-server/{README,AGENTS,INSIGHTS}.md`, `mcp-server/CLAUDE.md` → AGENTS.md, root AGENTS.md (5 packages, map, gotcha, session protocol), README.md, TESTING.md. `server/README.md` left unchanged (optional; no route changed).
+- T9 (partial, main session) 2026-12-06 — real stdio client (SDK `StdioClientTransport`, tsx binary + `--tsconfig`) against the running API, repo `123QWQ123/dev-digest`, PR #3 (290 files):
+  - tools/list: 5 tools, readOnlyHint correct, instructions 2 sentences; list_agents 1615 ch, get_conventions 654 ch, get_findings 1505 ch, blast stub 171 ch.
+  - Errors (unknown agent, bad repo format, repo not imported, pr 0, missing PR): all `isError` + "Next step:", no structuredContent.
+  - run_agent_on_pr (Security Reviewer, default wait 120 s): returned `status:"running"` + run_id + next step after 122 s (60 progress notifications); that run then FAILED on the server after 243 s ("OpenRouter structured output failed schema validation for Review") — get_findings surfaced it as isError with a next step.
+  - Retry with `wait_seconds: 300`: done in 161 s (79 progress notifications), 1040 ch: verdict comment, score 88, 1 WARNING `server/src/modules/skills/domain/import.ts:138-151` — identical to `GET /pulls/:id/reviews` for that run_id. Cost $0.0169.
+  - Still open (user): MCP Inspector UI, Claude Code chat scenario, where MCP_TOOL_TIMEOUT takes effect, content+structuredContent duplication.
