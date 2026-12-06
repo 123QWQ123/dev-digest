@@ -220,13 +220,14 @@ export class RepoIntelService implements RepoIntel {
   // -------------------------------------------------------------------------
 
   /**
-   * Best-effort blast over `container.codeIndex` — a faithful port of
-   * blast/service.ts mapped into the facade's `BlastResult` shape, then
-   * tagged `degraded: true` so consumers can branch.
+   * Impact of `changedFiles`. Reads the PRECOMPUTED persistent index first (ranked, resolved
+   * callers with their declaring file; the cap applies per `(viaFile, viaSymbol)` group). A partial
+   * index still returns data, tagged `degraded: true, reason: 'index_partial'`.
    *
-   * Why "always degraded" in T1: there's no persistent rank/decl_file yet, so
-   * every caller gets `rank: 0` and HTTP impact is detected by re-reading the
-   * clone (not the index). T2 promotes this path to the persistent layer.
+   * With `opts.fallback` (default true) a missing/disabled index falls back to a best-effort blast over
+   * `container.codeIndex` + the clone (a re-parse), tagged `degraded: true`. `fallback: false` never
+   * touches `codeIndex` or the clone and reports why the index is unusable (`flag_off`, `no_data`,
+   * `index_failed`, …) — the blast-radius route uses it.
    */
   async getBlastRadius(
     repoId: string,

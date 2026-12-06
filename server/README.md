@@ -69,6 +69,7 @@ flowchart TB
     polling["polling<br/>/repos/:id/poll"]
     intent["intent (M3)<br/>GET · POST /pulls/:id/intent"]
     smartDiff["smart-diff (M3)<br/>GET /pulls/:id/smart-diff"]
+    blast["blast (M4)<br/>GET /pulls/:id/blast · /history"]
   end
   subgraph Review["Review & runs"]
     reviews["reviews<br/>/pulls/:id/review · /reviews · /findings/:id/(accept|dismiss)<br/>/runs/:id/(events|trace)"]
@@ -115,6 +116,21 @@ Without `force`, a stored intent for the current `head_sha` is returned as is.
 Errors: `404` unknown PR or a PR of another workspace; `422` non-uuid `:id`. Never calls a model, GitHub
 or git: it reads the persisted `pr_files` and findings only. The pure `classifyFile(path)` is importable
 from `modules/smart-diff/index.ts` without HTTP or DB.
+
+### Blast radius routes (M4)
+
+`modules/blast/routes.ts`; behaviour in [`specs/m4-blast-radius.md`](./specs/m4-blast-radius.md).
+
+| Route | Response |
+|-------|----------|
+| `GET /pulls/:id/blast` | `BlastRadiusReport`: changed symbols, callers per symbol (`file:line`), endpoints and cron jobs, stats, `degraded` + `reason`, `indexed_sha`, `limits` |
+| `GET /pulls/:id/history` | `PrHistoryReport`: merged PRs that touched the same files (one cached GitHub GraphQL request; for a merged PR only PRs merged before it) |
+
+Errors: `404` unknown PR or a PR of another workspace; `422` non-uuid `:id`. `/blast` reads the precomputed
+repo-intel index only (`repoIntel.getBlastRadius(…, { fallback: false })`): no model, no re-parse, no clone
+access. `/history` needs a GitHub token (without one: `status: "unavailable"`, `reason: "no_token"`), is cached
+for 10 minutes per `(pr, head_sha)` and rate-limited to 30 requests per minute. The MCP tool `get_blast_radius`
+returns the same `/blast` map.
 
 ## Environment
 

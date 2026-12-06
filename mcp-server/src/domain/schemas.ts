@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import {
   Agent,
-  BlastRadius,
+  BlastRadiusReport,
   ConventionCandidate,
   FindingRecord,
   ReviewRecord,
@@ -26,6 +26,11 @@ export const LIMITS = {
   maxFindingsFull: 20,
   defaultFindings: 20,
   maxConventions: 50,
+  maxBlastGroups: 50,
+  maxBlastSymbols: 100,
+  blastBudgetChars: 36_000,
+  symbolName: 200,
+  endpoint: 200,
   defaultConventions: 30,
 } as const;
 
@@ -198,9 +203,12 @@ export const GetConventionsOutput = z.object({
 });
 export type GetConventionsOutput = z.infer<typeof GetConventionsOutput>;
 
-export const GetBlastRadiusOutput = z.object({
-  status: z.literal('not_implemented'),
-  blast_radius: BlastRadius.nullable(),
-  message: z.string(),
+/** The route's BlastRadiusReport as is, plus the resolved repo/pr and the output-budget flag. */
+export const GetBlastRadiusOutput = BlastRadiusReport.extend({
+  repo: z.string(),
+  pr: z.number().int(),
+  /** True only when the safety caps (50 groups / 100 symbols / size budget) cut the map. */
+  truncated: z.boolean(),
+  next_step: z.string().optional(),
 });
 export type GetBlastRadiusOutput = z.infer<typeof GetBlastRadiusOutput>;

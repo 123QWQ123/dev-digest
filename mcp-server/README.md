@@ -15,7 +15,7 @@ acceptance criteria: [`specs/m4-mcp.md`](specs/m4-mcp.md). Plan: [`../docs/plans
 | `run_agent_on_pr(repo, pr, agent)` | Starts a review, waits (≤ ~120 s by default) and returns the verdict and findings | **yes — the only one** |
 | `get_findings(repo, pr, run_id?, agent?)` | Concise verdict of an already finished run (latest finished one by default) | no |
 | `get_conventions(repo)` | Coding conventions extracted and accepted in DevDigest (M2 / L02) | no |
-| `get_blast_radius(repo, pr)` | PR impact map — **not implemented yet**, always `status: "not_implemented"` | no |
+| `get_blast_radius(repo, pr)` | PR impact map from the precomputed code index: changed symbols, callers (`file:line`), endpoints and cron jobs — the same map as the studio's Overview tab | no |
 
 Typical flow for *"Review PR #3 with Security Reviewer, any critical findings?"*:
 `list_agents` → `run_agent_on_pr` → (optionally) `get_findings` with `min_severity: "CRITICAL"`.
@@ -82,7 +82,7 @@ flowchart LR
     EDGE["edge: index.ts · server.ts<br/>McpServer · instructions"]
     APP["app: tools/*.ts<br/>one use case per tool"]
     DOM["domain: resolve · findings · errors · schemas<br/>ports.ts (DevDigestApi)"]
-    INFRA["infra: http-api.ts · config.ts<br/>8-route allowlist · loopback guard"]
+    INFRA["infra: http-api.ts · config.ts<br/>9-route allowlist · loopback guard"]
     EDGE --> APP --> DOM
     INFRA -. implements port .-> DOM
     EDGE -->|wires| INFRA
@@ -96,7 +96,7 @@ flowchart LR
 
 - HTTP allowlist (`src/infra/http-api.ts`): `GET /agents`, `GET /repos`, `GET /repos/:id/pulls`,
   `GET /pulls/:id`, `POST /pulls/:id/review` (body exactly `{agentId}`, never `{all:true}`),
-  `GET /pulls/:id/runs`, `GET /pulls/:id/reviews`, `GET /repos/:id/conventions`. Ids are uuid-checked.
+  `GET /pulls/:id/runs`, `GET /pulls/:id/reviews`, `GET /repos/:id/conventions`, `GET /pulls/:id/blast`. Ids are uuid-checked.
 - No `Origin` header (the server's DNS-rebinding guard treats it as a non-browser client).
 - Disabled agents are refused before any POST.
 - `system_prompt` and convention snippets never leave the server; finding/summary text is clipped and

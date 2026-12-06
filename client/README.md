@@ -72,6 +72,20 @@ The Overview tab shows only the `IntentCard`
 Findings with `scope: 'out'` that survived the filter carry an "Out of scope" badge; each run shows
 "N out-of-scope finding(s) hidden" linking to its trace. Spec: `specs/m3-intent-card.md`.
 
+### PR page — Blast radius (M4)
+
+The Overview tab is a two-column grid: `IntentCard` | `BlastRadiusCard`
+(`…/OverviewTab/_components/BlastRadiusCard/`), fed by `usePrBlast` / `usePrHistory` / `useBlastResync`
+(`src/lib/hooks/blast.ts`, `GET /pulls/:id/blast`, `GET /pulls/:id/history`, `POST /repos/:id/resync`):
+
+- Stat row (symbols · callers · endpoints · crons), a collapsible tree per changed symbol with `file:line`
+  links to GitHub (`githubBlobUrl(full_name, indexed_sha ?? head_sha, …)`), endpoint and cron chips, and an SVG
+  graph view (Tree | Graph switch). The caller cap in the caption comes from the response.
+- A degraded index shows a badge with the reason; Resync (partial / failed / no data) polls `index-state` until
+  `updatedAt` advances. `flag_off` shows only a hint.
+- "Prior PRs touching these files" is collapsed and fetched only when opened; its failure never breaks the card.
+- All strings live in `messages/en/blast.json`. Spec: `specs/m4-blast-radius.md`.
+
 Cross-cutting chrome lives in `src/components/app-shell` (nav, breadcrumbs,
 `g`-then-key shortcuts). Pages are thin; feature logic sits in colocated
 `_components/<Name>/` folders, each with its own `*.test.tsx`.

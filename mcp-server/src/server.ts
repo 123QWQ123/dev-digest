@@ -50,7 +50,7 @@ export const DESCRIPTIONS = {
   get_conventions:
     'Coding conventions DevDigest extracted and the user accepted for a repository. Use when writing or reviewing code in that repo.',
   get_blast_radius:
-    'PR impact map (changed symbols → callers/endpoints). Not implemented yet: always returns status not_implemented.',
+    "Impact map of a pull request from DevDigest's precomputed code index: symbols declared in the changed files, their callers (file:line) and the HTTP endpoints and cron jobs that depend on them. Call it before reviewing or merging a PR to see what else the change can break.",
 } as const;
 
 export type Logger = (message: string) => void;
@@ -180,12 +180,12 @@ export function createServer(deps: ToolDeps, log: Logger = () => undefined): Mcp
 
   register<GetBlastRadiusArgs>(server, {
     name: 'get_blast_radius',
-    title: 'Get PR blast radius (stub)',
+    title: 'Get PR blast radius',
     description: DESCRIPTIONS.get_blast_radius,
     inputShape: getBlastRadiusShape,
     output: GetBlastRadiusOutput,
     annotations: READ_ONLY,
-    handler: (args) => respond(() => getBlastRadius(args), log),
+    handler: (args) => respond(() => getBlastRadius(deps, args), log),
   });
 
   return server;

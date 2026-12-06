@@ -48,6 +48,7 @@
     "title": "Prior PRs touching these files",
     "empty": "No earlier merged PRs touched these files.",
     "noToken": "Add a GitHub token in Settings to see prior PRs.",
+    "settingsLink": "Open API keys",
     "error": "Couldn't load prior PRs.",
     "filesOverlap": "{count, plural, one {# shared file} other {# shared files}}",
     "considered": "Based on the {considered} most-changed of {total} files."

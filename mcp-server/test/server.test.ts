@@ -23,7 +23,7 @@ afterEach(async () => {
 const SCALARS = new Set(['string', 'number', 'integer', 'boolean']);
 
 describe('tools/list', () => {
-  it('exposes exactly the 5 tools', async () => {
+  it('exposes exactly the 5 tools (none is a stub)', async () => {
     const { client } = await connect();
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
@@ -206,10 +206,14 @@ describe('tools/call', () => {
     expect(props.limit).toMatchObject({ type: 'number', default: 20 });
   });
 
-  it('get_blast_radius is a non-error stub', async () => {
-    const { client } = await connect();
+  it('get_blast_radius returns the route map, and advertises no stub', async () => {
+    const { client, api } = await connect();
     const res = await client.callTool({ name: 'get_blast_radius', arguments: { repo: 'acme/api', pr: 3 } });
     expect(res.isError).toBeFalsy();
-    expect(res.structuredContent).toMatchObject({ status: 'not_implemented', blast_radius: null });
+    expect(res.structuredContent).toMatchObject({ repo: 'acme/api', pr: 3, stats: api.blast.stats, truncated: false });
+    const tool = (await client.listTools()).tools.find((t) => t.name === 'get_blast_radius');
+    expect(JSON.stringify(tool)).not.toContain('not_implemented');
+    expect(tool?.annotations?.readOnlyHint).toBe(true);
   });
+
 });

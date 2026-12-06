@@ -2,6 +2,7 @@ import type { z } from 'zod';
 import {
   Agent,
   ApiErrorBody,
+  BlastRadiusReport,
   ConventionList,
   PrMeta,
   Repo,
@@ -29,7 +30,7 @@ interface AllowedRoute {
   path: RegExp;
 }
 
-/** Deny by default: exactly these 8 (method, path) pairs may leave this process. */
+/** Deny by default: exactly these 9 (method, path) pairs may leave this process. */
 export const ALLOWED_ROUTES: readonly AllowedRoute[] = [
   { method: 'GET', path: /^\/agents$/ },
   { method: 'GET', path: /^\/repos$/ },
@@ -39,6 +40,7 @@ export const ALLOWED_ROUTES: readonly AllowedRoute[] = [
   { method: 'GET', path: new RegExp(`^/pulls/${UUID}/runs$`) },
   { method: 'GET', path: new RegExp(`^/pulls/${UUID}/reviews$`) },
   { method: 'GET', path: new RegExp(`^/repos/${UUID}/conventions$`) },
+  { method: 'GET', path: new RegExp(`^/pulls/${UUID}/blast$`) },
 ];
 
 export function isAllowedRoute(method: string, path: string): boolean {
@@ -97,6 +99,10 @@ export class HttpDevDigestApi implements DevDigestApi {
 
   getConventions(repoId: string): Promise<ConventionList> {
     return this.request('GET', `/repos/${repoId}/conventions`, ConventionList);
+  }
+
+  getBlastRadius(prId: string): Promise<BlastRadiusReport> {
+    return this.request('GET', `/pulls/${prId}/blast`, BlastRadiusReport);
   }
 
   /** Allowlisted, timed, schema-checked request. Public so tests can probe the allowlist. */

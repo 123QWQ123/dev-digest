@@ -11,7 +11,7 @@ Flow: MCP client → stdio JSON-RPC → `server.ts` (5 tools) → `tools/*` → 
   `findings.ts` (`toRunOutput`, shared by run_agent_on_pr and get_findings), `errors.ts` (`ToolError` + next step),
   `ports.ts` (`DevDigestApi`, `Clock`), `text.ts` (sanitising)
 - `src/infra/` — `http-api.ts` (allowlist, safeParse with shared), `config.ts` (loopback guard), `clock.ts`
-- `src/tools/` — one use case per tool; `wait-for-run.ts` polls `GET /pulls/:id/runs`
+- `src/tools/` — one use case per tool (`get-blast-radius.ts` returns the route's map as is, with only safety caps); `wait-for-run.ts` polls `GET /pulls/:id/runs`
 - `src/server.ts` — `McpServer`, `INSTRUCTIONS`, descriptions, registration; `src/index.ts` — stdio entry
 
 ## Gotchas
@@ -29,7 +29,7 @@ Flow: MCP client → stdio JSON-RPC → `server.ts` (5 tools) → `tools/*` → 
 - Lockfile and dependencies are installed by the user / main session (agents cannot run `npm install`).
 
 ## Do not touch without discussion
-- The HTTP allowlist and `{agentId}`-only POST (`src/infra/http-api.ts`), the loopback guard (`src/infra/config.ts`).
+- The HTTP allowlist (9 routes, incl. `GET /pulls/:id/blast`) and `{agentId}`-only POST (`src/infra/http-api.ts`), the loopback guard (`src/infra/config.ts`).
 - `INSTRUCTIONS` and tool descriptions in `src/server.ts` — they are the tool-search signal; keep them 1–2
   sentences and pointing at `list_agents`.
 

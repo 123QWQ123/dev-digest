@@ -76,6 +76,21 @@ describe('domain/history', () => {
     );
     expect(many).toHaveLength(10);
   });
+
+  it('for a merged current PR drops PRs merged after it; an open PR keeps all merged ones', () => {
+    const perPath = [
+      {
+        path: 'a',
+        pulls: [pr(1, '2026-01-01T00:00:00Z'), pr(2, '2026-02-01T00:00:00Z'), pr(3, '2026-03-01T00:00:00Z'), pr(4, '2026-04-01T00:00:00Z')],
+      },
+    ];
+    // current = #2, merged 2026-02-01: #3 and #4 came later → not prior
+    expect(aggregatePriorPrs(perPath, 2).map((i) => i.pr_number)).toEqual([1]);
+    // current = #9 is open (absent from the history) → every merged PR stays
+    expect(aggregatePriorPrs(perPath, 9).map((i) => i.pr_number)).toEqual([4, 3, 2, 1]);
+    // current listed but not merged (null) → no cutoff
+    expect(aggregatePriorPrs([{ path: 'a', pulls: [...perPath[0]!.pulls, pr(9, null)] }], 9)).toHaveLength(4);
+  });
 });
 
 describe('PrHistoryService', () => {

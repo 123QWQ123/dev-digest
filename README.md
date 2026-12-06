@@ -75,6 +75,7 @@ Each package has its own README with deeper diagrams:
 - **Agents** — five built-in reviewers (General, Security, Performance, Test Quality, API Contract); create/edit your own (model + system prompt + linked skills).
 - **Skills** (M2) — reusable markdown instruction blocks: create, edit, version, import (.md/.zip), attach to agents in order.
 - **Conventions** (M2) — scan a repo for house rules (each grounded in a real snippet), accept/edit them, and save the accepted ones as a `convention` skill.
+- **Blast radius** (M4) — the PR Overview shows which symbols the change touches, who calls them (`file:line` on GitHub) and which endpoints / cron jobs depend on them, read from the precomputed repo-intel index (no model); the same map is the `get_blast_radius` MCP tool.
 - **Run a review** — single-pass analysis returning structured findings (severity + score), with the grounding gate and repo-map context working from the start.
 
 ## Roadmap

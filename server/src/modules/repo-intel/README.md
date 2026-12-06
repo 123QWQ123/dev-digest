@@ -38,7 +38,11 @@ touch the pipeline internals:
 - `getRepoMap(repoId)` → the cached repo skeleton (fed into the **review prompt**).
 - `getFileRank(repoId, files)` → importance percentile per changed file.
 - `getCallerSignatures(repoId, files, limit)` → callers of changed symbols.
-- `getBlastRadius(repoId, files)` → impacted symbols / callers (used by L04).
+- `getBlastRadius(repoId, files, { fallback? })` → impacted symbols / callers (used by L04 and
+  `GET /pulls/:id/blast`). Callers are capped per `(declaring file, symbol)` group and carry `viaFile`. A
+  `partial` index returns data with `degraded: true, reason: 'index_partial'`. By default a missing or
+  disabled index falls back to a re-parse via `codeIndex` + the clone; `{ fallback: false }` never does that and
+  reports `flag_off` / `no_data` / `index_failed` instead.
 - `getUnresolvedReferences(repoId, …)` → phantom-symbol detection (used by L06).
 - `getConventionSamples(repoId)` → top-ranked files for convention extraction (L02).
 
@@ -50,4 +54,5 @@ and a per-agent `repo_intel` flag.
 ## Routes
 
 - `GET /repos/:id/index-state` — index status (drives the **Indexed** badge).
-- `POST /repos/:id/resync` — enqueue a re-index.
+- `POST /repos/:id/resync` — enqueue a re-index. When the index is not `full` (e.g. `partial`), resync runs a
+  **full** re-index after the fetch, so the button can actually repair a partial index.

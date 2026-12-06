@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ToolError } from '../../src/domain/errors.js';
 import { ALLOWED_ROUTES, HttpDevDigestApi, PULLS_TIMEOUT_MS, isAllowedRoute } from '../../src/infra/http-api.js';
-import { ids, makeAgent, makePr, makeRepo, makeReview, makeRun } from '../support.js';
+import { ids, makeAgent, makeBlast, makePr, makeRepo, makeReview, makeRun } from '../support.js';
 
 interface Seen {
   url: string;
@@ -33,8 +33,19 @@ async function errorOf(p: Promise<unknown>): Promise<ToolError> {
   throw new Error('expected a ToolError');
 }
 
+describe('getBlastRadius', () => {
+  it('GETs /pulls/:id/blast and validates the body with the shared contract', async () => {
+    const { api, seen } = setup(() => json(makeBlast(3)));
+    expect((await api.getBlastRadius(ids.pr)).stats.callers).toBe(3);
+    expect(seen[0]?.url).toBe(`http://127.0.0.1:3001/pulls/${ids.pr}/blast`);
+    expect(seen[0]?.init.method).toBe('GET');
+    const bad = setup(() => json({ nope: true }));
+    expect((await errorOf(bad.api.getBlastRadius(ids.pr))).code).toBe('bad_api_response');
+  });
+});
+
 describe('allowlist', () => {
-  it('has exactly 8 routes', () => expect(ALLOWED_ROUTES).toHaveLength(8));
+  it('has exactly 9 routes', () => expect(ALLOWED_ROUTES).toHaveLength(9));
 
   it.each([
     ['GET', '/agents'],
@@ -45,6 +56,7 @@ describe('allowlist', () => {
     ['GET', `/pulls/${ids.pr}/runs`],
     ['GET', `/pulls/${ids.pr}/reviews`],
     ['GET', `/repos/${ids.repo}/conventions`],
+    ['GET', `/pulls/${ids.pr}/blast`],
   ])('allows %s %s', (m, p) => expect(isAllowedRoute(m, p)).toBe(true));
 
   it.each([
@@ -60,6 +72,8 @@ describe('allowlist', () => {
     ['GET', '/pulls/not-a-uuid'],
     ['GET', `/pulls/${ids.pr}?x=1`],
     ['GET', '/agents/'],
+    ['POST', `/pulls/${ids.pr}/blast`],
+    ['GET', `/pulls/${ids.pr}/history`],
   ])('blocks %s %s before fetch', async (m, p) => {
     expect(isAllowedRoute(m, p)).toBe(false);
     const { api, seen } = setup(() => json([]));

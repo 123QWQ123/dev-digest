@@ -1,5 +1,6 @@
 import type {
   Agent,
+  BlastRadiusReport,
   ConventionList,
   PrMeta,
   Repo,
@@ -20,6 +21,8 @@ export interface DevDigestApi {
   listRuns(prId: string): Promise<RunSummary[]>;
   listReviews(prId: string): Promise<ReviewRecord[]>;
   getConventions(repoId: string): Promise<ConventionList>;
+  /** The studio's blast-radius map, precomputed from the repo-intel index (no model). */
+  getBlastRadius(prId: string): Promise<BlastRadiusReport>;
 }
 
 /** Time is injected so polling can be tested with a fake clock. */

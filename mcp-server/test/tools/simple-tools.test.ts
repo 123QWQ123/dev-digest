@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ToolError } from '../../src/domain/errors.js';
-import { GetBlastRadiusOutput, GetConventionsArgs, ListAgentsArgs, ListAgentsOutput } from '../../src/domain/schemas.js';
-import { getBlastRadius } from '../../src/tools/get-blast-radius.js';
+import { GetConventionsArgs, ListAgentsArgs, ListAgentsOutput } from '../../src/domain/schemas.js';
 import { getConventions } from '../../src/tools/get-conventions.js';
 import { listAgents } from '../../src/tools/list-agents.js';
 import { ids, makeAgent, makeDeps } from '../support.js';
@@ -76,16 +75,5 @@ describe('get_conventions', () => {
     const { deps } = makeDeps();
     await expect(getConventions(deps, args({ repo: 'nope/none' }))).rejects.toMatchObject({ code: 'repo_not_imported' });
     await expect(getConventions(deps, args({ repo: 'bad' }))).rejects.toBeInstanceOf(ToolError);
-  });
-});
-
-describe('get_blast_radius', () => {
-  it('is an honest stub and never calls the API', () => {
-    const out = getBlastRadius({ repo: 'acme/api', pr: 3 });
-    expect(out).toMatchObject({ status: 'not_implemented', blast_radius: null });
-    expect(GetBlastRadiusOutput.safeParse(out).success).toBe(true);
-  });
-  it('still validates the repo format', () => {
-    expect(() => getBlastRadius({ repo: 'bad', pr: 3 })).toThrow(ToolError);
   });
 });

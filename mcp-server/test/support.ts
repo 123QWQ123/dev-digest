@@ -1,5 +1,6 @@
 import type {
   Agent,
+  BlastRadiusReport,
   ConventionList,
   FindingRecord,
   PrMeta,
@@ -135,6 +136,30 @@ export function makeReview(over: Partial<ReviewRecord> = {}): ReviewRecord {
   };
 }
 
+/** A full-index blast report: one changed symbol with `callerCount` callers, one endpoint, one cron. */
+export function makeBlast(callerCount = 12, over: Partial<BlastRadiusReport> = {}): BlastRadiusReport {
+  return {
+    changed_symbols: [{ name: 'getContext', file: 'src/ctx.ts', kind: 'function' }],
+    downstream: [
+      {
+        symbol: 'getContext',
+        file: 'src/ctx.ts',
+        callers: Array.from({ length: callerCount }, (_, i) => ({ name: `route${i}`, file: `src/routes/r${i}.ts`, line: 10 + i })),
+        endpoints_affected: ['GET /agents', 'GET /pulls/:id'],
+        crons_affected: ['job:nightly'],
+        truncated: false,
+      },
+    ],
+    summary: `1 changed symbol, ${callerCount} callers, 2 endpoints, 1 cron`,
+    degraded: false,
+    reason: null,
+    indexed_sha: 'idx1234',
+    stats: { symbols: 1, callers: callerCount, endpoints: 2, crons: 1, files: 1 },
+    limits: { max_callers_per_symbol: 20, depth: 1 },
+    ...over,
+  };
+}
+
 /** Fake clock: sleep advances virtual time instantly (and resolves early on abort). */
 export class FakeClock implements Clock {
   t = 1_000_000;
@@ -161,6 +186,7 @@ export class FakeApi implements DevDigestApi {
   runs: RunSummary[] = [makeRun()];
   reviews: ReviewRecord[] = [makeReview()];
   conventions: ConventionList = { items: [], last_scan_at: null };
+  blast: BlastRadiusReport = makeBlast();
   startRunId: string = ids.run;
   /** Called on every listRuns: lets tests flip the run status over time. */
   onListRuns: ((n: number) => void) | undefined;
@@ -175,6 +201,7 @@ export class FakeApi implements DevDigestApi {
     listRuns: [],
     listReviews: [],
     getConventions: [],
+    getBlastRadius: [],
   };
 
   async listAgents(): Promise<Agent[]> {
@@ -215,6 +242,10 @@ export class FakeApi implements DevDigestApi {
   async getConventions(repoId: string): Promise<ConventionList> {
     this.calls.getConventions.push([repoId]);
     return this.conventions;
+  }
+  async getBlastRadius(prId: string): Promise<BlastRadiusReport> {
+    this.calls.getBlastRadius.push([prId]);
+    return this.blast;
   }
 }
 
