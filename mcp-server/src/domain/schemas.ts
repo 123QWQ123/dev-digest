@@ -37,7 +37,17 @@ export const WAIT = { defaultSeconds: 120, minSeconds: 10, maxSeconds: 300, poll
 // `repo` format and `pr` are checked in the handler (ToolError with a next step); numeric
 // options are clamped into range instead of rejected. Ranges stay in the descriptions.
 // ---------------------------------------------------------------------------
-const repo = z.string().describe('Repository as "owner/name", e.g. "acme/api"');
+/** Trimmed string: stray spaces from copy-paste (e.g. an Inspector field) never break matching. */
+const text = () => z.string().trim();
+/** Optional trimmed string; blank counts as not given. */
+const optionalText = () =>
+  z
+    .string()
+    .trim()
+    .optional()
+    .transform((s) => (s === '' ? undefined : s));
+
+const repo = text().describe('Repository as "owner/name", e.g. "acme/api"');
 const pr = z.number().describe('Pull request number (positive integer), e.g. 3');
 
 /** Integer option clamped into [min, max]; out-of-range input is corrected, not rejected. */
@@ -57,7 +67,7 @@ export const listAgentsShape = {
 export const runAgentOnPrShape = {
   repo,
   pr,
-  agent: z.string().describe('Agent id from list_agents (an exact agent name is tolerated)'),
+  agent: text().describe('Agent id from list_agents (an exact agent name is tolerated)'),
   min_severity: minSeverity,
   limit: clampedInt(1, LIMITS.maxFindings, LIMITS.defaultFindings).describe('Max findings returned (1-50)'),
   wait_seconds: clampedInt(WAIT.minSeconds, WAIT.maxSeconds, WAIT.defaultSeconds).describe('How long to wait for the review before returning status "running" (10-300)'),
@@ -66,11 +76,8 @@ export const runAgentOnPrShape = {
 export const getFindingsShape = {
   repo,
   pr,
-  run_id: z.string().optional().describe('A run id from run_agent_on_pr; default: latest finished run'),
-  agent: z
-    .string()
-    .optional()
-    .describe('Agent id from list_agents: only consider that agent\'s latest run'),
+  run_id: optionalText().describe('A run id from run_agent_on_pr; default: latest finished run'),
+  agent: optionalText().describe('Agent id from list_agents: only consider that agent\'s latest run'),
   min_severity: minSeverity,
   limit: clampedInt(1, LIMITS.maxFindings, LIMITS.defaultFindings).describe('Max findings returned (1-50; at most 20 with detail "full")'),
   detail: z

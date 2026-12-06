@@ -172,6 +172,31 @@ describe('tools/call', () => {
     expect((low.structuredContent as { returned: number }).returned).toBe(1);
   });
 
+  it('string arguments are trimmed; a blank optional one counts as not given', async () => {
+    const { client } = await connect();
+    const padded = await client.callTool({
+      name: 'get_findings',
+      arguments: { repo: '  acme/api ', pr: 3, run_id: ` ${ids.run}\t`, agent: ` ${ids.agent} ` },
+    });
+    expect(padded.isError).toBeFalsy();
+    expect((padded.structuredContent as { run_id: string }).run_id).toBe(ids.run);
+
+    const blank = await client.callTool({
+      name: 'get_findings',
+      arguments: { repo: 'acme/api', pr: 3, run_id: '   ', agent: '' },
+    });
+    expect(blank.isError).toBeFalsy();
+    expect((blank.structuredContent as { run_id: string }).run_id).toBe(ids.run);
+
+    const tools = (await client.listTools()).tools;
+    const props = tools.find((t) => t.name === 'get_findings')?.inputSchema.properties as Record<
+      string,
+      Record<string, unknown>
+    >;
+    expect(props.run_id).toMatchObject({ type: 'string' });
+    expect(props.repo).toMatchObject({ type: 'string' });
+  });
+
   it('clamped options still advertise type, default and range to the model', async () => {
     const { client } = await connect();
     const tool = (await client.listTools()).tools.find((t) => t.name === 'run_agent_on_pr');
