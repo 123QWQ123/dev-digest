@@ -94,3 +94,45 @@ describe('SimpleGitClient.clone', () => {
     await expect(access(sentinel)).resolves.toBeUndefined();
   });
 });
+
+describe('SimpleGitClient.readFileAt', () => {
+  const repo = { owner: 'acme', name: 'docs-repo' };
+  const sha40 = 'a'.repeat(40);
+
+  it.each(['main', 'HEAD', '--upload-pack=x', 'pr-1;ls', 'pr-', 'PR-1', 'abc123'])(
+    'rejects ref %j before any git call',
+    async (ref) => {
+      // No clone exists: a rejection by the ref check proves git was never reached.
+      const client = new SimpleGitClient(join(work, 'no-clones'));
+      await expect(client.readFileAt(repo, ref, 'docs/plans/x.md')).rejects.toThrow('Invalid git ref');
+    },
+  );
+
+  it.each(['../../etc/passwd.md', 'docs/plans/../x.md', '-flag.md', '/etc/passwd', 'src/a.ts', 'docs\\plans\\x.md'])(
+    'rejects path %j before any git call',
+    async (path) => {
+      const client = new SimpleGitClient(join(work, 'no-clones'));
+      await expect(client.readFileAt(repo, sha40, path)).rejects.toThrow('not an allowed');
+    },
+  );
+
+  it('reads a plan at pr-<n> from the object store, and refuses oversized files', async () => {
+    const dest = join(cloneDir, 'acme', 'docs-repo');
+    await mkdir(join(dest, 'docs', 'plans'), { recursive: true });
+    run(dest, 'init', '-q', '-b', 'main');
+    run(dest, 'config', 'user.email', 't@example.com');
+    run(dest, 'config', 'user.name', 't');
+    await writeFile(join(dest, 'docs', 'plans', 'x.md'), '# plan\n');
+    await writeFile(join(dest, 'docs', 'plans', 'big.md'), 'x'.repeat(300 * 1024));
+    run(dest, 'add', '.');
+    run(dest, 'commit', '-q', '-m', 'docs');
+    run(dest, 'branch', 'pr-7');
+    // working tree edit must not leak: reading is from the ref
+    await writeFile(join(dest, 'docs', 'plans', 'x.md'), 'CHANGED\n');
+
+    const client = new SimpleGitClient(cloneDir);
+    expect(await client.readFileAt(repo, 'pr-7', 'docs/plans/x.md')).toBe('# plan\n');
+    await expect(client.readFileAt(repo, 'pr-7', 'docs/plans/big.md')).rejects.toThrow('too large');
+    await expect(client.readFileAt(repo, 'pr-7', 'docs/plans/missing.md')).rejects.toThrow();
+  });
+});

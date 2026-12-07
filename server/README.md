@@ -67,6 +67,8 @@ flowchart TB
     repos["repos<br/>/repos"]
     pulls["pulls<br/>/pulls/:id · /pulls/:id/comments"]
     polling["polling<br/>/repos/:id/poll"]
+    intent["intent (M3)<br/>GET · POST /pulls/:id/intent"]
+    smartDiff["smart-diff (M3)<br/>GET /pulls/:id/smart-diff"]
   end
   subgraph Review["Review & runs"]
     reviews["reviews<br/>/pulls/:id/review · /reviews · /findings/:id/(accept|dismiss)<br/>/runs/:id/(events|trace)"]
@@ -86,6 +88,33 @@ flowchart TB
   end
   HEALTH["/health (liveness) · /health/ready (DB ping → 200/503)"]
 ```
+
+### Intent routes (M3)
+
+`modules/intent/routes.ts`; behaviour in [`specs/m3-intent.md`](./specs/m3-intent.md).
+
+| Route | Body | Response |
+|-------|------|----------|
+| `GET /pulls/:id/intent` | — | `PrIntent` (with `stale`) or `null` when never derived |
+| `POST /pulls/:id/intent` | optional `{ force?: boolean }` (empty body = `{}`) | `PrIntent` (synchronous derive / re-derive) |
+
+`POST` errors: `404` unknown PR or repo; `409` `intent_in_progress` (a second
+`force` derivation for the same PR head while one runs); `422` `llm_key_missing`
+(no API key for the `review_intent` provider); `502` the classifier call failed.
+Rate limit: 10 requests per minute on `POST` (each call can be an LLM request).
+Without `force`, a stored intent for the current `head_sha` is returned as is.
+
+### Smart Diff route (M3)
+
+`modules/smart-diff/routes.ts`; behaviour in [`specs/m3-smart-diff.md`](./specs/m3-smart-diff.md).
+
+| Route | Response |
+|-------|----------|
+| `GET /pulls/:id/smart-diff` | `SmartDiffResponse`: 5 role groups (core, tests, wiring, docs, boilerplate) + the lines the latest review round flagged per file |
+
+Errors: `404` unknown PR or a PR of another workspace; `422` non-uuid `:id`. Never calls a model, GitHub
+or git: it reads the persisted `pr_files` and findings only. The pure `classifyFile(path)` is importable
+from `modules/smart-diff/index.ts` without HTTP or DB.
 
 ## Environment
 
@@ -139,9 +168,57 @@ What the reviewer actually sends to the model is assembled in
   made at import time (server-side preview, executables never read or run,
   explicit confirmation, "untrusted" badge). The trace records
   `prompt_assembly.skills_used` (name + version) and per-slot `prompt_tokens`.
+- **Derived intent (M3) is untrusted prompt context.** The executor calls
+  `IntentService.getOrDerive` once per run (before the agent loop): a stored
+  `pr_intent` row is reused while its `head_sha` equals the PR head; if it is
+  missing or the head changed, it is derived with one structured call to the
+  `review_intent` feature model (Settings → Models). Sources are the PR
+  title/description, linked issues (GitHub), plan/spec files read from the local
+  clone at `pr-<n>`, commit messages and a diff outline; the stored `sources`
+  keep refs and counts, never content. If derivation fails, the run logs an info
+  line and continues **without** intent (the run does not fail). The intent
+  renders in the prompt as `## PR intent (derived, untrusted)` after the PR
+  description, and a refs-only summary lands in the run trace (`intent`,
+  `dropped`). Concurrent derivations for the same `pr_id:head_sha` share one
+  promise.
+- **Scope filter runs after grounding.** Each finding carries `findings.scope`
+  (`in` / `out` / NULL). reviewer-core drops out-of-scope WARNING/SUGGESTION
+  findings (never CRITICAL, security or bug — see the
+  [reviewer-core README](../reviewer-core/README.md)); the count is stored in
+  `reviews.out_of_scope_dropped`, and the score is recomputed from the survivors.
+- **Intent cost counts toward the PR total.** `pr_intent.cost_usd` is the last
+  derivation; `pr_intent.cost_usd_total` accumulates every derivation and is
+  added to the run costs in `totalPrCost` (`modules/pulls/status.ts`). NULL means
+  unknown, never 0.
 - **Grounding is mandatory.** Every finding must cite a line that exists in the
   diff or it is dropped (`groundFindings`), and the score is recomputed from the
   surviving findings — the model's self-reported score is ignored.
+
+Review-time intent flow:
+
+```mermaid
+sequenceDiagram
+  participant RE as run-executor
+  participant IS as IntentService
+  participant SRC as Sources (PR, issue, pr-N plan/spec, commits, diff outline)
+  participant LLM as review_intent model
+  participant RC as reviewPullRequest
+  participant DB as Postgres
+  RE->>IS: getOrDerive(pull, repo, diff)
+  alt stored intent, same head_sha
+    IS-->>RE: intent (cache hit)
+  else missing or head changed
+    IS->>SRC: gather (capped, untrusted)
+    IS->>LLM: structured call
+    LLM-->>IS: summary, in/out of scope, confidence
+    IS->>DB: upsert pr_intent
+    IS-->>RE: intent (derived)
+  end
+  RE->>RC: review with intent
+  RC->>RC: grounding, then applyScopeFilter
+  RC-->>RE: findings (scope), outOfScopeDropped
+  RE->>DB: persist review, findings, trace
+```
 
 ## Testing
 

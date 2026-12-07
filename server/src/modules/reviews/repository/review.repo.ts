@@ -20,6 +20,7 @@ export async function insertReview(
     summary: string | null;
     score: number | null;
     model: string | null;
+    outOfScopeDropped: number;
   },
 ): Promise<ReviewRow> {
   const [row] = await db.insert(t.reviews).values(values).returning();
@@ -47,6 +48,7 @@ export async function insertFindings(
         suggestion: f.suggestion ?? null,
         confidence: f.confidence,
         kind: f.kind ?? 'finding',
+        scope: f.scope,
         trifectaComponents: f.trifecta_components ?? null,
       })),
     )

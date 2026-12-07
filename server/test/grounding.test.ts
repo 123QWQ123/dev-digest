@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Finding } from '@devdigest/shared';
 import { groundFindings, groundingSummary } from '../src/platform/grounding.js';
-import { parseUnifiedDiff } from '../src/adapters/git/diff-parser.js';
+import { parseUnifiedDiff } from '@devdigest/reviewer-core';
 
 const DIFF = `diff --git a/src/config.ts b/src/config.ts
 --- a/src/config.ts
@@ -31,6 +31,7 @@ function f(partial: Partial<Finding>): Finding {
     end_line: 12,
     rationale: 'r',
     confidence: 0.8,
+    scope: null,
     ...partial,
   };
 }

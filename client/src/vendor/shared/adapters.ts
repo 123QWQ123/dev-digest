@@ -56,7 +56,8 @@ export interface CompletionResult {
  */
 export interface StructuredRequest<T> {
   model: string;
-  schema: z.ZodType<T>;
+  /** Input type is `unknown` so schemas with `.catch()`/`.default()` are accepted. */
+  schema: z.ZodType<T, z.ZodTypeDef, unknown>;
   schemaName: string;
   messages: ChatMessage[];
   temperature?: number;
@@ -69,6 +70,11 @@ export interface StructuredRequest<T> {
    * the `session_id` body field; ignored by providers that don't support it.
    */
   sessionId?: string;
+  /**
+   * OpenRouter only: route only to endpoints that support every request
+   * parameter (strict json_schema). Ignored by other providers.
+   */
+  requireParameters?: boolean;
 }
 
 export interface StructuredResult<T> {
@@ -226,6 +232,11 @@ export interface GitClient {
   blame(repo: RepoRef, path: string): Promise<BlameLine[]>;
   log(repo: RepoRef, path?: string): Promise<GitCommit[]>;
   readFile(repo: RepoRef, path: string): Promise<string>;
+  /**
+   * Read a file's content at a specific git ref (`pr-<n>` or a 40-hex sha) without
+   * touching the working tree. Throws when the ref/path is invalid or missing.
+   */
+  readFileAt(repo: RepoRef, ref: string, path: string): Promise<string>;
   clonePathFor(repo: RepoRef): string;
 }
 

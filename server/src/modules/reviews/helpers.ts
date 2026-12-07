@@ -3,9 +3,9 @@
  * their arguments — no DB / network / `this`).
  */
 import {
+  Finding,
   PromptSlot,
   Verdict,
-  type Finding,
   type PromptAssembly,
   type PromptTokens,
 } from '@devdigest/shared';
@@ -33,6 +33,7 @@ export interface ReviewDto {
   score: number | null;
   model: string | null;
   grounding?: string | null;
+  out_of_scope_dropped: number;
   created_at: string;
   findings: ReviewDtoFinding[];
 }
@@ -50,6 +51,8 @@ export function findingRowToDto(row: FindingRow): ReviewDtoFinding {
     suggestion: row.suggestion ?? null,
     confidence: row.confidence,
     kind: (row.kind as Finding['kind']) ?? 'finding',
+    // Stored as free text; the shared schema's .catch(null) maps an unknown legacy value to null.
+    scope: Finding.shape.scope.parse(row.scope),
     trifecta_components: (row.trifectaComponents as Finding['trifecta_components']) ?? null,
     evidence: null,
     review_id: row.reviewId,
@@ -75,6 +78,7 @@ export function reviewToDto(
     summary: review.summary,
     score: review.score,
     model: review.model,
+    out_of_scope_dropped: review.outOfScopeDropped,
     created_at: review.createdAt.toISOString(),
     findings: findings.map(findingRowToDto),
   };

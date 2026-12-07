@@ -32,6 +32,8 @@ export const ReviewRecord = z.object({
   score: z.number().int().nullable(),
   model: z.string().nullable(),
   grounding: z.string().nullish(),
+  /** Findings hidden by the scope filter (out-of-scope WARNING/SUGGESTION). */
+  out_of_scope_dropped: z.number().int(),
   created_at: z.string(),
   findings: z.array(FindingRecord),
 });
@@ -60,6 +62,53 @@ export type ReviewRunResponse = z.infer<typeof ReviewRunResponse>;
 export const PrIntentRecord = Intent.extend({ pr_id: z.string() });
 export type PrIntentRecord = z.infer<typeof PrIntentRecord>;
 
-/** Smart-diff response for a PR (the SmartDiff). */
-export const SmartDiffResponse = SmartDiff;
+export const IntentConfidence = z.enum(['high', 'medium', 'low']);
+export type IntentConfidence = z.infer<typeof IntentConfidence>;
+
+export const IntentSourceKind = z.enum([
+  'title',
+  'description',
+  'issue',
+  'plan',
+  'spec',
+  'commits',
+  'outline',
+  'external',
+]);
+export type IntentSourceKind = z.infer<typeof IntentSourceKind>;
+
+/** Where a piece of the intent came from. Refs and counts only — never content. */
+export const IntentSource = z.object({
+  kind: IntentSourceKind,
+  ref: z.string().nullable(), // '#12', 'docs/plans/x.md', external HOST only
+  chars: z.number().int(),
+  tokens: z.number().int(),
+  status: z.enum(['used', 'truncated', 'unresolved']),
+});
+export type IntentSource = z.infer<typeof IntentSource>;
+
+/** Derived intent of a PR at a given head SHA (`GET/POST /pulls/:id/intent`). */
+export const PrIntent = PrIntentRecord.extend({
+  head_sha: z.string(),
+  derived_at: z.string(),
+  confidence: IntentConfidence,
+  sources: z.array(IntentSource),
+  provider: z.string(),
+  model: z.string(),
+  /** stored head_sha !== the PR's current head_sha */
+  stale: z.boolean(),
+});
+export type PrIntent = z.infer<typeof PrIntent>;
+
+export const IntentDeriveInput = z.object({ force: z.boolean().optional() }).strict();
+export type IntentDeriveInput = z.infer<typeof IntentDeriveInput>;
+
+/**
+ * Smart-diff response for a PR: the SmartDiff plus the ids of the latest review round
+ * (newest `kind:'review'` per agent). The server is the single owner of that rule; the
+ * client picks the finding cards by these ids instead of re-deriving the round.
+ */
+export const SmartDiffResponse = SmartDiff.extend({
+  round_review_ids: z.array(z.string()),
+});
 export type SmartDiffResponse = z.infer<typeof SmartDiffResponse>;

@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { Finding } from './findings.js';
+import { IntentConfidence, IntentSourceKind } from './review-api.js';
 
 /**
  * Run trace. The ENTIRE trace of one run is persisted as a SINGLE
@@ -48,6 +50,8 @@ export const PromptAssembly = z.object({
   repo_map: z.string().nullish(),
   /** PR author's description/body (truncated); null when absent. */
   pr_description: z.string().nullish(),
+  /** Derived PR intent section (untrusted); null when absent. */
+  intent: z.string().nullish(),
   user: z.string(),
   /** Skills rendered into `skills`, in prompt order (M2); absent on older traces. */
   skills_used: z
@@ -64,6 +68,7 @@ export const PromptSlot = z.enum([
   'callers',
   'repo_map',
   'pr_description',
+  'intent',
   'user',
 ]);
 export type PromptSlot = z.infer<typeof PromptSlot>;
@@ -102,6 +107,26 @@ export const RunTrace = z.object({
   prompt_assembly: PromptAssembly,
   /** Token count per non-empty prompt slot (M2); absent on older traces. */
   prompt_tokens: PromptTokens.optional(),
+  /** Intent used for this run (refs/counts only); null/absent when none. */
+  intent: z
+    .object({
+      derived_at: z.string(),
+      head_sha: z.string(),
+      provider: z.string(),
+      model: z.string(),
+      confidence: IntentConfidence,
+      sources: z.array(
+        z.object({
+          kind: IntentSourceKind,
+          ref: z.string().nullable(),
+          status: z.enum(['used', 'truncated', 'unresolved']),
+        }),
+      ),
+      cache: z.enum(['hit', 'derived']),
+    })
+    .nullish(),
+  /** Findings removed before persisting (grounding + `out_of_scope`) — audit trail. */
+  dropped: z.array(z.object({ finding: Finding, reason: z.string() })).optional(),
   tool_calls: z.array(ToolCall),
   raw_output: z.string(),
   memory_pulled: z.array(MemoryPulled),

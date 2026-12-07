@@ -1,22 +1,14 @@
 "use client";
 
 import React from "react";
-import { SectionLabel } from "@devdigest/ui";
-import { s } from "./styles";
+import { IntentCard } from "./_components/IntentCard";
 
 interface OverviewTabProps {
-  prBody: string | null | undefined;
+  prId: string | null;
 }
 
-export function OverviewTab({ prBody }: OverviewTabProps) {
-  return (
-    <>
-      {prBody && (
-        <section>
-          <SectionLabel icon="MessageSquare">Description</SectionLabel>
-          <div style={s.descriptionBox}>{prBody}</div>
-        </section>
-      )}
-    </>
-  );
+/* The raw PR description is intentionally not shown: it is an intent source
+   (see the card's chips) and the full text is one click away via "View on GitHub". */
+export function OverviewTab({ prId }: OverviewTabProps) {
+  return <IntentCard prId={prId} />;
 }

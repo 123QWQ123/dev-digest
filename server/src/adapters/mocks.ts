@@ -32,7 +32,7 @@ import type {
   SecretsProvider,
   SecretKey,
 } from '@devdigest/shared';
-import { parseUnifiedDiff } from './git/diff-parser.js';
+import { parseUnifiedDiff } from '@devdigest/reviewer-core';
 
 /**
  * Deterministic MOCK adapters for tests/dev — NO real network. Each mirrors the
@@ -249,6 +249,8 @@ export interface MockGitOptions {
   head?: string;
   /** Head `currentHead()` returns AFTER `sync()` runs — simulates fetch+reset advancing HEAD. */
   syncedHead?: string;
+  /** Content returned by `readFileAt(path)` (any ref); unknown paths → ''. */
+  filesAt?: Record<string, string>;
 }
 
 export class MockGitClient implements GitClient {
@@ -265,7 +267,10 @@ export class MockGitClient implements GitClient {
     this.cloned.push({ repo, url });
     return { path: this.clonePathFor(repo) };
   }
-  async fetchPullHead(): Promise<void> {}
+  public fetchedPulls: number[] = [];
+  async fetchPullHead(_repo?: RepoRef, n?: number): Promise<void> {
+    if (n !== undefined) this.fetchedPulls.push(n);
+  }
   async sync(repo: RepoRef, branch: string): Promise<{ head: string }> {
     this.syncs.push({ repo, branch });
     // After a sync, HEAD advances to syncedHead (or stays at head if unset).
@@ -292,6 +297,9 @@ export class MockGitClient implements GitClient {
   }
   async readFile(_repo: RepoRef, path: string): Promise<string> {
     return this.opts.files?.[path] ?? '';
+  }
+  async readFileAt(_repo: RepoRef, _ref: string, path: string): Promise<string> {
+    return this.opts.filesAt?.[path] ?? '';
   }
 }
 

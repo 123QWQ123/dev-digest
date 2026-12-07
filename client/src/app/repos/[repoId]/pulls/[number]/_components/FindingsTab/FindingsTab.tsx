@@ -180,6 +180,7 @@ export function FindingsTab({
             targetRunId={target?.runId ?? null}
             targetFindingId={target?.findingId ?? null}
             targetNonce={target?.n ?? 0}
+            onOpenTrace={handleOpenTrace}
           />
         ))
       )}

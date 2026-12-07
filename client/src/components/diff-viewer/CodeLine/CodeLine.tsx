@@ -5,7 +5,11 @@
 import React from "react";
 import { commentTargetFor, type CommentThread, type DiffCommentApi, cs } from "../comments";
 import { type Line } from "../helpers";
-import { s, lineRowFor, lineSignFor } from "../styles";
+import type { FindingRecord } from "@devdigest/shared";
+import { SEV } from "@devdigest/ui";
+import { topSeverity, type DiffFindingsApi } from "../findings";
+import { s, lineRowFor, lineSignFor, findingStripeFor } from "../styles";
+import { LineFindingCards, LineSeverityLabel } from "./LineFindings";
 import { CommentThreadView } from "../CommentThreadView";
 import { InlineComposer } from "../InlineComposer";
 
@@ -14,11 +18,16 @@ export function CodeLine({
   path,
   threads,
   commenting,
+  lineFindings,
+  findings,
 }: {
   ln: Line;
   path: string;
   threads: CommentThread[];
   commenting?: DiffCommentApi;
+  /** Review findings anchored on this row (RIGHT side). */
+  lineFindings?: FindingRecord[];
+  findings?: DiffFindingsApi;
 }) {
   const [hover, setHover] = React.useState(false);
   const [composing, setComposing] = React.useState(false);
@@ -34,6 +43,8 @@ export function CodeLine({
   const sign = ln.kind === "add" ? "+" : ln.kind === "del" ? "−" : "";
   const target = commenting?.canComment ? commentTargetFor(ln) : null;
   const showAdd = hover && !!target && !composing;
+  // Dismissed findings are muted: they contribute no stripe or label.
+  const top = lineFindings ? topSeverity(lineFindings) : null;
 
   return (
     <div
@@ -41,7 +52,13 @@ export function CodeLine({
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
     >
-      <div style={lineRowFor(ln.kind)}>
+      <div
+        style={
+          findings
+            ? { ...lineRowFor(ln.kind), ...findingStripeFor(top ? SEV[top].c : null) }
+            : lineRowFor(ln.kind)
+        }
+      >
         <span className="mono tnum" style={{ ...s.lineNo, position: "relative" }}>
           {showAdd && target && (
             <button
@@ -62,7 +79,10 @@ export function CodeLine({
         <span className="mono" style={s.lineText}>
           {ln.text || " "}
         </span>
+        {top && <LineSeverityLabel severity={top} />}
       </div>
+
+      {findings && lineFindings && <LineFindingCards findings={lineFindings} api={findings} />}
 
       {commenting &&
         commenting.showComments &&

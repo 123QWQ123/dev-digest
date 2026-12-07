@@ -59,6 +59,17 @@ export const Finding = z.object({
   // Lethal-trifecta variant fields (present only when kind === 'lethal_trifecta')
   trifecta_components: z.array(TrifectaComponent).nullish(),
   evidence: z.array(TrifectaEvidence).nullish(),
+  /**
+   * Relation to the PR's derived intent. Required in the JSON schema (strict
+   * structured output), tolerant in Zod: anything missing/invalid parses to null.
+   */
+  scope: z
+    .enum(['in', 'out'])
+    .nullable()
+    .catch(null)
+    .describe(
+      'in = about what this PR sets out to change; out = pre-existing or unrelated to the stated intent; null = unsure or no intent given',
+    ),
 });
 export type Finding = z.infer<typeof Finding>;
 

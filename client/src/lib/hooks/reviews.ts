@@ -3,7 +3,7 @@
 "use client";
 
 import React from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { api, API_BASE } from "../api";
 import { notify } from "../toast";
 import type {
@@ -67,6 +67,7 @@ export function useDeleteRun(prId: string | null | undefined) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.prRuns(prId) });
       qc.invalidateQueries({ queryKey: queryKeys.reviews(prId) });
+      qc.invalidateQueries({ queryKey: queryKeys.prSmartDiff(prId) });
     },
   });
 }
@@ -83,7 +84,10 @@ export function useDeleteReview(prId: string | null | undefined) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (reviewId: string) => api.del<{ ok: boolean }>(`/reviews/${reviewId}`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.reviews(prId) }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.reviews(prId) });
+      qc.invalidateQueries({ queryKey: queryKeys.prSmartDiff(prId) });
+    },
   });
 }
 
@@ -132,6 +136,9 @@ export function useRunReview() {
       }),
     onSuccess: (_d, { prId }) => {
       qc.invalidateQueries({ queryKey: queryKeys.reviews(prId) });
+      qc.invalidateQueries({ queryKey: queryKeys.prSmartDiff(prId) });
+      // A run derives the PR intent when it is missing or stale.
+      qc.invalidateQueries({ queryKey: queryKeys.prIntent(prId) });
     },
   });
 }
@@ -156,7 +163,10 @@ export function useFindingAction() {
         reply ? { reply } : undefined,
       ),
     onSuccess: (_d, { prId }) => {
-      if (prId) qc.invalidateQueries({ queryKey: queryKeys.reviews(prId) });
+      if (prId) {
+        qc.invalidateQueries({ queryKey: queryKeys.reviews(prId) });
+        qc.invalidateQueries({ queryKey: queryKeys.prSmartDiff(prId) });
+      }
       // Accept/dismiss moves the accept rate on agent + skill cards and Stats tabs.
       for (const key of [
         queryKeys.agents(),
@@ -225,6 +235,12 @@ export function useRunEvents(runIds: string[]) {
   return { events, running };
 }
 
+/** The review results a finished run changes: the review list and the Smart Diff counters. */
+function invalidateReviewResultsFor(qc: QueryClient, prId: string) {
+  qc.invalidateQueries({ queryKey: queryKeys.reviews(prId) });
+  qc.invalidateQueries({ queryKey: queryKeys.prSmartDiff(prId) });
+}
+
 /**
  * Refresh a PR's run state when a run settles: the live-run list (server-sourced
  * `status='running'`) and the full run history (so a just-failed run shows up
@@ -237,7 +253,37 @@ export function useRunStateInvalidation(prId: string | null | undefined) {
       if (prId) qc.invalidateQueries({ queryKey: queryKeys.prActiveRuns(prId) });
     },
     invalidateRunHistory: () => {
-      if (prId) qc.invalidateQueries({ queryKey: queryKeys.prRuns(prId) });
+      if (prId) {
+        qc.invalidateQueries({ queryKey: queryKeys.prRuns(prId) });
+        qc.invalidateQueries({ queryKey: queryKeys.prIntent(prId) });
+      }
+    },
+    /** Reviews + Smart Diff counters (a run produced / changed findings). */
+    invalidateReviewResults: () => {
+      if (prId) invalidateReviewResultsFor(qc, prId);
     },
   };
+}
+
+/**
+ * Refresh everything a run changes when the server-sourced live-run count goes
+ * from > 0 to 0 — even if the Findings tab (which owns the SSE) is not mounted,
+ * e.g. the user is back on Files changed. Syncs with server state seen through
+ * polling, so an effect is the right tool.
+ */
+export function useInvalidateOnRunsSettled(
+  prId: string | null | undefined,
+  liveRunCount: number,
+) {
+  const qc = useQueryClient();
+  const previous = React.useRef(liveRunCount);
+  React.useEffect(() => {
+    const settled = previous.current > 0 && liveRunCount === 0;
+    previous.current = liveRunCount;
+    if (!settled || !prId) return;
+    qc.invalidateQueries({ queryKey: queryKeys.prActiveRuns(prId) });
+    qc.invalidateQueries({ queryKey: queryKeys.prRuns(prId) });
+    qc.invalidateQueries({ queryKey: queryKeys.prIntent(prId) });
+    invalidateReviewResultsFor(qc, prId);
+  }, [qc, prId, liveRunCount]);
 }
