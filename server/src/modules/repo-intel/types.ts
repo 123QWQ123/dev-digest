@@ -65,6 +65,8 @@ export interface BlastCallerRow {
   symbol: string;
   /** Which changed symbol this caller reaches. */
   viaSymbol: string;
+  /** File that declares `viaSymbol` (a changed file). Groups callers per symbol. */
+  viaFile: string;
   /** 1-based line of the reference (representative; for the BlastRadius view). */
   line: number;
   /** file_rank.rank of the caller file (0 in the degraded/ripgrep path). */
@@ -84,6 +86,19 @@ export interface BlastResult {
   factsByFile?: Record<string, { endpoints: string[]; crons: string[] }>;
   degraded?: boolean;
   reason?: DegradedReason;
+  /** `repo_index_state.last_indexed_sha` the data was read from (persistent path only). */
+  indexedSha?: string;
+  /** Keys (`viaFile::viaSymbol`) of groups whose callers were capped at MAX_CALLERS_PER_SYMBOL. */
+  truncated?: string[];
+}
+
+export interface BlastOptions {
+  /**
+   * Default `true`: when the persistent index is unusable, re-parse via `codeIndex`
+   * and the clone (best effort). `false`: read the precomputed index ONLY — never
+   * touch `codeIndex` or the clone; an unusable index yields a degraded empty result.
+   */
+  fallback?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -144,7 +159,11 @@ export interface RepoIntel {
   getIndexState(repoId: string): Promise<IndexState>;
 
   // --- Reads --------------------------------------------------------------
-  getBlastRadius(repoId: string, changedFiles: string[]): Promise<BlastResult>;
+  getBlastRadius(
+    repoId: string,
+    changedFiles: string[],
+    opts?: BlastOptions,
+  ): Promise<BlastResult>;
   getRepoMap(repoId: string, tokenBudget?: number): Promise<RepoMapResult>;
   getFileRank(repoId: string, paths: string[]): Promise<FileRankRow[]>;
   getSymbolsInFiles(repoId: string, paths: string[]): Promise<SymbolRow[]>;

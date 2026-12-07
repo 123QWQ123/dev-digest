@@ -15,6 +15,7 @@ aliases, not published modules):
 | `client/`        | `@devdigest/web`            | Next.js 15 web app (the studio)                       | 3000 |
 | `reviewer-core/` | `@devdigest/reviewer-core`  | Pure review engine: diff → prompt → LLM → findings    | —    |
 | `e2e/`           | `@devdigest/e2e`            | Deterministic browser e2e (agent-browser)             | —    |
+| `mcp-server/`    | `@devdigest/mcp-server`     | Local stdio MCP server over the API (Claude Code)     | —    |
 | `server/src/vendor/shared` | `@devdigest/shared` | Zod contracts shared across every package             | —    |
 
 `repo-intel` (the codebase indexer that powers the **Indexed** badge and feeds
@@ -61,7 +62,8 @@ Each package has its own README with deeper diagrams:
 [`client`](client/README.md) (UI route map) ·
 [`server`](server/README.md) (API map) ·
 [`reviewer-core`](reviewer-core/README.md) (review pipeline) ·
-[`e2e`](e2e/README.md).
+[`e2e`](e2e/README.md) ·
+[`mcp-server`](mcp-server/README.md) (MCP tools, connecting Claude Code).
 
 ## What works on day 1
 
@@ -73,6 +75,7 @@ Each package has its own README with deeper diagrams:
 - **Agents** — five built-in reviewers (General, Security, Performance, Test Quality, API Contract); create/edit your own (model + system prompt + linked skills).
 - **Skills** (M2) — reusable markdown instruction blocks: create, edit, version, import (.md/.zip), attach to agents in order.
 - **Conventions** (M2) — scan a repo for house rules (each grounded in a real snippet), accept/edit them, and save the accepted ones as a `convention` skill.
+- **Blast radius** (M4) — the PR Overview shows which symbols the change touches, who calls them (`file:line` on GitHub) and which endpoints / cron jobs depend on them, read from the precomputed repo-intel index (no model); the same map is the `get_blast_radius` MCP tool.
 - **Run a review** — single-pass analysis returning structured findings (severity + score), with the grounding gate and repo-map context working from the start.
 
 ## Roadmap
@@ -145,6 +148,7 @@ path filter — full strategy in **[`TESTING.md`](TESTING.md)**.
 | server unit (hermetic) | `server-unit.yml` | no |
 | server integration (real Postgres) | `server-integration.yml` | yes |
 | reviewer-core (engine) | `reviewer-core.yml` | no |
+| mcp-server (MCP tools, hermetic) | `mcp-server.yml` | no |
 | web e2e (agent-browser, real stack) | `e2e-web.yml` | yes |
 
 Server tests split by filename: `*.it.test.ts` are DB-backed (testcontainers

@@ -293,7 +293,7 @@ External pages were consulted on 2026-12-02. The "Agent" column shows whose rule
 | Plan → validate → execute → verify → loop on failure, with a runnable check per step: "Verify" per task, plan validation before editing | both | [Agent Skills: Best practices](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices) |
 | A `description` states when to delegate and stays short; details go in the body | both | [Claude Code: Subagents](https://code.claude.com/docs/en/sub-agents), [Agent Skills: Best practices](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices) |
 | Read `INSIGHTS.md` first; shared contracts copied with `check-shared.sh`; reviewer-core as TS source; per-package commands; no auth beyond 127.0.0.1; never `docker compose down -v` | both | [`/CLAUDE.md`](../../CLAUDE.md) |
-| Module rules and gotchas | both | `server/`, `client/`, `reviewer-core/`, `e2e/` → `AGENTS.md`, `INSIGHTS.md` |
+| Module rules and gotchas | both | `server/`, `client/`, `reviewer-core/`, `e2e/`, `mcp-server/` → `AGENTS.md`, `INSIGHTS.md` |
 | Specs per feature; API map and DI flow; review pipeline; test and CI rules | planner | `<pkg>/specs/`, [`server/README.md`](../../server/README.md), [`reviewer-core/README.md`](../../reviewer-core/README.md), [`TESTING.md`](../../TESTING.md) |
 | Onion layering enforced by `pnpm arch:check`; never `arch:baseline` | both | [`../skills/onion-architecture/`](../skills/onion-architecture/), [`../skills/frontend-architecture/`](../skills/frontend-architecture/) |
 | File → skill map shared with the review | both | [`../skills/pr-self-review/routing.json`](../skills/pr-self-review/routing.json) |

@@ -62,7 +62,11 @@
       "skills": ["typescript-expert", "security"]
     },
     {
-      "glob": ["reviewer-core/test/**/*.ts", "e2e/**/*.ts"],
+      "glob": ["mcp-server/src/**/*.ts"],
+      "skills": ["typescript-expert", "security"]
+    },
+    {
+      "glob": ["reviewer-core/test/**/*.ts", "e2e/**/*.ts", "mcp-server/test/**/*.ts"],
       "skills": ["typescript-expert"]
     }
   ],
@@ -78,7 +82,8 @@
     "server": { "prefix": "server/", "checks": ["pnpm arch:check", "pnpm typecheck"] },
     "client": { "prefix": "client/", "checks": ["pnpm arch:check", "pnpm lint", "pnpm typecheck"] },
     "reviewer-core": { "prefix": "reviewer-core/", "checks": ["npm run typecheck"], "alsoAffects": ["server"] },
-    "e2e": { "prefix": "e2e/", "checks": ["npm run typecheck"] }
+    "e2e": { "prefix": "e2e/", "checks": ["npm run typecheck"] },
+    "mcp-server": { "prefix": "mcp-server/", "checks": ["npm run typecheck"] }
   },
   "sharedParity": {
     "glob": ["server/src/vendor/shared/**", "client/src/vendor/shared/**"],
