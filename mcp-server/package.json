@@ -4,15 +4,17 @@
   "license": "MIT",
   "private": true,
   "type": "module",
-  "description": "DevDigest local MCP server (stdio): thin wrapper over the DevDigest HTTP API. Runs via tsx, no build; contracts come from @devdigest/shared via tsconfig path alias.",
+  "description": "DevDigest local MCP server (stdio): thin wrapper over the DevDigest HTTP API. Self-contained: own API contracts (src/contracts), builds on its own (tsc \u2192 dist) or runs from source via tsx.",
   "engines": {
     "node": ">=22"
   },
   "scripts": {
-    "start": "tsx --tsconfig tsconfig.json src/index.ts",
+    "start": "node dist/index.js",
+    "dev": "tsx src/index.ts",
+    "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
-    "inspect": "npx @modelcontextprotocol/inspector ./node_modules/.bin/tsx --tsconfig tsconfig.json src/index.ts"
+    "inspect": "npx @modelcontextprotocol/inspector ./node_modules/.bin/tsx src/index.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

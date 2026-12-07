@@ -3,12 +3,14 @@
 Flow: MCP client → stdio JSON-RPC → `server.ts` (5 tools) → `tools/*` → `infra/http-api.ts` → DevDigest API :3001.
 
 ## Commands
-`npm test` (vitest, hermetic: fake fetch/clock, in-memory client) · `npm run typecheck` · `npm run inspect`
-(MCP Inspector; needs the API running: `./scripts/dev.sh --no-client`). No build: runs via tsx.
+`npm test` (vitest, hermetic: fake fetch/clock, in-memory client) · `npm run typecheck` · `npm run build` (tsc → dist)
+· `npm run inspect` (MCP Inspector; needs the API running: `./scripts/dev.sh --no-client`). Claude Code runs the
+source via tsx from the root `.mcp.json`.
 
 ## Where things are
-- `src/domain/` — pure: `schemas.ts` (flat inputs, outputs derived from shared), `resolve.ts` (repo/agent/pr/run),
-  `findings.ts` (`toRunOutput`, shared by run_agent_on_pr and get_findings), `errors.ts` (`ToolError` + next step),
+- `src/contracts/api.ts` — own zod schemas of the API responses the tools read (no `@devdigest/shared`)
+- `src/domain/` — pure: `schemas.ts` (flat inputs, `ReviewOutput` and the tool outputs), `resolve.ts` (repo/agent/pr/`selectRuns`),
+  `findings.ts` (`toReviewOutput` + `fitBudget`, shared by run_agent_on_pr and get_findings), `errors.ts` (`ToolError` + next step),
   `ports.ts` (`DevDigestApi`, `Clock`), `text.ts` (sanitising)
 - `src/infra/` — `http-api.ts` (allowlist, safeParse with shared), `config.ts` (loopback guard), `clock.ts`
 - `src/tools/` — one use case per tool (`get-blast-radius.ts` returns the route's map as is, with only safety caps); `wait-for-run.ts` polls `GET /pulls/:id/runs`
@@ -16,16 +18,15 @@ Flow: MCP client → stdio JSON-RPC → `server.ts` (5 tools) → `tools/*` → 
 
 ## Gotchas
 - stdout is the protocol: never `console.log` / `process.stdout.write` in `src` (`test/boundaries.test.ts`).
-  Logs go to stderr. Launch with the tsx binary + `--tsconfig`, never `npm start`, for MCP clients.
-- `@devdigest/shared` comes from `../server/src/vendor/shared` via tsconfig `paths` and the vitest alias, and
-  `zod` is aliased to THIS package's copy — one zod instance. Import only contracts from shared; never
-  `server/src/modules|db|adapters|platform`, `drizzle-orm` or reviewer-core.
-- A shared contract change can break this package: CI runs on `server/src/vendor/shared/**` too.
+  Logs go to stderr. MCP clients launch the tsx binary (or `node dist/index.js`), never `npm start`/`npm run`.
+- Standalone: no import of, or path into, `server/` (incl. `@devdigest/shared`) — `test/boundaries.test.ts`.
+  A server route change the MCP depends on → update `src/contracts/api.ts`; drift shows up as `bad_api_response`.
+- `run_agent_on_pr` and `get_findings` share one review object (`ReviewOutput`); keep them identical.
 - Input schemas are flat scalars with NO zod bounds: SDK input-validation errors carry no "Next step:".
   Clamp numeric options (`clampedInt`), validate `repo`/`pr` in the handler with a `ToolError`.
 - Errors are returned without `structuredContent` (SDK skips output validation only when `isError`).
 - `registerTool` is called through the narrow `register()` wrapper in `server.ts`: the SDK generics with
-  shared-derived schemas make `tsc` run out of memory.
+  our output schemas made `tsc` run out of memory.
 - Lockfile and dependencies are installed by the user / main session (agents cannot run `npm install`).
 
 ## Do not touch without discussion

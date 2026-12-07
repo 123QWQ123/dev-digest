@@ -7,7 +7,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const pkg = path.resolve(here, '..');
 const repoRoot = path.resolve(pkg, '..');
 const TSX = path.join(pkg, 'node_modules/.bin/tsx');
-const ARGS = ['--tsconfig', path.join(pkg, 'tsconfig.json'), path.join(pkg, 'src/index.ts')];
+const ARGS = [path.join(pkg, 'src/index.ts')];
 
 function launch(apiUrl: string) {
   const child = spawn(TSX, ARGS, {

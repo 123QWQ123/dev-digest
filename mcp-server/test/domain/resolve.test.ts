@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ToolError } from '../../src/domain/errors.js';
-import { parseRepoArg, pickAgent, pickPr, pickRepo, pickRun } from '../../src/domain/resolve.js';
+import { parseRepoArg, pickAgent, pickPr, pickRepo, selectRuns } from '../../src/domain/resolve.js';
 import { ids, makeAgent, makePr, makeRepo, makeRun } from '../support.js';
 
 function code(fn: () => unknown): string {
@@ -74,28 +74,34 @@ describe('pickPr', () => {
   });
 });
 
-describe('pickRun', () => {
+describe('selectRuns', () => {
   const done1 = makeRun({ run_id: 'a', ran_at: '2026-12-06T09:00:00Z' });
   const done2 = makeRun({ run_id: 'b', ran_at: '2026-12-06T10:00:00Z', agent_id: ids.agent2 });
   const running = makeRun({ run_id: 'c', status: 'running', ran_at: '2026-12-06T11:00:00Z' });
   const failed = makeRun({ run_id: 'd', status: 'failed', ran_at: '2026-12-06T12:00:00Z' });
+  const old1 = makeRun({ run_id: 'e', ran_at: '2026-12-06T08:00:00Z' });
+  const ids_ = (runs: { run_id: string }[]) => runs.map((r) => r.run_id);
 
   it('run_id picks exactly that run, even failed', () => {
-    expect(pickRun([done1, failed], { run_id: 'd' }).run_id).toBe('d');
+    expect(ids_(selectRuns([done1, failed], { run_id: 'd' }))).toEqual(['d']);
   });
   it('foreign run_id is run_not_found', () => {
-    expect(code(() => pickRun([done1], { run_id: 'zzz' }))).toBe('run_not_found');
+    expect(code(() => selectRuns([done1], { run_id: 'zzz' }))).toBe('run_not_found');
   });
-  it('latest done wins over newer running/failed', () => {
-    expect(pickRun([done1, done2, running, failed], {}).run_id).toBe('b');
+  it('default: latest done of each agent, newest first; a newer running/failed run does not replace it', () => {
+    expect(ids_(selectRuns([old1, done1, done2, running, failed], {}))).toEqual(['b', 'a']);
   });
-  it('agent narrows to its latest done', () => {
-    expect(pickRun([done1, done2], { agentId: ids.agent }).run_id).toBe('a');
+  it('all_runs: every done or running run, newest first, failed skipped', () => {
+    expect(ids_(selectRuns([old1, done1, done2, running, failed], { allRuns: true }))).toEqual(['c', 'b', 'a', 'e']);
   });
-  it('falls back to running, then no_finished_run', () => {
-    expect(pickRun([failed, running], {}).run_id).toBe('c');
-    expect(code(() => pickRun([failed], {}))).toBe('no_finished_run');
-    expect(code(() => pickRun([], {}))).toBe('no_finished_run');
-    expect(code(() => pickRun([done2], { agentId: ids.agent }))).toBe('no_finished_run');
+  it('agent narrows to that agent', () => {
+    expect(ids_(selectRuns([done1, done2], { agentId: ids.agent }))).toEqual(['a']);
+    expect(ids_(selectRuns([old1, done1, done2], { agentId: ids.agent, allRuns: true }))).toEqual(['a', 'e']);
+  });
+  it('an agent with only a running run reports it; nothing live is no_finished_run', () => {
+    expect(ids_(selectRuns([failed, running], {}))).toEqual(['c']);
+    expect(code(() => selectRuns([failed], {}))).toBe('no_finished_run');
+    expect(code(() => selectRuns([], {}))).toBe('no_finished_run');
+    expect(code(() => selectRuns([done2], { agentId: ids.agent }))).toBe('no_finished_run');
   });
 });

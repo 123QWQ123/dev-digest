@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ToolError } from '../../src/domain/errors.js';
-import { GetFindingsArgs, GetFindingsOutput, RunAgentOnPrArgs, RunOutput } from '../../src/domain/schemas.js';
+import { GetFindingsArgs, GetFindingsOutput, RunAgentOnPrArgs, RunAgentOnPrOutput } from '../../src/domain/schemas.js';
 import { getFindings } from '../../src/tools/get-findings.js';
 import { runAgentOnPr } from '../../src/tools/run-agent-on-pr.js';
 import { FakeApi, ids, makeAgent, makeDeps, makeFinding, makeReview, makeRun } from '../support.js';
@@ -47,7 +47,8 @@ describe('run_agent_on_pr', () => {
     expect(out).toMatchObject({ status: 'done', run_id: ids.run, repo: 'acme/api', pr: 3, verdict: 'request_changes' });
     expect(out.findings.map((f) => f.title)).toEqual(['sqli', 'warn', 'nit']);
     expect(out.counts).toEqual({ critical: 1, warning: 1, suggestion: 1 });
-    expect(RunOutput.safeParse(out).success).toBe(true);
+    expect(out).toMatchObject({ summary: 'Needs work.', score: 72, review_id: ids.review, total_findings: 3 });
+    expect(RunAgentOnPrOutput.safeParse(out).success).toBe(true);
   });
 
   it('matches get_findings for the same run', async () => {
@@ -55,9 +56,9 @@ describe('run_agent_on_pr', () => {
     withFindings(api);
     const run = await runAgentOnPr(deps, runArgs());
     const got = await getFindings(deps, findArgs({ run_id: ids.run }));
-    const { out_of_scope_dropped, ...rest } = got;
-    expect(out_of_scope_dropped).toBe(0);
-    expect(rest).toEqual(run);
+    const { repo, pr, next_step, ...review } = run;
+    expect(got.reviews).toEqual([review]);
+    expect(got).toMatchObject({ repo, pr, total_findings: 3, all_runs: false, truncated: false });
   });
 
   it('min_severity CRITICAL returns only CRITICAL while counts cover all', async () => {
@@ -152,6 +153,50 @@ describe('run_agent_on_pr', () => {
 });
 
 describe('get_findings', () => {
+  it('default: the latest finished review of each agent, newest first', async () => {
+    const { deps, api } = makeDeps();
+    api.agents = [makeAgent(), makeAgent({ id: ids.agent2, name: 'Perf' })];
+    api.runs = [
+      makeRun({ run_id: ids.run2, agent_id: ids.agent2, agent_name: 'Perf', ran_at: '2026-12-06T12:00:00Z' }),
+      makeRun({ ran_at: '2026-12-06T10:00:00Z' }),
+      makeRun({ run_id: ids.foreignRun, ran_at: '2026-12-06T08:00:00Z' }),
+    ];
+    api.reviews = [
+      makeReview({ findings: [makeFinding(), makeFinding()] }),
+      makeReview({ id: 'r2', run_id: ids.run2, agent_id: ids.agent2, agent_name: 'Perf', verdict: 'approve', score: 95 }),
+      makeReview({ id: 'old', run_id: ids.foreignRun, findings: [makeFinding()] }),
+    ];
+    const out = await getFindings(deps, findArgs());
+    expect(out.reviews.map((r) => [r.run_id, r.agent_name, r.verdict])).toEqual([
+      [ids.run2, 'Perf', 'approve'],
+      [ids.run, 'Security Reviewer', 'request_changes'],
+    ]);
+    expect(out.total_findings).toBe(2);
+    expect(out.all_runs).toBe(false);
+    expect(GetFindingsOutput.safeParse(out).success).toBe(true);
+  });
+
+  it('all_runs returns every finished run, including older ones of the same agent', async () => {
+    const { deps, api } = makeDeps();
+    api.runs = [makeRun({ ran_at: '2026-12-06T10:00:00Z' }), makeRun({ run_id: ids.run2, ran_at: '2026-12-06T09:00:00Z' })];
+    api.reviews = [makeReview({ findings: [makeFinding()] }), makeReview({ id: 'r2', run_id: ids.run2, findings: [makeFinding(), makeFinding()] })];
+    const out = await getFindings(deps, findArgs({ all_runs: true }));
+    expect(out.reviews.map((r) => r.run_id)).toEqual([ids.run, ids.run2]);
+    expect(out.total_findings).toBe(3);
+    expect(out.all_runs).toBe(true);
+  });
+
+  it('caps the list at 10 reviews and says so', async () => {
+    const { deps, api } = makeDeps();
+    api.runs = Array.from({ length: 12 }, (_, i) =>
+      makeRun({ run_id: `run-${i}`, ran_at: `2026-12-06T${String(10 + i).padStart(2, '0')}:00:00Z` }),
+    );
+    const out = await getFindings(deps, findArgs({ all_runs: true }));
+    expect(out.reviews).toHaveLength(10);
+    expect(out.truncated).toBe(true);
+    expect(out.next_step).toBeDefined();
+  });
+
   it('without run_id takes the latest finished run (not a newer running one)', async () => {
     const { deps, api } = makeDeps();
     withFindings(api);
@@ -160,9 +205,7 @@ describe('get_findings', () => {
       makeRun({ ran_at: '2026-12-06T10:00:00Z' }),
     ];
     const out = await getFindings(deps, findArgs());
-    expect(out.run_id).toBe(ids.run);
-    expect(out.status).toBe('done');
-    expect(GetFindingsOutput.safeParse(out).success).toBe(true);
+    expect(out.reviews.map((r) => [r.run_id, r.status])).toEqual([[ids.run, 'done']]);
   });
 
   it('agent narrows to that agent latest run', async () => {
@@ -174,14 +217,15 @@ describe('get_findings', () => {
     ];
     api.reviews = [makeReview({ run_id: ids.run2, findings: [makeFinding({ title: 'perf thing' })] })];
     const out = await getFindings(deps, findArgs({ agent: 'Perf' }));
-    expect(out.run_id).toBe(ids.run2);
-    expect(out.findings[0]?.title).toBe('perf thing');
+    expect(out.reviews).toHaveLength(1);
+    expect(out.reviews[0]?.run_id).toBe(ids.run2);
+    expect(out.reviews[0]?.findings[0]?.title).toBe('perf thing');
   });
 
   it('may read runs of a disabled agent', async () => {
     const { deps, api } = makeDeps();
     api.runs = [makeRun({ agent_id: ids.disabledAgent })];
-    expect((await getFindings(deps, findArgs({ agent: ids.disabledAgent }))).status).toBe('done');
+    expect((await getFindings(deps, findArgs({ agent: ids.disabledAgent }))).reviews[0]?.status).toBe('done');
   });
 
   it('foreign run_id is run_not_found', async () => {
@@ -194,8 +238,9 @@ describe('get_findings', () => {
     const { deps, api } = makeDeps();
     api.runs = [makeRun({ status: 'running' })];
     const out = await getFindings(deps, findArgs({ run_id: ids.run }));
-    expect(out).toMatchObject({ status: 'running', findings: [] });
+    expect(out.reviews[0]).toMatchObject({ status: 'running', findings: [] });
     expect(out.next_step).toContain('get_findings');
+    expect(api.calls.listReviews).toHaveLength(0);
   });
 
   it('failed and cancelled runs are errors', async () => {
@@ -214,11 +259,11 @@ describe('get_findings', () => {
     expect(e.nextStep).toContain('run_agent_on_pr');
   });
 
-  it('detail full adds rationale and exposes out_of_scope_dropped', async () => {
+  it('findings carry rationale and suggestion; out_of_scope_dropped is per review', async () => {
     const { deps, api } = makeDeps();
     api.reviews = [makeReview({ out_of_scope_dropped: 4, findings: [makeFinding()] })];
-    const out = await getFindings(deps, findArgs({ detail: 'full' }));
-    expect(out.findings[0]).toHaveProperty('rationale');
-    expect(out.out_of_scope_dropped).toBe(4);
+    const out = await getFindings(deps, findArgs());
+    expect(out.reviews[0]?.findings[0]).toMatchObject({ rationale: 'Because.', suggestion: 'Fix it.' });
+    expect(out.reviews[0]?.out_of_scope_dropped).toBe(4);
   });
 });

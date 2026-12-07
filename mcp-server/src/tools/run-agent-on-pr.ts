@@ -1,15 +1,11 @@
-import type { ReviewRecord } from '@devdigest/shared';
+import type { ReviewRecord } from '../contracts/api.js';
 import { ToolError, badApiResponse } from '../domain/errors.js';
-import { toRunOutput, type RunLike } from '../domain/findings.js';
+import { STEP, fitBudget, reviewOfRun, toReviewOutput, type RunLike } from '../domain/findings.js';
 import { parseRepoArg, pickAgent, pickPr, pickRepo } from '../domain/resolve.js';
-import { WAIT, type RunAgentOnPrArgs, type RunOutput } from '../domain/schemas.js';
+import type { ReviewOutput } from '../domain/schemas.js';
+import { WAIT, type RunAgentOnPrArgs, type RunAgentOnPrOutput } from '../domain/schemas.js';
 import type { RunContext, ToolDeps } from './types.js';
 import { waitForRun } from './wait-for-run.js';
-
-/** Pick the review produced by this run (the PR can hold reviews of many runs). */
-export function reviewOfRun(reviews: readonly ReviewRecord[], runId: string): ReviewRecord | null {
-  return reviews.find((r) => r.run_id === runId) ?? null;
-}
 
 /**
  * resolve → refresh PR → start review ({agentId} only) → wait → findings.
@@ -19,7 +15,7 @@ export async function runAgentOnPr(
   deps: ToolDeps,
   args: RunAgentOnPrArgs,
   ctx: RunContext = {},
-): Promise<RunOutput> {
+): Promise<RunAgentOnPrOutput> {
   const { api, clock } = deps;
   const fullName = parseRepoArg(args.repo);
 
@@ -32,12 +28,13 @@ export async function runAgentOnPr(
   const target = started.runs[0];
   if (!target) throw badApiResponse();
 
-  const projection = {
-    repo: repo.full_name,
-    pr: args.pr,
-    minSeverity: args.min_severity,
-    limit: args.limit,
-    detail: 'concise' as const,
+  const projection = { minSeverity: args.min_severity, limit: args.limit };
+  const wrap = (review: ReviewOutput): RunAgentOnPrOutput => {
+    const out: RunAgentOnPrOutput = { repo: repo.full_name, pr: args.pr, ...review };
+    fitBudget(out, [out]);
+    if (review.status === 'running') out.next_step = STEP.running;
+    else if (review.truncated) out.next_step = STEP.truncated;
+    return out;
   };
   const stub: RunLike = {
     run_id: target.run_id,
@@ -58,7 +55,7 @@ export async function runAgentOnPr(
   });
 
   if (waited.kind !== 'done') {
-    return toRunOutput(waited.run ?? stub, null, projection);
+    return wrap(toReviewOutput(waited.run ?? stub, null, projection));
   }
   let reviews: ReviewRecord[];
   try {
@@ -73,5 +70,5 @@ export async function runAgentOnPr(
     }
     throw err;
   }
-  return toRunOutput(waited.run, reviewOfRun(reviews, target.run_id), projection);
+  return wrap(toReviewOutput(waited.run, reviewOfRun(reviews, target.run_id), projection));
 }

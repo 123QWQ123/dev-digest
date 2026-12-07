@@ -1,4 +1,4 @@
-import type { BlastDegradedReason, BlastRadiusReport } from '@devdigest/shared';
+import type { BlastDegradedReason, BlastRadiusReport } from '../contracts/api.js';
 import { parseRepoArg, pickPr, pickRepo } from '../domain/resolve.js';
 import { LIMITS, type GetBlastRadiusArgs, type GetBlastRadiusOutput } from '../domain/schemas.js';
 import { sanitize } from '../domain/text.js';

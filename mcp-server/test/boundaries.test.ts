@@ -32,15 +32,14 @@ describe('boundaries', () => {
     }
   });
 
-  it('imports nothing from the server tree except @devdigest/shared', () => {
-    const forbidden = [/server\/src\/(modules|db|adapters|platform)/, /drizzle-orm/, /reviewer-core/, /\.\.\/server\//, /^pg$/, /^fastify/];
+  it('imports nothing from the server tree, not even @devdigest/shared (HTTP only)', () => {
+    const forbidden = [/@devdigest\//, /server\/src\//, /drizzle-orm/, /reviewer-core/, /\.\.\/server\//, /^pg$/, /^fastify/];
     for (const f of files) {
       for (const spec of importsOf(f.text)) {
         for (const re of forbidden) expect(spec, `${f.rel} imports ${spec}`).not.toMatch(re);
         if (!spec.startsWith('.')) {
           expect(
-            spec === '@devdigest/shared' ||
-              spec === 'zod' ||
+            spec === 'zod' ||
               spec.startsWith('@modelcontextprotocol/sdk/') ||
               spec.startsWith('node:'),
             `${f.rel}: unexpected import ${spec}`,
@@ -72,6 +71,14 @@ describe('boundaries', () => {
   it('only infra touches fetch or env', () => {
     for (const f of files.filter((x) => !x.rel.startsWith('infra/') && x.rel !== 'index.ts')) {
       expect(f.text, f.rel).not.toMatch(/\bfetch\s*\(|process\.env/);
+    }
+  });
+
+  it('builds on its own: no path aliases or includes outside the package', () => {
+    const pkg = path.resolve(here, '..');
+    for (const file of ['tsconfig.json', 'tsconfig.build.json', 'vitest.config.ts', 'package.json']) {
+      const text = readFileSync(path.join(pkg, file), 'utf8');
+      expect(text, file).not.toMatch(/\.\.\/server|@devdigest\/shared|"paths"/);
     }
   });
 });

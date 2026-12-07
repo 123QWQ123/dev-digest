@@ -9,7 +9,7 @@ import {
   ReviewRecord,
   ReviewRunResponse,
   RunSummary,
-} from '@devdigest/shared';
+} from '../contracts/api.js';
 import {
   apiTimeout,
   apiUnreachable,

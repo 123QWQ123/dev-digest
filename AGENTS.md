@@ -33,8 +33,9 @@ Node ≥22 · TypeScript · Zod 3 · Postgres 16 + pgvector (the only thing in D
   (tsconfig path alias, not a package). Edit the server copy, then `./scripts/check-shared.sh --fix`;
   CI (client.yml) fails if the copies differ.
 - reviewer-core is consumed by server as TS source via path alias; it never emits JS.
-- mcp-server also aliases `@devdigest/shared` (contracts only) — a shared change can break its typecheck
-  (mcp-server.yml runs on shared changes). It never touches the DB: HTTP API only.
+- mcp-server is standalone: it never imports `@devdigest/shared` or the DB — HTTP API only, with its own
+  schemas of the responses it reads (`mcp-server/src/contracts/api.ts`). Changing a route it uses → update those.
+  Root `.mcp.json` (committed) registers it for Claude Code; personal MCP servers go in local scope.
 - DB schema already holds tables for the whole roadmap; empty tables are intentional.
 - API has no auth by design (local-only). Never expose it beyond 127.0.0.1.
 - Never `docker compose down -v` — deletes the dev DB volume with all imported data.

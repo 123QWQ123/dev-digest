@@ -1,12 +1,5 @@
 import { z } from 'zod';
-import {
-  Agent,
-  BlastRadiusReport,
-  ConventionCandidate,
-  FindingRecord,
-  ReviewRecord,
-  Severity,
-} from '@devdigest/shared';
+import { Agent, BlastRadiusReport, ConventionCandidate, Severity, Verdict } from '../contracts/api.js';
 
 // ---------------------------------------------------------------------------
 // Limits shared by the projection and the tools.
@@ -23,8 +16,10 @@ export const LIMITS = {
   evidencePath: 300,
   message: 300,
   maxFindings: 50,
-  maxFindingsFull: 20,
   defaultFindings: 20,
+  maxReviews: 10,
+  /** Whole tool result (JSON chars) for run_agent_on_pr / get_findings. */
+  findingsBudgetChars: 36_000,
   maxConventions: 50,
   maxBlastGroups: 50,
   maxBlastSymbols: 100,
@@ -81,14 +76,14 @@ export const runAgentOnPrShape = {
 export const getFindingsShape = {
   repo,
   pr,
-  run_id: optionalText().describe('A run id from run_agent_on_pr; default: latest finished run'),
-  agent: optionalText().describe('Agent id from list_agents: only consider that agent\'s latest run'),
+  run_id: optionalText().describe('A run id from run_agent_on_pr: return only that run\'s review'),
+  agent: optionalText().describe('Agent id from list_agents: only that agent\'s reviews'),
+  all_runs: z
+    .boolean()
+    .default(false)
+    .describe('false (default): the latest review of each agent; true: every finished run, newest first'),
   min_severity: minSeverity,
-  limit: clampedInt(1, LIMITS.maxFindings, LIMITS.defaultFindings).describe('Max findings returned (1-50; at most 20 with detail "full")'),
-  detail: z
-    .enum(['concise', 'full'])
-    .default('concise')
-    .describe('"full" adds rationale, suggestion and confidence to each finding'),
+  limit: clampedInt(1, LIMITS.maxFindings, LIMITS.defaultFindings).describe('Max findings per review (1-50)'),
 };
 
 export const getConventionsShape = {
@@ -121,22 +116,18 @@ export type GetBlastRadiusArgs = z.infer<typeof GetBlastRadiusArgs>;
 export const FindingState = z.enum(['open', 'accepted', 'dismissed']);
 export type FindingState = z.infer<typeof FindingState>;
 
-export const ConciseFinding = FindingRecord.pick({
-  severity: true,
-  category: true,
-  title: true,
-  file: true,
-  start_line: true,
-  end_line: true,
-  scope: true,
-}).extend({
+export const ReviewFinding = z.object({
+  severity: Severity,
+  category: z.string(),
+  title: z.string(),
+  file: z.string(),
+  start_line: z.number().int(),
+  end_line: z.number().int(),
+  rationale: z.string(),
+  suggestion: z.string().nullable(),
   state: FindingState,
-  /** detail "full" only. */
-  rationale: z.string().optional(),
-  suggestion: z.string().optional(),
-  confidence: z.number().optional(),
 });
-export type ConciseFinding = z.infer<typeof ConciseFinding>;
+export type ReviewFinding = z.infer<typeof ReviewFinding>;
 
 export const SeverityCounts = z.object({
   critical: z.number().int(),
@@ -145,28 +136,52 @@ export const SeverityCounts = z.object({
 });
 export type SeverityCounts = z.infer<typeof SeverityCounts>;
 
-export const RunOutput = z.object({
+/**
+ * One review = one finished (or still running) run of one agent: a single object with the
+ * verdict, summary and score, plus its findings. Same shape in run_agent_on_pr and get_findings.
+ */
+export const ReviewOutput = z.object({
+  review_id: z.string().nullable(),
   run_id: z.string(),
-  status: z.enum(['done', 'running']),
-  repo: z.string(),
-  pr: z.number().int(),
   agent_id: z.string().nullable(),
   agent_name: z.string().nullable(),
-  verdict: ReviewRecord.shape.verdict,
-  score: z.number().int().nullable(),
+  status: z.enum(['done', 'running']),
+  verdict: Verdict.nullable(),
   summary: z.string().nullable(),
+  score: z.number().int().nullable(),
+  model: z.string().nullable(),
+  created_at: z.string().nullable(),
+  /** All findings of the review, before min_severity and limit. */
+  total_findings: z.number().int(),
   counts: SeverityCounts,
-  findings: z.array(ConciseFinding),
-  returned: z.number().int(),
-  total_matching: z.number().int(),
+  findings: z.array(ReviewFinding),
+  /** True when `limit` cut the findings that matched min_severity. */
   truncated: z.boolean(),
+  out_of_scope_dropped: z.number().int(),
   duration_ms: z.number().int().nullable(),
   cost_usd: z.number().nullable(),
+});
+export type ReviewOutput = z.infer<typeof ReviewOutput>;
+
+export const RunAgentOnPrOutput = ReviewOutput.extend({
+  repo: z.string(),
+  pr: z.number().int(),
   next_step: z.string().optional(),
 });
-export type RunOutput = z.infer<typeof RunOutput>;
+export type RunAgentOnPrOutput = z.infer<typeof RunAgentOnPrOutput>;
 
-export const GetFindingsOutput = RunOutput.extend({ out_of_scope_dropped: z.number().int() });
+export const GetFindingsOutput = z.object({
+  repo: z.string(),
+  pr: z.number().int(),
+  reviews: z.array(ReviewOutput),
+  /** Sum of total_findings over the returned reviews. */
+  total_findings: z.number().int(),
+  /** Echo of the argument: latest per agent (false) or every run (true). */
+  all_runs: z.boolean(),
+  /** True when more than 10 reviews matched and the oldest were left out. */
+  truncated: z.boolean(),
+  next_step: z.string().optional(),
+});
 export type GetFindingsOutput = z.infer<typeof GetFindingsOutput>;
 
 export const AgentSummary = Agent.pick({

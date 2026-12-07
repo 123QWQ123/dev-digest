@@ -1,4 +1,4 @@
-import type { Agent, PrMeta, Repo, RunSummary } from '@devdigest/shared';
+import type { Agent, PrMeta, Repo, RunSummary } from '../contracts/api.js';
 import { NEXT_STEP, ToolError } from './errors.js';
 import { sanitize } from './text.js';
 
@@ -90,44 +90,61 @@ export function pickPr(pulls: readonly PrMeta[], number: number): { id: string; 
   return { id: meta.id, meta };
 }
 
-export interface PickRunOptions {
+export interface SelectRunsOptions {
   run_id?: string | undefined;
   /** PR number, only for the error message. */
   pr?: number | undefined;
   agentId?: string | undefined;
+  /** Every finished/running run instead of the latest per agent. */
+  allRuns?: boolean | undefined;
 }
 
 function newestFirst(runs: readonly RunSummary[]): RunSummary[] {
   return [...runs].sort((a, b) => (b.ran_at ?? '').localeCompare(a.ran_at ?? ''));
 }
 
+const isLive = (r: RunSummary) => r.status === 'done' || r.status === 'running';
+
 /**
- * Choose which run of a PR to report.
- * - run_id: exactly that run; it must belong to this PR.
- * - otherwise: newest `done` run (of the agent, if given); else newest `running`; else no_finished_run.
+ * Choose which runs of a PR get_findings reports, newest first.
+ * - run_id: exactly that run (any status; the tool rejects failed/cancelled); it must belong to this PR.
+ * - all_runs: every done or running run (of the agent, if given).
+ * - default: per agent, its newest `done` run, else its newest `running` one.
+ * Failed and cancelled runs are skipped in list mode; nothing left → no_finished_run.
  */
-export function pickRun(runs: readonly RunSummary[], opts: PickRunOptions): RunSummary {
+export function selectRuns(runs: readonly RunSummary[], opts: SelectRunsOptions): RunSummary[] {
   if (opts.run_id !== undefined) {
     const run = runs.find((r) => r.run_id === opts.run_id);
     if (!run) {
       throw new ToolError(
         'run_not_found',
         `Run ${sanitize(opts.run_id, 64)} is not a run of PR #${opts.pr ?? '?'} in this repo`,
-        'Check that pr is the PR the run was started on, or call get_findings with repo and pr only (latest finished run)',
+        'Check that pr is the PR the run was started on, or call get_findings with repo and pr only (latest review of each agent)',
       );
     }
-    return run;
+    return [run];
   }
-  const scoped = newestFirst(runs).filter((r) => opts.agentId === undefined || r.agent_id === opts.agentId);
-  const done = scoped.find((r) => r.status === 'done');
-  if (done) return done;
-  const running = scoped.find((r) => r.status === 'running');
-  if (running) return running;
-  throw new ToolError(
-    'no_finished_run',
-    opts.agentId === undefined
-      ? 'This PR has no finished DevDigest run yet'
-      : 'This agent has no finished run on this PR yet',
-    'Call run_agent_on_pr to review the PR first',
-  );
+  const scoped = newestFirst(runs).filter((r) => isLive(r) && (opts.agentId === undefined || r.agent_id === opts.agentId));
+  let chosen: RunSummary[];
+  if (opts.allRuns) {
+    chosen = scoped;
+  } else {
+    const byAgent = new Map<string, RunSummary>();
+    for (const r of scoped) {
+      const key = r.agent_id ?? r.run_id;
+      const prev = byAgent.get(key);
+      if (!prev || (prev.status !== 'done' && r.status === 'done')) byAgent.set(key, r);
+    }
+    chosen = newestFirst([...byAgent.values()]);
+  }
+  if (chosen.length === 0) {
+    throw new ToolError(
+      'no_finished_run',
+      opts.agentId === undefined
+        ? 'This PR has no finished DevDigest run yet'
+        : 'This agent has no finished run on this PR yet',
+      'Call run_agent_on_pr to review the PR first',
+    );
+  }
+  return chosen;
 }

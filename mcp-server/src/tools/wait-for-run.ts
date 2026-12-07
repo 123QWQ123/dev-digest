@@ -1,4 +1,4 @@
-import type { RunSummary } from '@devdigest/shared';
+import type { RunSummary } from '../contracts/api.js';
 import { NEXT_STEP, ToolError } from '../domain/errors.js';
 import type { Clock, DevDigestApi } from '../domain/ports.js';
 import { sanitize } from '../domain/text.js';

@@ -7,7 +7,7 @@ import type {
   ReviewRecord,
   ReviewRunResponse,
   RunSummary,
-} from '@devdigest/shared';
+} from '../contracts/api.js';
 
 /** The only door to DevDigest. Implemented by infra/http-api.ts (and by fakes in tests). */
 export interface DevDigestApi {

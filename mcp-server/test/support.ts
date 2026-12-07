@@ -8,7 +8,7 @@ import type {
   ReviewRecord,
   ReviewRunResponse,
   RunSummary,
-} from '@devdigest/shared';
+} from '../src/contracts/api.js';
 import type { Clock, DevDigestApi } from '../src/domain/ports.js';
 import type { ToolDeps } from '../src/tools/types.js';
 

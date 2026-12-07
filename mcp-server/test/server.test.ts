@@ -162,14 +162,14 @@ describe('tools/call', () => {
       arguments: { repo: 'acme/api', pr: 3, limit: 999 },
     });
     expect(res.isError).toBeFalsy();
-    expect((res.structuredContent as { returned: number }).returned).toBe(50);
+    expect((res.structuredContent as { reviews: { findings: unknown[] }[] }).reviews[0]?.findings).toHaveLength(50);
 
     const low = await client.callTool({
       name: 'get_findings',
       arguments: { repo: 'acme/api', pr: 3, limit: -5 },
     });
     expect(low.isError).toBeFalsy();
-    expect((low.structuredContent as { returned: number }).returned).toBe(1);
+    expect((low.structuredContent as { reviews: { findings: unknown[] }[] }).reviews[0]?.findings).toHaveLength(1);
   });
 
   it('string arguments are trimmed; a blank optional one counts as not given', async () => {
@@ -179,14 +179,14 @@ describe('tools/call', () => {
       arguments: { repo: '  acme/api ', pr: 3, run_id: ` ${ids.run}\t`, agent: ` ${ids.agent} ` },
     });
     expect(padded.isError).toBeFalsy();
-    expect((padded.structuredContent as { run_id: string }).run_id).toBe(ids.run);
+    expect((padded.structuredContent as { reviews: { run_id: string }[] }).reviews[0]?.run_id).toBe(ids.run);
 
     const blank = await client.callTool({
       name: 'get_findings',
       arguments: { repo: 'acme/api', pr: 3, run_id: '   ', agent: '' },
     });
     expect(blank.isError).toBeFalsy();
-    expect((blank.structuredContent as { run_id: string }).run_id).toBe(ids.run);
+    expect((blank.structuredContent as { reviews: { run_id: string }[] }).reviews[0]?.run_id).toBe(ids.run);
 
     const tools = (await client.listTools()).tools;
     const props = tools.find((t) => t.name === 'get_findings')?.inputSchema.properties as Record<
