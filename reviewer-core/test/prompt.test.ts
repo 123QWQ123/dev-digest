@@ -141,6 +141,16 @@ describe('assemblePrompt — ## Project context (per-document path label)', () =
     expect(user).toContain('<untrusted source="docs/x____untrusted source=_evil.md">\nC\n</untrusted>');
   });
 
+  it('AC-15: an ampersand in the label is neutralised too', () => {
+    const user = userOf({
+      system: 'SYS',
+      diff: 'D',
+      specs: [{ label: 'docs/a&b&quot;.md', content: 'C' }],
+    });
+    expect(user).toContain('<untrusted source="docs/a_b_quot;.md">\nC\n</untrusted>');
+    expect(user).not.toContain('&');
+  });
+
   it('AC-19: no specs → no Project context block and assembly.specs is null', () => {
     for (const specs of [undefined, []]) {
       const { messages, assembly } = assemblePrompt({ system: 'SYS', diff: 'D', specs });

@@ -86,8 +86,9 @@ check which document text the model actually received.
   shall show that attachment with a "missing" marker and a Remove action, and the attachment shall not
   count towards the token total.
 - **AC-21** (verify: test) IF saving an attachment set fails (network error or non-2xx response), THEN
-  the Context tab shall restore the ticks and order that were saved before the change, and it shall
-  show an error message (message key `context.attach.saveError`).
+  the Context tab shall show the attachment set (ticks and order) that the server holds, and it shall
+  show an error message (message key `context.attach.saveError`). *(rev 4: was "restore the ticks and
+  order that were saved before the change".)*
 
 ### Injection at run time
 - **AC-12** (verify: test) WHEN a review run starts for a PR of repo R, the prompt's
@@ -267,6 +268,9 @@ flowchart LR
 - rev 3 (2026-12-09): AC-22 added (Project Context page footer "N files · ≈ T tokens total"), from the
   L05 lab video, where the design's "Indexed N files · chunks" footer becomes a token total. Decided by
   the user during /run-plan; implemented in fix round 1.
+- rev 4 (2026-12-09): AC-21 reworded — on a failed save the tab shows the set the server holds
+  (refetched) instead of restoring a client-side snapshot; same outcome, no stale snapshot across repo
+  switches (review finding R3-2, decided by the user).
   Behaviour was confirmed by the user, so the status stays `approved`.
 
 ## Sources

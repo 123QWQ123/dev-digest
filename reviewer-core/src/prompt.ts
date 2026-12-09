@@ -48,7 +48,7 @@ export function wrapUntrusted(label: string, content: string): string {
   // strip any attempt to close our own delimiter
   const safe = content.replaceAll('</untrusted>', '<\\/untrusted>');
   // the label may be attacker-controlled (a repo path): keep it inside the attribute
-  const safeLabel = label.replace(/["<>\r\n]/g, '_');
+  const safeLabel = label.replace(/["<>&\r\n]/g, '_');
   return `<untrusted source="${safeLabel}">\n${safe}\n</untrusted>`;
 }
 

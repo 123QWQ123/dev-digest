@@ -649,7 +649,7 @@ If spec rev 2 renumbers nothing (the AC-IDs are stable) but rewords AC-1, AC-11 
 - Commit policy: per group and fix round (no push)
 - Branch: chore/sdd-agents (user choice)
 - Base: 68306ee (feature diff base = plan commit; earlier branch commits are SDD tooling, not this feature)
-- Phase: verify
+- Phase: verify-fix (mini round for plan-verifier gaps)
 - Round: 4 (user allowed rounds past the limit of 2; round 4 = last)
 - Round 1 start: 77612eb
 - Round 2 start: 660b4d6
@@ -716,3 +716,9 @@ Sources: architecture-reviewer re-review (0 findings) · /code-review medium on 
 - R4-3 minor — hand the limiter slot directly to the waiter
 - R4-5 minor — 404 for a well-formed path whose file vanished
 - R4-6 minor — guard `useSetContextAttachments` against missing repoId/ownerId
+
+## Implementation log — verify gaps
+
+- V-1 ✅ 2026-12-09 — reviewer-core/src/prompt.ts `wrapUntrusted` label regex now also replaces `&` with `_`; test prompt.test.ts "AC-15: an ampersand in the label is neutralised too"; client splitter splits on the closing tag (unaffected), server tests green
+- V-2 ✅ 2026-12-09 — tests only: ContextCatalog.test.tsx asserts exactly one h1; new client/src/components/app-shell/helpers.test.ts (`/repos/x/context` -> "context", NAV WORKSPACE contains "context"); no product change
+- Final: reviewer-core ✅ (66) · server ✅ (392 unit, arch) · context-run.it ✅ 10 passed · client ✅ (224)

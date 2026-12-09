@@ -52,6 +52,7 @@ describe("ContextCatalog", () => {
     renderCatalog();
 
     expect(screen.getByRole("heading", { level: 1, name: "Project Context" })).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     const [a, b] = screen.getAllByRole("listitem");
     expect(within(a!).getByText("specs/a.md")).toBeInTheDocument();
     expect(within(a!).getByText("specs")).toBeInTheDocument();
