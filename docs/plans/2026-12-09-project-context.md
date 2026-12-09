@@ -649,11 +649,12 @@ If spec rev 2 renumbers nothing (the AC-IDs are stable) but rewords AC-1, AC-11 
 - Commit policy: per group and fix round (no push)
 - Branch: chore/sdd-agents (user choice)
 - Base: 68306ee (feature diff base = plan commit; earlier branch commits are SDD tooling, not this feature)
-- Phase: fix
+- Phase: verify
 - Round: 4 (user allowed rounds past the limit of 2; round 4 = last)
 - Round 1 start: 77612eb
 - Round 2 start: 660b4d6
 - Round 3 start: a0ef95a
+- Round 4 start: 2946b59
 - Groups: G0 ✅ e44fe11 · G2 ✅ 6d9fbce · G1 ✅ (next commit)
 
 ## Review round 1
@@ -685,12 +686,24 @@ Sources: architecture-reviewer re-review (0 findings) · /code-review medium on 
 Sources: architecture-reviewer re-review (0 findings) · /code-review medium on the fix-round-2 files.
 | ID | Source | Severity | Location | New? | Finding (short) | Decision | Status |
 |---|---|---|---|---|---|---|---|
-| R3-1 | /code-review | major (security) | server/src/modules/context/service.ts:161 | new (since G1) | run-time read follows a symlink inside the clone (e.g. to .git/config) and injects its target into the prompt/trace; listing and preview reject symlinks | fix | open |
-| R3-2 | /code-review | major | client/src/lib/hooks/context.ts:59 | new (regression of R2-3) | rollback snapshot/burst refs are per hook instance, not per key → repo switch / remount restores the wrong set | fix (simplify: refetch server set on failure, no snapshots) | open |
-| R3-3 | /code-review | major | server/src/adapters/docs/index.ts:14 | new | sequential full-clone walk (every folder, not only roots) on each list/GET/PUT — NFR p95 at risk on large repos | fix | open |
+| R3-1 | /code-review | major (security) | server/src/modules/context/service.ts:161 | new (since G1) | run-time read follows a symlink inside the clone (e.g. to .git/config) and injects its target into the prompt/trace; listing and preview reject symlinks | fix | closed (fix round 3, 2946b59) |
+| R3-2 | /code-review | major | client/src/lib/hooks/context.ts:59 | new (regression of R2-3) | rollback snapshot/burst refs are per hook instance, not per key → repo switch / remount restores the wrong set | fix (simplify: refetch server set on failure, no snapshots) | closed (fix round 3, 2946b59) |
+| R3-3 | /code-review | major | server/src/adapters/docs/index.ts:14 | new | sequential full-clone walk (every folder, not only roots) on each list/GET/PUT — NFR p95 at risk on large repos | fix | closed (fix round 3, 2946b59) |
 | R3-4 | /code-review | minor | server/src/modules/context/service.ts:159 | new | resolveForRun reads all docs at once (no READ_CONCURRENCY batching) | defer (user) | follow-up |
 | R3-5 | /code-review | minor | client/src/app/repos/[repoId]/context/_components/ContextCatalog/ContextCatalog.tsx:31 | new | a failed background refetch hides already-loaded data behind the error state | defer (user) | follow-up |
-| R3-6 | /code-review | minor | server/src/modules/context/service.ts:234 | new | token cache clears fully at 20k entries (thrash) instead of LRU eviction | fix (user) | open |
+| R3-6 | /code-review | minor | server/src/modules/context/service.ts:234 | new | token cache clears fully at 20k entries (thrash) instead of LRU eviction | fix (user) | closed (fix round 3, 2946b59) |
+
+
+## Review round 4
+Sources: architecture-reviewer re-review (0 findings) · /code-review medium on the fix-round-3 files. Round limit exhausted; the user accepted all as known issues.
+| ID | Source | Severity | Location | New? | Finding (short) | Decision | Status |
+|---|---|---|---|---|---|---|---|
+| R4-1 | /code-review | major | client/src/lib/hooks/context.ts:77 | new | owner A's successful save refetches owner B's key while B's save is pending → B's tick flickers back until B's response | defer (user) | follow-up |
+| R4-2 | /code-review | minor (security) | server/src/adapters/docs/index.ts:89 | new | TOCTOU between statMarkdown and readContainedBytes: a swap to an in-clone symlink between the calls is followed | defer (user) | follow-up |
+| R4-3 | /code-review | minor | server/src/adapters/docs/index.ts:18 | new | limiter release/wake gap lets concurrency exceed FS_CONCURRENCY | defer (user) | follow-up |
+| R4-4 | /code-review | minor | server/src/modules/context/service.ts:159 | new (= R3-4) | resolveForRun reads all docs at once | defer (user) | follow-up |
+| R4-5 | /code-review | minor | server/src/modules/context/service.ts:83 | new | preview of a deleted listed doc returns 400 invalid_path instead of 404 | defer (user) | follow-up |
+| R4-6 | /code-review | minor | client/src/lib/hooks/context.ts:61 | new | save hook has no guard for missing repoId/ownerId | defer (user) | follow-up |
 
 ## Follow-ups
 - R1-5 minor — invalidate `contextAttachmentsAll` after budget / agent-skill changes (deferred by the user)
@@ -698,3 +711,8 @@ Sources: architecture-reviewer re-review (0 findings) · /code-review medium on 
 - R2-4 minor — case-variant paths on case-insensitive FS return 400 (deferred by the user; client only uses listing paths)
 - R3-4 minor — batch run-time doc reads by READ_CONCURRENCY (deferred by the user)
 - R3-5 minor — show the catalog error state only when there is no data (deferred by the user)
+- R4-1 major — skip refetching other owners' keys while their save is pending (`isMutating` per owner key) (accepted as known issue by the user)
+- R4-2 minor/security — close the stat→read TOCTOU with O_NOFOLLOW / single handle in `FsProjectDocsSource.read`
+- R4-3 minor — hand the limiter slot directly to the waiter
+- R4-5 minor — 404 for a well-formed path whose file vanished
+- R4-6 minor — guard `useSetContextAttachments` against missing repoId/ownerId
