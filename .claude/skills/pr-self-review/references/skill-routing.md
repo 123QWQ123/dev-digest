@@ -45,6 +45,6 @@ cover them.
 ## Skills that are not reviewers
 
 `engineering-insights`, `mermaid-diagram`, `sdd-spec`, `ux-states-a11y` (spec / design method, used by
-the SDD agents) and `pr-self-review` itself are listed in `notReviewSkills`.
+the SDD agents), `run-plan` (SDD orchestration command) and `pr-self-review` itself are listed in `notReviewSkills`.
 Any other directory in `.claude/skills/` that routing.json doesn't mention produces a **warning** in the
 report. Add a rule for it, or list it in `notReviewSkills`.

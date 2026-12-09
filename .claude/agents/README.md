@@ -12,9 +12,9 @@ an agent's behaviour; this page does not repeat it.
 | `spec-creator` | Clarifies a feature request in six categories, analyses designs, checks facts (MCP, parallel researchers), writes a feature spec with EARS acceptance criteria (AC-IDs) | opus | Only `specs/*.md` (repo root) | Yes | request + designs + verified facts → spec file, questions and proposals for the user | [spec-creator.md](spec-creator.md) |
 | `implementation-planner` | Turns an approved spec into a Development Plan, every task mapped to AC-IDs (traceability AC → task → test → commit); never changes code or requirements | opus | Only `docs/plans/*.md` | Yes | spec (+ research) → plan file + plan text | [implementation-planner.md](implementation-planner.md) |
 | `implementer` | Executes an approved plan with tests and checks | sonnet | Code and tests (not `.claude/`, CI, lockfiles, `.env`) | Yes | plan file → code, tests, plan log, report | [implementer.md](implementer.md) |
-| `test-writer` | Writes behaviour tests for client UI and server / reviewer-core, derived from the spec's ACs before reading the code | sonnet | Test files only | Yes | target + source of behaviour → tests, Test Report | [test-writer.md](test-writer.md) |
-| `architecture-reviewer` | Checks architectural boundaries of a change, findings with evidence | opus | No | Yes | diff base or paths → Architecture Review (message) | [architecture-reviewer.md](architecture-reviewer.md) |
-| `plan-verifier` | Checks finished code against every plan item and every spec AC (implementation + test) | opus | No | Yes | plan path → Plan Verification (message) | [plan-verifier.md](plan-verifier.md) |
+| `test-writer` | (parked — not in `/run-plan`) Writes behaviour tests for client UI and server / reviewer-core, derived from the spec's ACs before reading the code | sonnet | Test files only | Yes | target + source of behaviour → tests, Test Report | [test-writer.md](test-writer.md) |
+| `architecture-reviewer` | Checks architectural boundaries of a change, findings with evidence | sonnet | No | Yes | diff base or paths → Architecture Review (message) | [architecture-reviewer.md](architecture-reviewer.md) |
+| `plan-verifier` | Checks finished code against every plan item and every spec AC (implementation + test) | sonnet | No | Yes | plan path → Plan Verification (message) | [plan-verifier.md](plan-verifier.md) |
 | `doc-writer` | Documents implemented features with Mermaid diagrams in the right docs section | sonnet | Markdown in the section map only | Yes | plan / report / materials → docs, Documentation Report | [doc-writer.md](doc-writer.md) |
 | `brainstorm` | Validates ideas against the codebase, roadmap and INSIGHTS; verdict per idea and a spec-creator brief | opus | No | Yes | ideas or a problem → Brainstorm report (message) | [brainstorm.md](brainstorm.md) |
 | `insight-curator` | Reads every `INSIGHTS*.md`, dedups and checks entries against the code, proposes promotions to skills / docs / specs | opus | No | Yes | scope (all or a package / module) → Curation report (message) | [insight-curator.md](insight-curator.md) |
@@ -23,6 +23,13 @@ The `model:` in an agent file is used as is. When an agent sets no model, the ma
 user which model to use.
 
 ## Pipeline (spec-driven)
+
+`spec-creator` and `implementation-planner` are run manually. The implementation half is one manual
+command, in a new chat: **`/run-plan <plan>`** (implementation → review and fix rounds →
+verification, [`../skills/run-plan/`](../skills/run-plan/SKILL.md)). The run state (round, findings,
+decisions, commits) lives in the plan file, so `/run-plan --resume` continues after a lost session.
+`test-writer` is not part of the pipeline for now (token cost): the implementer writes the AC tests
+spec-first.
 
 ```
 idea ──► brainstorm (optional) ──► verdict + brief for spec-creator
@@ -44,20 +51,19 @@ request (+ designs) ──► spec-creator ──► specs/<YYYY-MM-DD>-<feature
                           │  main session asks the user (questions + mode), records the answers;
                           │  user reviews (optionally with another model), sets Status: APPROVED
                           ▼
-   ─── new chat (the plan file is the hand-off) ───
+   ─── new chat: /run-plan <plan> (the plan file is the hand-off) ───
                      implementer ×N task groups (one package per group; independent groups in
-                          │      parallel) ──► code (+ tests only where "Tests by: implementer"),
+                          │      parallel) ──► AC test cases from the spec first, then code + tests,
                           │      Implementation log; main session commits each group (user asks)
                           ▼
-     ┌────────────────────┼─────────────────────────┐   in parallel, none edits product code
-     ▼                    ▼                         ▼
- test-writer        architecture-reviewer       /code-review
- AC tests from      boundary findings           correctness bugs
- the spec           (no bug hunting)
-     └────────────────────┼─────────────────────────┘
+     ┌────────────────────┴─────────────────────────┐   in parallel, neither edits code
+     ▼                                              ▼
+ architecture-reviewer (sonnet, skip: --no-arch)   /code-review medium
+ boundary findings (no bug hunting)                correctness bugs
+     └────────────────────┬─────────────────────────┘
                           ▼
-                     fix round: implementer with a fix list (findings, suspected bugs),
-                          │  max 2 rounds; then re-run test-writer only for changed ACs
+                     triage → fix round: implementer with a fix list (+ regression tests),
+                          │  re-review only the changed files; max 2 rounds
                           ▼
                      plan-verifier (always last) ──► traceability AC → task → test → commit,
                           │            verdict per item, missing / extra; all ACs met → main
@@ -69,11 +75,11 @@ request (+ designs) ──► spec-creator ──► specs/<YYYY-MM-DD>-<feature
               user runs /pr-self-review ──► PR
 ```
 
-Why this order: `plan-verifier` marks an AC `met` only with a test, so before `test-writer` it can
-only report "no verification". `architecture-reviewer` checks layer boundaries, not correctness;
+Why this order: `plan-verifier` marks an AC `met` only with a test, so it runs last, after the fix
+rounds. `architecture-reviewer` checks layer boundaries, not correctness;
 bugs are `/code-review`'s job, security and skill compliance are `/pr-self-review`'s (there is no
-separate security agent). Single-agent mode: one implementer writes code and tests, then
-`/code-review`, a fix round if needed, `plan-verifier`, `/pr-self-review`.
+separate security agent). Single-agent mode: one implementer runs the whole plan, then the same review,
+fix rounds and verification.
 
 **Checks and tokens.** Agents run package checks through `scripts/agent-check.sh <pkg>
 [check|full|test|typecheck|lint|arch]`: one line per green step, the first 40 lines of a failure
@@ -82,11 +88,13 @@ only when the plan names them. Per task: `test related <changed files>`; per AC:
 the full package check once at the end. The implementer preloads no skills (it invokes only those
 covering its files) and has a fix budget (3 attempts per problem, 6 per run).
 
-The narrow loop is six agents: `spec-creator`, `implementation-planner`, `implementer`,
-`test-writer`, `architecture-reviewer`, `plan-verifier`. `researcher` (facts before planning, or any
+The narrow loop is five agents: `spec-creator`, `implementation-planner`, `implementer`,
+`architecture-reviewer`, `plan-verifier` (`test-writer` is parked to save tokens; use it by hand when
+a feature needs an independent test author). `researcher` (facts before planning, or any
 fact-finding question) and `doc-writer` (long-lived docs after implementation) are useful but not
 required for every feature. Tests come from the spec's acceptance criteria, not from the finished
-code: a test-writer that reads the code first can lock in the implementer's mistake.
+code: the implementer lists each AC's test cases with expected values from the spec before writing
+the code, so a test cannot simply copy what the code returns.
 `insight-curator` also sits outside it: run it periodically (the INSIGHTS.md headers ask for a
 monthly review) or when a file grows large. It only proposes; the user picks proposal IDs, and the
 main session applies them (INSIGHTS.md edits, skills via `skill-creator`, AGENTS.md / CLAUDE.md),
@@ -188,8 +196,8 @@ later by `/pr-self-review`, so a plan, its implementation and the review all fol
   ambiguities become questions for the user, better ways to meet the ACs become recommendations,
   requirement improvements become proposals for `spec-creator`. It always asks the user to choose the
   execution mode — **multi-agent** (implementer per task group, independent groups in parallel,
-  test-writer from the spec, reviewers) or **single-agent** (one implementer pass with tests, then
-  plan-verifier) — with its recommendation. Formerly `planner`. The plan follows each
+  AC tests spec-first by the implementer, reviewers) or **single-agent** (one implementer pass, then
+  the same reviews and plan-verifier) — with its recommendation. Formerly `planner`. The plan follows each
   module's `INSIGHTS.md`, `AGENTS.md` and specs, respects the constraints from `CLAUDE.md`, and names the
   covering skills for each task (see [Shared skill map](#shared-skill-map)).
 - **Model:** opus.
@@ -269,7 +277,7 @@ later by `/pr-self-review`, so a plan, its implementation and the review all fol
 - **Responsibility:** read-only review of a change's architectural boundaries: onion rings in server,
   `frontend-architecture` rules in client, cross-package rules from `CLAUDE.md`. Runs `arch:check`
   first, then a manual pass for what the tool cannot see. Not security, plan compliance or style.
-- **Model:** opus.
+- **Model:** sonnet (was opus; the tool output and the skill rules carry most of the judgement).
 - **Permissions:**
   - tools: Read, Grep, Glob, Bash; disallowed: Write, Edit, NotebookEdit, Agent, WebFetch, WebSearch,
     Skill;
@@ -290,7 +298,9 @@ later by `/pr-self-review`, so a plan, its implementation and the review all fol
   every spec AC. The spec wins over the plan; an AC is `met` only with both an implementation
   (`path:line`) and a verification (a test that ran, or a demonstration). Forward pass finds missing items; backward pass lists unplanned changes. No fixes,
   advice, or judgement of the plan.
-- **Model:** opus — a different model from the sonnet implementer it checks.
+- **Model:** sonnet (was opus; the work is mechanical: plan items → `path:line` and test output,
+  and "met only with evidence" keeps verdicts strict). It runs in its own fresh context, so it does
+  not share the implementer's reasoning.
 - **Permissions:**
   - tools: Read, Grep, Glob, Bash; disallowed: Write, Edit, NotebookEdit, Agent, WebFetch, WebSearch,
     Skill;
@@ -453,8 +463,8 @@ Claude Code rows above (tool allowlists, hooks as the real limit, fresh context,
 - spec-driven flow: the six clarification categories, EARS acceptance criteria with stable AC-IDs,
   `[NEEDS CLARIFICATION]` instead of guesses, spec Status `draft → approved → implemented`, every plan
   task mapped to AC-IDs, tests named after AC-IDs, "met" for an AC = implementation + verification;
-- the model choice (opus for specs, planning, plan verification, architecture review, brainstorming and
-  insight curation; sonnet for implementation, tests, docs and research);
+- the model choice (opus for specs, planning, brainstorming and insight curation; sonnet for
+  implementation, tests, architecture review, plan verification, docs and research);
 - brainstorm: the verdict scale `GO | ADAPT | PARK | DROP`, the "already planned" checklist, a
   mandatory pre-mortem and variants for every idea;
 - insight-curator: read-only proposals only, "no evidence → keep", the promotion table

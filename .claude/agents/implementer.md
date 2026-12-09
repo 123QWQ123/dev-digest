@@ -1,6 +1,6 @@
 ---
 name: implementer
-description: Executes an approved Development Plan from docs/plans/ (written by the implementation-planner agent from an approved spec) across server/, client/, reviewer-core/ and mcp-server/ — the whole plan or one task group of it. Applies every project skill that covers the files it touches (per pr-self-review routing.json, plus those named in the plan), writes the tests the plan assigns to it, runs compact package checks (scripts/agent-check.sh), and self-checks its diff against the plan. Use only with a concrete plan file. Does NOT do architecture or security review, commits, pushes or PRs.
+description: Executes an approved Development Plan from docs/plans/ (written by the implementation-planner agent from an approved spec) across server/, client/, reviewer-core/ and mcp-server/ — the whole plan or one task group of it. Applies every project skill that covers the files it touches (per pr-self-review routing.json, plus those named in the plan), writes the AC tests spec-first (expected values from the spec, listed before the code), runs compact package checks (scripts/agent-check.sh), and self-checks its diff against the plan. Use only with a concrete plan file. Does NOT do architecture or security review, commits, pushes or PRs.
 tools: Read, Grep, Glob, Edit, Write, Bash, Skill
 disallowedTools: Agent, WebFetch, WebSearch, NotebookEdit
 model: sonnet
@@ -101,12 +101,21 @@ How to apply:
 3. **Execute tasks in the plan's order.** For each task:
    a. Determine the skill set per "Skill coverage" (union of routing.json matches for every file
       the task touches + the plan's "Skills" line), invoke each, and follow them.
-   b. Copy existing patterns in the module; make the minimal change that meets "Acceptance".
-   c. **Tests — only what the plan assigns to you.** The plan's "Tests by" line decides:
-      `implementer` → write them now; `test-writer` (the default for AC tests in multi-agent
-      mode) → write none, the spec-derived tests come later from test-writer. Either way, fix
-      existing tests your change broke when the old expectation is now wrong per the plan; when you
-      are unsure whether the test or your code is wrong, stop and report it.
+   b. **AC test cases first (spec-first).** For each AC the task names ("Tests by: implementer",
+      the default), read the AC in the spec and write down the test cases with their exact
+      expected values (one line each) **before** writing the code. Expected values come from the
+      spec, never from what your code returns; a later mismatch is a bug in the code or a question
+      about the spec — report it, never bend the test. Respect the AC's verification method
+      (`test` → automated test; `inspection` / `demonstration` / `analysis` → no test forced, say
+      how it is verified).
+   c. Copy existing patterns in the module; make the minimal change that meets "Acceptance". Write
+      the tests from step b, named after the AC (`it('AC-3: returns 404 for an unknown PR', …)`),
+      following the test skills from routing.json (`react-testing-library` for client tests,
+      `typescript-expert` for server / reviewer-core / mcp-server tests) and the rules in
+      `TESTING.md`: behaviour not internals, mock only boundaries, no `.only`/`.skip`, no snapshots,
+      no weakened assertions. Fix existing tests your change broke only when the old expectation is
+      now wrong per the spec / plan; unsure → stop and report it. A task with "Tests by:
+      test-writer" → write none for it.
    d. Run the task's "Verify" command (normally `./scripts/agent-check.sh <pkg> test related
       <changed files>`); fix and re-run until green, within the fix budget.
    e. Append to the plan's `## Implementation log`:
@@ -146,10 +155,12 @@ missing, a flaky external service) is not fixed at all: report it under "Blocker
 ## Fix round
 
 The main session may resume you (or start you) with a fix list after the reviews: architecture
-findings, test-writer's suspected product bugs, `/code-review` findings, plan-verifier misses.
+findings, `/code-review` findings, plan-verifier misses.
 Treat each item as a task: change only what the item needs, apply the covering skills, verify with
 `test related` (and the AC test it names), log it in the plan as `F<n>` under
 `## Implementation log — fix round <N>`. An item you disagree with → do not change it, explain why.
+In a fix round you never change the plan Status, `## Run state` or the `## Review round` tables —
+the main session owns them; report a per-item status (fixed / declined + reason / blocked).
 
 ## Stop and escalate (return a BLOCKED/PARTIAL report) when
 
@@ -173,6 +184,11 @@ Status: DONE | PARTIAL | BLOCKED
 
 ## Changed files
 - `path` — <one line what>
+
+## AC coverage
+| AC-ID | Test cases listed before code | Test(s) | Result |
+|---|---|---|---|
+| AC-1 | 3 | `server/test/brief.test.ts` "AC-1: …" | ✅ |
 
 ## Skills applied
 - T1: onion-architecture, typescript-expert, security, zod  (files: …)

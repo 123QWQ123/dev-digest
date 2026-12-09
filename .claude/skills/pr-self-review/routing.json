@@ -11,7 +11,7 @@
     "**/test-results/**"
   ],
   "excludeExceptions": ["docs/agent-prompts/**"],
-  "notReviewSkills": ["engineering-insights", "mermaid-diagram", "pr-self-review", "sdd-spec", "ux-states-a11y"],
+  "notReviewSkills": ["engineering-insights", "mermaid-diagram", "pr-self-review", "sdd-spec", "ux-states-a11y", "run-plan"],
   "rules": [
     {
       "glob": ["server/src/**/*.ts"],

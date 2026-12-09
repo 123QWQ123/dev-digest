@@ -55,8 +55,8 @@ Node ≥22 · TypeScript · Zod 3 · Postgres 16 + pgvector (the only thing in D
 - Agent prompt templates, model choice → read `docs/agent-prompts/`
 - Delegating to project subagents (brainstorm, spec, plan, implement, tests, architecture review, plan verification,
   docs, insights curation) → read `.claude/agents/README.md`. Features follow SDD: spec-creator → approved spec →
-  implementation-planner → implementer → test-writer + architecture-reviewer + /code-review → fix round →
-  plan-verifier (last) → /pr-self-review
+  implementation-planner (both run manually) → `/run-plan <plan>` in a new chat: implementer (AC tests
+  spec-first) → architecture-reviewer + /code-review → fix rounds → plan-verifier (last) → /pr-self-review
 
 ## Session protocol (mandatory)
 - START: before any work, read the INSIGHTS.md of the module you'll work in: `client/`, `server/`

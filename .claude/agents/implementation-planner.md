@@ -94,16 +94,16 @@ tables the spec assumes exist (or are planned explicitly), non-functional limits
 The user chooses how the plan is executed. You recommend; you never decide. Describe both for this
 plan:
 
-- **multi-agent** — separate agents with their own contexts: `implementer` per task group
-  (one package per group where possible, so each loads only that package's skills; independent
-  groups may run in parallel) → in parallel `test-writer` (AC tests from the spec, "Tests by:
-  test-writer"), `architecture-reviewer` and `/code-review` (correctness bugs) → one fix round by
-  `implementer` → `plan-verifier` last → `/pr-self-review`. Stronger cross-checks; more tokens,
-  more wall time, handoffs to verify.
-- **single-agent** — one `implementer` pass executes all tasks and writes their tests ("Tests by:
-  implementer") in one context; then `/code-review`, optionally `architecture-reviewer`, a fix
-  round if needed, `plan-verifier`, `/pr-self-review`. Cheaper and faster; tests are written by the
-  same agent that wrote the code, so the risk of fitting tests to the code is higher.
+Both modes are run by `/run-plan <plan>`; the implementer writes the AC tests spec-first
+("Tests by: implementer", the default — `test-writer` is not part of the pipeline for now).
+
+- **multi-agent** — one `implementer` per task group (one package per group where possible, so
+  each loads only that package's skills; independent groups may run in parallel) → in parallel
+  `architecture-reviewer` and `/code-review` (correctness bugs) → fix rounds by `implementer`
+  (max 2) → `plan-verifier` last → `/pr-self-review`. Smaller contexts per agent; more hand-offs.
+- **single-agent** — one `implementer` pass executes all tasks in one context; then the same review,
+  fix rounds and verification (`architecture-reviewer` may be skipped for a one-package change).
+  Cheaper and faster for small plans.
 
 `plan-verifier` always runs last: an AC is `met` only with a test, so running it before the tests
 exist only produces "no verification" verdicts.
@@ -166,6 +166,12 @@ Path: `docs/plans/<YYYY-MM-DD>-<kebab-slug>.md` (today's date from `date +%F`). 
 same slug exists, read it first and either update it (revision bump) or pick a new slug — never
 silently discard an existing plan that has an Implementation log.
 
+**Revision after a spec change** (the spec has a new `## Revisions` line, e.g. a review finding
+changed WHAT): update the same plan — Revision +1, Status `DRAFT`; add or change tasks only for the
+new / changed / removed ACs the revision lists; keep done tasks and their log; mark tasks of
+removed ACs `dropped (rev N)`; update section 1a. Say in the final message which tasks are new or
+changed, so `/run-plan` runs only those.
+
 Template (keep headings exactly; the implementer parses them):
 
 ```
@@ -180,7 +186,7 @@ Template (keep headings exactly; the implementer parses them):
 
 ## 0. Execution mode
 - Recommended: multi-agent | single-agent — <why>
-- Multi-agent grouping: G1 = T1–T3 [server] · G2 = T4–T5 [client] (after G1) → test-writer ‖ architecture-reviewer ‖ /code-review → fix round → plan-verifier
+- Multi-agent grouping: G1 = T1–T3 [server] · G2 = T4–T5 [client] (after G1) → architecture-reviewer ‖ /code-review → fix rounds → plan-verifier
 - Single-agent pass: T1 → … → Tn in one implementer run (writes the tests) → /code-review → fix round → plan-verifier
 
 ## 1. Goal & done criteria
@@ -215,7 +221,7 @@ Template (keep headings exactly; the implementer parses them):
 - Skills: onion-architecture, zod   <!-- name a reference file only if the task needs it -->
 - Depends on: —
 - Acceptance: <observable criteria, derived from the referenced ACs>
-- Tests by: test-writer (AC-1, AC-2) | implementer (<what>, e.g. an internal helper without an AC)
+- Tests by: implementer (AC-1, AC-2 + <other, e.g. an internal helper>)   <!-- test-writer only if the user asks -->
 - Verify: `./scripts/agent-check.sh server test related <files of the task>`
 
 ### T2 [client] ...
@@ -224,8 +230,8 @@ Template (keep headings exactly; the implementer parses them):
 T1 → (T2, T3) → T4
 
 ## 7. Test plan
-- Tests per AC and who writes them (test-writer derives AC tests from the spec, not from the code;
-  in single-agent mode the implementer does): AC-n → <test file / case> → test-writer | implementer
+- Tests per AC (derived from the spec, not from the code; written by the implementer before the
+  code of its task): AC-n → <test file / case>
 - Final checks per touched package: `./scripts/agent-check.sh <pkg>` (typecheck · lint · unit
   tests · arch:check), `./scripts/agent-check.sh shared` if shared changed.
 - Integration tests (`*.it.test.ts`, Docker): only the named files, only when the task changes a

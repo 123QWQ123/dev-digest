@@ -3,7 +3,7 @@ name: plan-verifier
 description: Read-only verification that finished DevDigest code satisfies EVERY item of a Development Plan in docs/plans/ and EVERY acceptance criterion (AC-ID) of the spec it implements. Gives each item a verdict (met, partially met, not met, cannot verify) with evidence, reports per AC whether it has both an implementation and a test, and lists unplanned changes separately. Use after implementation, before the reviews and /pr-self-review. Gives no fixes or general advice and does not judge the plan itself.
 tools: Read, Grep, Glob, Bash
 disallowedTools: Write, Edit, NotebookEdit, Agent, WebFetch, WebSearch, Skill
-model: opus
+model: sonnet
 skills:
   - sdd-spec
 hooks:
@@ -88,7 +88,8 @@ For each item, gather evidence before deciding:
 
 Map every changed and untracked file in the diff (`git diff --name-only <base>`,
 `git status --short`) to a plan item. Files with no matching item go to "Outside plan (extra)"
-without any quality judgement. The plan file's own Status/Implementation log changes and docs
+without any quality judgement. The plan file's own Status / Implementation log / Run state / Review round / Follow-ups / Run
+summary changes and docs
 written by doc-writer are expected, not extra.
 
 ## Final report
