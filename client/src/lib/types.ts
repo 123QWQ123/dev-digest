@@ -29,6 +29,13 @@ export type {
   PrStatus,
   SpecFile,
   IndexStatus,
+  ContextDocType,
+  ContextOwnerKind,
+  ContextOwnerRef,
+  ContextAttachment,
+  ContextAttachmentSet,
+  ProjectContextEntry,
+  ProjectContextStatus,
 } from "@devdigest/shared";
 
 export type { Review, Finding, Severity, Verdict } from "@devdigest/shared";

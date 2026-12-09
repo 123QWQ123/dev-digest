@@ -12,6 +12,10 @@ export const queryKeys = {
   pulls: (repoId: Id) => ["pulls", repoId] as const,
   pull: (prId: Id) => ["pull", prId] as const,
   context: (repoId: Id) => ["context", repoId] as const,
+  contextFile: (repoId: Id, path: Id) => ["context-file", repoId, path] as const,
+  contextAttachments: (repoId: Id, kind: Id, ownerId: Id) => ["context-attachments", repoId, kind, ownerId] as const,
+  /** Prefix matching every owner's attachment set for a repo (effective sets cross owners). */
+  contextAttachmentsAll: (repoId: Id) => ["context-attachments", repoId] as const,
   agents: () => ["agents"] as const,
   agent: (id: Id) => ["agent", id] as const,
   agentSkills: (agentId: Id) => ["agent-skills", agentId] as const,

@@ -89,6 +89,17 @@
       "statusUnresolved": "unresolved",
       "droppedTitle": "Dropped as out of scope",
       "droppedNone": "No findings were dropped as out of scope."
+    },
+    "projectContext": {
+      "title": "Project context — attached specs",
+      "source": "{kind}: {name}",
+      "showText": "Show injected text of {path}",
+      "hideText": "Hide injected text of {path}",
+      "status": {
+        "included": "included",
+        "over_budget": "over budget",
+        "missing": "missing"
+      }
     }
   },
   "drawer": {

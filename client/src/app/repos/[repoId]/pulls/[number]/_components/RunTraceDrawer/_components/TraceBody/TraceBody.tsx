@@ -15,6 +15,7 @@ import { ToolCallRow } from "../ToolCallRow";
 import { PromptBlock } from "../PromptBlock";
 import { FindingsSection } from "../FindingsSection";
 import { IntentSection } from "../IntentSection";
+import { ProjectContextSection } from "../ProjectContextSection";
 import { Row, Stat } from "../atoms";
 
 export function TraceBody({ trace, findings }: { trace: RunTrace; findings: FindingRecord[] }) {
@@ -22,6 +23,7 @@ export function TraceBody({ trace, findings }: { trace: RunTrace; findings: Find
   const stats = trace.stats;
   const tok = trace.prompt_tokens ?? {};
   const skillsUsed = trace.prompt_assembly.skills_used ?? [];
+  const projectContext = trace.prompt_assembly.project_context ?? [];
   return (
     <>
       <TraceSection icon="Settings" title={t("trace.configuration")}>
@@ -104,8 +106,12 @@ export function TraceBody({ trace, findings }: { trace: RunTrace; findings: Find
         {trace.prompt_assembly.repo_map != null && (
           <PromptBlock label={t("trace.prompt.repoMap")} text={trace.prompt_assembly.repo_map} color={PROMPT_COLORS.repoMap} tokens={tok.repo_map} />
         )}
-        {trace.prompt_assembly.specs != null && (
-          <PromptBlock label={t("trace.prompt.specs")} text={trace.prompt_assembly.specs} color={PROMPT_COLORS.specs} tokens={tok.specs} />
+        {projectContext.length > 0 ? (
+          <ProjectContextSection entries={projectContext} specs={trace.prompt_assembly.specs} />
+        ) : (
+          trace.prompt_assembly.specs != null && (
+            <PromptBlock label={t("trace.prompt.specs")} text={trace.prompt_assembly.specs} color={PROMPT_COLORS.specs} tokens={tok.specs} />
+          )
         )}
         {trace.prompt_assembly.callers != null && (
           <PromptBlock label={t("trace.prompt.callers")} text={trace.prompt_assembly.callers} color={PROMPT_COLORS.callers} tokens={tok.callers} />

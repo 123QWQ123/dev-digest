@@ -15,7 +15,6 @@ import type {
   Repo,
   PrMeta,
   PrDetail,
-  SpecFile,
   IndexStatus,
 } from "../types";
 import { queryKeys } from "./keys";
@@ -120,15 +119,7 @@ export function usePullDetail(prId: string | number | null | undefined) {
   });
 }
 
-// ---- Project Context (A3 contract; safe to call once API exposes it) ----
-export function useContextFiles(repoId: string | null | undefined) {
-  return useQuery({
-    queryKey: queryKeys.context(repoId),
-    queryFn: () => api.get<SpecFile[]>(`/repos/${repoId}/context`),
-    enabled: !!repoId,
-  });
-}
-
+// ---- Project Context (list/file/attachment hooks live in ./context) ----
 export function useReindexContext() {
   const qc = useQueryClient();
   return useMutation({

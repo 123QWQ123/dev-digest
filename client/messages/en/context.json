@@ -1,24 +1,48 @@
 {
   "title": "Project Context",
-  "chunks": "{count} chunks",
-  "reindex": "Re-index",
-  "indexing": "Indexing…",
-  "resync": "Resync",
-  "resyncing": "Resyncing…",
-  "indexStatus": "Index status: {status}",
-  "loadError": "Couldn’t load specs",
-  "kb": "{kb}kb",
+  "page": {
+    "crumb": "Project Context",
+    "heading": "Project Context",
+    "subtitle": "Markdown documents under specs/, docs/ and insights/ of this repo. Attach them to agents and skills from their Context tab."
+  },
+  "loadError": "Couldn’t load the project documents.",
   "empty": {
-    "title": "No spec files yet",
-    "body": "Drop your PRDs, tech specs, and acceptance criteria under .devdigest/specs/. Every agent and the PR brief read them as grounding context."
+    "title": "No documents in specs/, docs/ or insights/",
+    "body": "Add markdown files under a specs/, docs/ or insights/ folder, then resync the repo."
   },
-  "mode": {
-    "preview": "preview",
-    "edit": "edit"
+  "noRepo": "Select a repository to see its project documents.",
+  "filterPlaceholder": "Filter by path…",
+  "noMatch": "No document matches the filter.",
+  "tokens": "{count} tokens",
+  "attachedTo": "Attached to",
+  "notAttached": "Not attached",
+  "type": {
+    "specs": "specs",
+    "docs": "docs",
+    "insights": "insights"
   },
-  "editor": {
-    "loadError": "Couldn’t load spec",
-    "save": "Save",
-    "saving": "Saving…"
+  "preview": {
+    "button": "Preview",
+    "buttonFor": "Preview {path}",
+    "close": "Close",
+    "loadError": "This document can’t be shown (too large or not valid text).",
+    "loading": "Loading…"
+  },
+  "attach": {
+    "title": "Project context",
+    "hint": "Attached documents are added to the review prompt, in this order, within the workspace token budget.",
+    "count": "{attached} of {total} attached",
+    "total": "≈ {count} tokens",
+    "missing": "missing",
+    "remove": "Remove",
+    "removeFor": "Remove {path}",
+    "moveUp": "Move {path} up",
+    "moveDown": "Move {path} down",
+    "dragHandle": "Drag to reorder {path}",
+    "saveError": "Couldn’t save the attached documents. The previous selection was restored.",
+    "budgetWarning": "The attached documents exceed the project-context budget of {budget} tokens. These would be left out of a run: {paths}",
+    "serializesAs": "Serializes as",
+    "serializesHeading": "## Project context",
+    "noneAttached": "Nothing attached yet."
   }
 }
