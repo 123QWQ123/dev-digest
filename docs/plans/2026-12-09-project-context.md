@@ -636,14 +636,24 @@ If spec rev 2 renumbers nothing (the AC-IDs are stable) but rewords AC-1, AC-11 
 - F11 ✅ 2026-12-09 — R2-6: service setAttachments builds the response from the saved paths; regression in context.it
 - Final: server ✅ (389 unit, arch) · client ✅ (222) · shared ✅ · context.it + context-run.it ✅ 28 passed
 
+## Implementation log — fix round 3
+
+- F12 ✅ 2026-12-09 — R3-1: adapters/docs/index.ts `read()` now runs `statMarkdown` first (no symlink on the path, realpath rel == requested, regular file) and the 2 MB cap, so every reader (run, preview, listing token count) is covered; tests: docs-source.test.ts "R3-1" (symlink to .git/config, file symlink, symlinked dir), context-run.it "R3-1/AC-14" (attached path swapped for a symlink -> missing, target text absent from the trace)
+- F13 ✅ 2026-12-09 — R3-2: hooks/context.ts: removed `confirmed`/`burstOpen` refs; on error, if no newer save is pending, `invalidateQueries(owner key)` (server set is the truth); optimistic update, per-owner scope, R1-1/R2-2 guards kept; tests: hooks/context.test.tsx R2-3 (now: UI shows server set, no refetch while a newer save is pending) + new R3-2 (repo A failure never touches repo B's key), ContextAttachTab AC-21 (refetch after failure)
+- F14 ✅ 2026-12-09 — R3-3: adapters/docs/index.ts listing walks subfolders in parallel with readdir/lstat behind a 24-slot limiter; result sorted; unreadable-subfolder skip kept; no caching. Timing (500 md x 10 KB in 50 folders + 200 empty folders, warm temp dir): list 5.9 ms (earlier G1 cold figure: 415 ms; not strictly comparable, different cache state). Test: docs-source.test.ts "R3-3"
+- F15 ✅ 2026-12-09 — R3-6: service.ts token cache is LRU (hit re-inserted, oldest evicted at capacity instead of clear()); test context-service.test.ts "R3-6"
+- Final: server ✅ (typecheck, 392 unit, arch) · client ✅ (typecheck, lint, 223, arch) · shared ✅ in sync · context.it + context-run.it ✅ 29 passed
+- Note: `agent-check.sh <pkg> test <file>` paths are relative to the package (`test/x.test.ts`); `server/test/x` matches nothing and passes vacuously (passWithNoTests).
+
 ## Run state
 - Commit policy: per group and fix round (no push)
 - Branch: chore/sdd-agents (user choice)
 - Base: 68306ee (feature diff base = plan commit; earlier branch commits are SDD tooling, not this feature)
 - Phase: fix
-- Round: 2 (max 2)
+- Round: 4 (user allowed rounds past the limit of 2; round 4 = last)
 - Round 1 start: 77612eb
 - Round 2 start: 660b4d6
+- Round 3 start: a0ef95a
 - Groups: G0 ✅ e44fe11 · G2 ✅ 6d9fbce · G1 ✅ (next commit)
 
 ## Review round 1
@@ -663,14 +673,28 @@ Sources: architecture-reviewer (0 findings; 2 low-confidence notes on mirrored b
 Sources: architecture-reviewer re-review (0 findings) · /code-review medium on the fix-round-1 files.
 | ID | Source | Severity | Location | New? | Finding (short) | Decision | Status |
 |---|---|---|---|---|---|---|---|
-| R2-1 | /code-review | major | server/src/modules/context/service.ts:78 | new (regression of R1-4) | `file()` accepts `docs/../README.md` — any .md in the clone, not only listed docs | fix | open |
-| R2-2 | /code-review | major | client/src/lib/hooks/context.ts:75 | new (regression of R1-1) | older save's invalidate refetches own key → UI flicks back to older set while a newer save is pending | fix | open |
-| R2-3 | /code-review | major | client/src/lib/hooks/context.ts:69 | new (regression of R1-1) | two queued saves both fail → rollback restores the first save's unsaved optimistic set | fix | open |
+| R2-1 | /code-review | major | server/src/modules/context/service.ts:78 | new (regression of R1-4) | `file()` accepts `docs/../README.md` — any .md in the clone, not only listed docs | fix | closed (fix round 2, a0ef95a) |
+| R2-2 | /code-review | major | client/src/lib/hooks/context.ts:75 | new (regression of R1-1) | older save's invalidate refetches own key → UI flicks back to older set while a newer save is pending | fix | closed (fix round 2, a0ef95a) |
+| R2-3 | /code-review | major | client/src/lib/hooks/context.ts:69 | new (regression of R1-1) | two queued saves both fail → rollback restores the first save's unsaved optimistic set | fix | closed (fix round 2, a0ef95a) |
 | R2-4 | /code-review | minor | server/src/adapters/docs/index.ts:49 | new | case-variant path on case-insensitive FS → 400 (likely intended) | defer (user) | follow-up |
-| R2-5 | /code-review | minor | client/src/app/repos/[repoId]/context/_components/ContextCatalog/ContextCatalog.tsx:90 | new | stale footer rendered under the error state | fix (user) | open |
-| R2-6 | /code-review | minor | server/src/modules/context/repository.ts:95 | new | concurrent PUTs (two tabs) may each return the other's set; response built after commit, outside the lock | fix (user) | open |
+| R2-5 | /code-review | minor | client/src/app/repos/[repoId]/context/_components/ContextCatalog/ContextCatalog.tsx:90 | new | stale footer rendered under the error state | fix (user) | closed (fix round 2, a0ef95a) |
+| R2-6 | /code-review | minor | server/src/modules/context/repository.ts:95 | new | concurrent PUTs (two tabs) may each return the other's set; response built after commit, outside the lock | fix (user) | closed (fix round 2, a0ef95a) |
+
+
+## Review round 3
+Sources: architecture-reviewer re-review (0 findings) · /code-review medium on the fix-round-2 files.
+| ID | Source | Severity | Location | New? | Finding (short) | Decision | Status |
+|---|---|---|---|---|---|---|---|
+| R3-1 | /code-review | major (security) | server/src/modules/context/service.ts:161 | new (since G1) | run-time read follows a symlink inside the clone (e.g. to .git/config) and injects its target into the prompt/trace; listing and preview reject symlinks | fix | open |
+| R3-2 | /code-review | major | client/src/lib/hooks/context.ts:59 | new (regression of R2-3) | rollback snapshot/burst refs are per hook instance, not per key → repo switch / remount restores the wrong set | fix (simplify: refetch server set on failure, no snapshots) | open |
+| R3-3 | /code-review | major | server/src/adapters/docs/index.ts:14 | new | sequential full-clone walk (every folder, not only roots) on each list/GET/PUT — NFR p95 at risk on large repos | fix | open |
+| R3-4 | /code-review | minor | server/src/modules/context/service.ts:159 | new | resolveForRun reads all docs at once (no READ_CONCURRENCY batching) | defer (user) | follow-up |
+| R3-5 | /code-review | minor | client/src/app/repos/[repoId]/context/_components/ContextCatalog/ContextCatalog.tsx:31 | new | a failed background refetch hides already-loaded data behind the error state | defer (user) | follow-up |
+| R3-6 | /code-review | minor | server/src/modules/context/service.ts:234 | new | token cache clears fully at 20k entries (thrash) instead of LRU eviction | fix (user) | open |
 
 ## Follow-ups
 - R1-5 minor — invalidate `contextAttachmentsAll` after budget / agent-skill changes (deferred by the user)
 - workflow-retro skill (L05 lab checklist) — to be done after this run (user decision)
 - R2-4 minor — case-variant paths on case-insensitive FS return 400 (deferred by the user; client only uses listing paths)
+- R3-4 minor — batch run-time doc reads by READ_CONCURRENCY (deferred by the user)
+- R3-5 minor — show the catalog error state only when there is no data (deferred by the user)

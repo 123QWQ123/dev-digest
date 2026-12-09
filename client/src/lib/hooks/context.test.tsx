@@ -105,11 +105,12 @@ describe("useSetContextAttachments", () => {
     await waitFor(() => expect(get).toHaveBeenCalled()); // the last save does refresh
   });
 
-  it("R2-3: when two queued saves both fail the cache shows the original server set", async () => {
+  it("R2-3: when two queued saves both fail the cache shows the set the server returns", async () => {
     const { hook, paths } = setup(setOf(["specs/orig.md"]));
     const first = deferred<ContextAttachmentSet>();
     const second = deferred<ContextAttachmentSet>();
     put.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    get.mockResolvedValue(setOf(["specs/server.md"]));
 
     act(() => {
       hook.result.current.save.mutate({ paths: ["specs/a.md"], optimistic: setOf(["specs/a.md"]) });
@@ -118,9 +119,42 @@ describe("useSetContextAttachments", () => {
     await waitFor(() => expect(paths()).toEqual(["specs/b.md"]));
     await act(async () => first.reject(new Error("boom A")));
     await waitFor(() => expect(put).toHaveBeenCalledTimes(2));
+    // The first failure neither restores a snapshot nor refetches: a newer save is pending.
     expect(paths()).toEqual(["specs/b.md"]);
+    expect(get).not.toHaveBeenCalled();
     await act(async () => second.reject(new Error("boom B")));
     await waitFor(() => expect(hook.result.current.save.isError).toBe(true));
-    expect(paths()).toEqual(["specs/orig.md"]);
+    await waitFor(() => expect(paths()).toEqual(["specs/server.md"]));
+  });
+
+  it("R3-2: a failed save for repo A never touches repo B's cache entry", async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    const keyA = queryKeys.contextAttachments("rA", "agent", "a1");
+    const keyB = queryKeys.contextAttachments("rB", "agent", "a1");
+    qc.setQueryData(keyA, setOf(["specs/a-orig.md"]));
+    qc.setQueryData(keyB, setOf(["specs/b-orig.md"]));
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    );
+    const first = deferred<ContextAttachmentSet>();
+    put.mockReturnValueOnce(first.promise);
+    get.mockResolvedValue(setOf(["specs/a-server.md"]));
+    const { result, rerender } = renderHook(({ repo }: { repo: string }) => useSetContextAttachments(repo, "agent", "a1"), {
+      wrapper,
+      initialProps: { repo: "rA" },
+    });
+
+    act(() => {
+      result.current.mutate({ paths: ["specs/a-new.md"], optimistic: setOf(["specs/a-new.md"]) });
+    });
+    // The user switches to repo B while A's save is in flight.
+    rerender({ repo: "rB" });
+    await act(async () => first.reject(new Error("boom")));
+    // Repo A's own entry is the one marked for a server refetch; B's is left alone.
+    await waitFor(() => expect(qc.getQueryState(keyA)?.isInvalidated).toBe(true));
+    expect(qc.getQueryState(keyB)?.isInvalidated).toBe(false);
+    const read = (k: typeof keyA) => qc.getQueryData<ContextAttachmentSet>(k)?.items.map((i) => i.path);
+    expect(read(keyB)).toEqual(["specs/b-orig.md"]);
+    expect(read(keyA)).not.toEqual(["specs/b-orig.md"]);
   });
 });

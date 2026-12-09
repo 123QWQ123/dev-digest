@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startPg, dockerAvailable, type PgFixture } from './helpers/pg.js';
@@ -205,6 +205,23 @@ d('Project Context in review runs (Testcontainers pg)', () => {
       ['specs/a.md', 'included'],
     ]);
     expect(trace.prompt_assembly.user).toContain('ALPHA-MARKER');
+  });
+
+  it('R3-1/AC-14: an attached path replaced by a symlink inside the clone is missing and its target never reaches the prompt', async () => {
+    const repoId = await newRepo();
+    const agentId = await newAgent();
+    await mkdir(join(clone, 'secret'), { recursive: true });
+    await writeFile(join(clone, 'secret/private.txt'), 'LINK-TARGET-SECRET');
+    await writeFile(join(clone, 'specs/swap.md'), '# swap');
+    await attach(repoId, 'agent', agentId, ['specs/swap.md', 'specs/a.md']);
+    await rm(join(clone, 'specs/swap.md'));
+    await symlink('../secret/private.txt', join(clone, 'specs/swap.md'));
+    const trace = await review(repoId, agentId);
+    expect(trace.prompt_assembly.project_context.map((e: Json) => [e.path, e.status])).toEqual([
+      ['specs/swap.md', 'missing'],
+      ['specs/a.md', 'included'],
+    ]);
+    expect(JSON.stringify(trace)).not.toContain('LINK-TARGET-SECRET');
   });
 
   it('AC-18: trace text unchanged after the repo file changes', async () => {

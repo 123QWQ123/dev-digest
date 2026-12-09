@@ -150,7 +150,7 @@ describe("ContextAttachTab", () => {
     expect(sentPaths()[1]).toEqual(["specs/a.md"]);
   });
 
-  it("AC-21: a failed save restores the previous ticks and order and shows context.attach.saveError", async () => {
+  it("AC-21: a failed save shows the set the server returns (refetched, no client snapshot) and shows context.attach.saveError", async () => {
     serve(setOf({ items: [item("specs/a.md", 100, "specs")], total_tokens: 100 }));
     put.mockRejectedValue(new ApiError("boom", 500));
     const user = userEvent.setup();
@@ -164,6 +164,8 @@ describe("ContextAttachTab", () => {
     await waitFor(() => expect(screen.getByRole("checkbox", { name: "docs/b.md" })).not.toBeChecked());
     expect(screen.getByRole("checkbox", { name: "specs/a.md" })).toBeChecked();
     expect(screen.getByText("1 of 3 attached")).toBeInTheDocument();
+    const attachmentGets = () => get.mock.calls.filter((c) => String(c[0]).includes("/context/attachments/")).length;
+    expect(attachmentGets()).toBeGreaterThanOrEqual(2); // initial load + refetch after the failure
   });
 
   it("the filter narrows the rows, disables reordering and never changes the attachments", async () => {

@@ -101,6 +101,55 @@ describe('FsProjectDocsSource: R1 regressions', () => {
   });
 });
 
+describe('FsProjectDocsSource: R3 regressions', () => {
+  let base: string;
+  let clone: string;
+  const src = new FsProjectDocsSource();
+
+  beforeAll(async () => {
+    base = await mkdtemp(join(tmpdir(), 'docs-source-r3-'));
+    clone = join(base, 'clone');
+    await mkdir(join(clone, 'docs'), { recursive: true });
+    await mkdir(join(clone, '.git'), { recursive: true });
+    await mkdir(join(clone, 'real/docs'), { recursive: true });
+    await writeFile(join(clone, '.git/config'), '[core]\nSECRET-IN-GIT-CONFIG');
+    await writeFile(join(clone, 'docs/plain.md'), '# plain');
+    await writeFile(join(clone, 'real/docs/inner.md'), '# inner');
+    // Links that stay INSIDE the clone: the old read followed them.
+    await symlink('../.git/config', join(clone, 'docs/guide.md'));
+    await symlink('plain.md', join(clone, 'docs/alias.md'));
+    await symlink('real', join(clone, 'linked'));
+  });
+
+  afterAll(async () => {
+    await rm(base, { recursive: true, force: true });
+  });
+
+  it('R3-1: read() returns null for a symlink whose target stays inside the clone, even into .git', async () => {
+    expect(await src.read(clone, 'docs/guide.md')).toBeNull();
+    expect(await src.read(clone, 'docs/alias.md')).toBeNull();
+    expect(await src.read(clone, 'linked/docs/inner.md')).toBeNull(); // symlinked directory on the path
+    expect(await src.read(clone, 'docs/plain.md')).toBe('# plain');
+    expect(await src.read(clone, 'real/docs/inner.md')).toBe('# inner');
+  });
+
+  it('R3-3: the concurrent listing returns the same sorted set (no links, no excluded folders)', async () => {
+    const many = join(clone, 'wide');
+    for (let i = 0; i < 60; i++) {
+      await mkdir(join(many, `d${String(i).padStart(2, '0')}`), { recursive: true });
+      await writeFile(join(many, `d${String(i).padStart(2, '0')}/f.md`), `# ${i}`);
+    }
+    const paths = (await src.listMarkdown(clone)).map((f) => f.path);
+    expect(paths).toEqual([...paths].sort());
+    expect(paths).toContain('docs/plain.md');
+    expect(paths).toContain('real/docs/inner.md');
+    expect(paths.filter((p) => p.startsWith('wide/'))).toHaveLength(60);
+    expect(paths).not.toContain('docs/guide.md');
+    expect(paths).not.toContain('docs/alias.md');
+    expect(paths.some((p) => p.startsWith('linked/') || p.startsWith('.git/'))).toBe(false);
+  });
+});
+
 describe('PROJECT_CONTEXT_ROOTS config', () => {
   it('defaults to specs, docs, insights when unset or blank', () => {
     expect(loadConfig({ NODE_ENV: 'test' } as NodeJS.ProcessEnv).projectContextRoots).toEqual([

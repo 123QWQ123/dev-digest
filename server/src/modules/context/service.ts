@@ -228,10 +228,19 @@ export class ContextService {
   ): Promise<number | null> {
     const key = `${repo.id}:${f.path}:${f.size}:${f.mtimeMs}`;
     const hit = this.deps.tokenCache.get(key);
-    if (hit !== undefined) return hit;
+    if (hit !== undefined) {
+      // LRU: a hit moves the entry to the newest position of the Map's insertion order.
+      this.deps.tokenCache.delete(key);
+      this.deps.tokenCache.set(key, hit);
+      return hit;
+    }
     const content = await this.deps.docs.read(root, f.path);
     const tokens = content === null ? null : this.deps.tokenizer.count(content);
-    if (this.deps.tokenCache.size >= MAX_CACHE_ENTRIES) this.deps.tokenCache.clear();
+    while (this.deps.tokenCache.size >= MAX_CACHE_ENTRIES) {
+      const oldest = this.deps.tokenCache.keys().next();
+      if (oldest.done) break;
+      this.deps.tokenCache.delete(oldest.value);
+    }
     this.deps.tokenCache.set(key, tokens);
     return tokens;
   }
