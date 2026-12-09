@@ -1,6 +1,6 @@
 # Development Plan: Project Context (attach repo docs to agents and skills, inject as `## Project context`)
 
-- Status: IN PROGRESS        <!-- DRAFT → APPROVED (by user) → IN PROGRESS → DONE / BLOCKED -->
+- Status: DONE        <!-- DRAFT → APPROVED (by user) → IN PROGRESS → DONE / BLOCKED -->
 - Revision: 2
 - Date: 2026-12-09
 - Modules: server | client | reviewer-core
@@ -649,7 +649,7 @@ If spec rev 2 renumbers nothing (the AC-IDs are stable) but rewords AC-1, AC-11 
 - Commit policy: per group and fix round (no push)
 - Branch: chore/sdd-agents (user choice)
 - Base: 68306ee (feature diff base = plan commit; earlier branch commits are SDD tooling, not this feature)
-- Phase: verify-fix (mini round for plan-verifier gaps)
+- Phase: done (AC-20 / T14 manual demo pending)
 - Round: 4 (user allowed rounds past the limit of 2; round 4 = last)
 - Round 1 start: 77612eb
 - Round 2 start: 660b4d6
@@ -722,3 +722,17 @@ Sources: architecture-reviewer re-review (0 findings) · /code-review medium on 
 - V-1 ✅ 2026-12-09 — reviewer-core/src/prompt.ts `wrapUntrusted` label regex now also replaces `&` with `_`; test prompt.test.ts "AC-15: an ampersand in the label is neutralised too"; client splitter splits on the closing tag (unaffected), server tests green
 - V-2 ✅ 2026-12-09 — tests only: ContextCatalog.test.tsx asserts exactly one h1; new client/src/components/app-shell/helpers.test.ts (`/repos/x/context` -> "context", NAV WORKSPACE contains "context"); no product change
 - Final: reviewer-core ✅ (66) · server ✅ (392 unit, arch) · context-run.it ✅ 10 passed · client ✅ (224)
+
+## Run summary
+| Item | Value |
+|---|---|
+| Execution mode | multi-agent: G0 (T1) → G1 (T2–T7) ‖ G2 (T8–T13), one PR, branch chore/sdd-agents |
+| Agent runs | implementer ×7 (3 groups + 3 fix rounds + 1 verify-gap round) · architecture-reviewer ×4 · /code-review (medium) ×4 · plan-verifier ×1 (+1 re-check) |
+| Review rounds | 4 (limit 2; rounds 3–4 allowed by the user) |
+| Findings | 25 from reviews + 2 from plan-verifier: fixed 17 (incl. AC-22 from the L05 video) · deferred 10 (follow-ups) · architecture-reviewer: 0 in every round |
+| Regressions introduced by fixes | 4 (R2-1, R2-2, R2-3 from round 1; R3-2 from round 2) — the optimistic-save hook converged only after simplifying to "refetch on failure" |
+| AC coverage | 21/22 met; AC-20 (manual demo, T14) pending |
+| Spec | rev 4 (rev 2 planner proposals, rev 3 AC-22, rev 4 AC-21 wording); status stays `approved` until AC-20 is demonstrated |
+| Checks (final) | reviewer-core 66 ✅ · server 392 + it (context 19, context-run 10, skills 7, reviews 10) ✅ · client 224 ✅ · arch ✅ · shared in sync ✅ |
+| Commits | e44fe11 · 6d9fbce · 77612eb · 660b4d6 · a0ef95a · 2946b59 · 77e7ba0 · 2a393b0 (+ this summary) |
+| Lessons | `agent-check.sh … test <file>` passes vacuously on non-matching paths (some early it-runs were empty); implementer skipped skills in fix round 2 — name them explicitly in fix prompts |
