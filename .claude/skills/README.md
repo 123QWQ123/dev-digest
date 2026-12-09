@@ -21,6 +21,7 @@ Reusable AI skills that provide specialized knowledge and workflows. Canonical l
 | [sdd-spec](sdd-spec/SKILL.md) | Workflow | SDD spec standard: Plan-First scorecard, template, EARS ACs with verification methods, update rules, review checklist (used by the SDD agents) |
 | [ux-states-a11y](ux-states-a11y/SKILL.md) | Frontend | UI state matrix, feedback, keyboard / screen reader, WCAG 2.2 AA, existing `@devdigest/ui` blocks (specs, plans, design review) |
 | [run-plan](run-plan/SKILL.md) | Workflow | `/run-plan <plan>` (manual, new chat): implementer groups (AC tests spec-first) → architecture-reviewer ‖ /code-review → fix rounds (max 2) → plan-verifier → summary; spec-creator and implementation-planner run manually before it |
+| [workflow-retro](workflow-retro/SKILL.md) | Workflow | `/workflow-retro [--deep]` (manual): tokens per agent incl. nested subagents, model mix, order/parallelism, rework and regressions, proposals; appends to `docs/retros/ledger.md` |
 | [pr-self-review](pr-self-review/SKILL.md) | Workflow | Pre-PR review of all local changes: routes files to the skills above, runs arch:check/lint/typecheck, PASS/BLOCK verdict enforced by a `gh pr create` gate; manual only (`/pr-self-review`) |
 
 ## What Are Skills?
