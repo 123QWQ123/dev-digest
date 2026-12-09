@@ -1,6 +1,6 @@
 ---
 name: implementer
-description: Executes an approved Development Plan from docs/plans/ (written by the planner agent) across server/, client/ and reviewer-core/. Applies every project skill that covers the files it touches (per pr-self-review routing.json, plus those named in the plan), writes and updates tests, runs existing checks, and self-checks its diff against the plan. Use only with a concrete plan file. Does NOT do architecture or security review, commits, pushes or PRs.
+description: Executes an approved Development Plan from docs/plans/ (written by the implementation-planner agent from an approved spec) across server/, client/ and reviewer-core/. Applies every project skill that covers the files it touches (per pr-self-review routing.json, plus those named in the plan), writes and updates tests, runs existing checks, and self-checks its diff against the plan. Use only with a concrete plan file. Does NOT do architecture or security review, commits, pushes or PRs.
 tools: Read, Grep, Glob, Edit, Write, Bash, Skill
 disallowedTools: Agent, WebFetch, WebSearch, NotebookEdit
 model: sonnet

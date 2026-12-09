@@ -23,6 +23,7 @@ Node ≥22 · TypeScript · Zod 3 · Postgres 16 + pgvector (the only thing in D
 | mcp-server/ | devdigest MCP (stdio) — thin wrapper over the local API for Claude Code |
 | scripts/ | dev.sh (full stack), e2e.sh (hermetic e2e) |
 | docs/agent-prompts/ | built-in agent system prompts |
+| specs/ | SDD feature specs (spec-creator → approved → implementation-planner) |
 
 ## Commands
 - Full stack from zero: `./scripts/dev.sh` (flags: --no-seed --no-client --db-only)
@@ -46,11 +47,13 @@ Node ≥22 · TypeScript · Zod 3 · Postgres 16 + pgvector (the only thing in D
   `reviewer-core/AGENTS.md`, `e2e/AGENTS.md`, `mcp-server/AGENTS.md`
 - Touching the review pipeline (prompt, LLM, grounding) → read `reviewer-core/README.md`
 - Adding or changing an API route / contract → read `server/README.md` (sections "API map", "Request & DI flow")
-- Implementing a feature → read its spec in `<pkg>/specs/` (e2e: `e2e/docs/specs/`); write one if missing
+- Implementing a feature → read its spec in `specs/` (SDD, written by `spec-creator`); older features: `<pkg>/specs/`
+  (e2e: `e2e/docs/specs/`)
 - Adding or changing tests, CI → read `TESTING.md`
 - Agent prompt templates, model choice → read `docs/agent-prompts/`
-- Delegating to project subagents (brainstorm, plan, implement, tests, architecture review, plan verification, docs,
-  insights curation) → read `.claude/agents/README.md`
+- Delegating to project subagents (brainstorm, spec, plan, implement, tests, architecture review, plan verification,
+  docs, insights curation) → read `.claude/agents/README.md`. Features follow SDD: spec-creator → approved spec →
+  implementation-planner → implementer → test-writer + architecture-reviewer → plan-verifier
 
 ## Session protocol (mandatory)
 - START: before any work, read the INSIGHTS.md of the module you'll work in: `client/`, `server/`

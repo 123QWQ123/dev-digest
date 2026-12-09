@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Table-driven self-test for .claude/hooks/agent-guard.sh.
-# Each case: role | tool | expected exit (0 allow, 2 block) | command (Bash) or file_path (Write/Edit).
+# Each case: role | tool | expected exit (0 allow, 2 block) | command (Bash), subagent_type (Agent)
+# or file_path (Write/Edit).
 # The last field may itself contain "|".
 # Run from anywhere: bash .claude/hooks/tests/agent-guard.test.sh
 set -u
@@ -9,12 +10,40 @@ root="$(cd "$here/../../.." && pwd)"
 hook="$root/.claude/hooks/agent-guard.sh"
 
 cases=$(cat <<'EOF'
-# --- regression: planner
-planner|Write|0|docs/plans/x.md
-planner|Write|2|server/src/a.ts
-planner|Edit|2|docs/plans/x.md
-planner|Bash|2|pnpm test
-planner|Bash|0|rg -n foo server/src
+# --- regression: implementation-planner (was planner)
+implementation-planner|Write|0|docs/plans/x.md
+implementation-planner|Write|2|server/src/a.ts
+implementation-planner|Write|2|server/specs/x.md
+implementation-planner|Edit|2|docs/plans/x.md
+implementation-planner|Bash|2|pnpm test
+implementation-planner|Bash|0|rg -n foo server/src
+planner|Write|2|docs/plans/x.md
+# --- spec-creator
+spec-creator|Write|0|specs/m5-pr-brief.md
+spec-creator|Edit|0|specs/README.md
+spec-creator|Write|2|specs/sub/x.md
+spec-creator|Write|2|specs/../server/src/a.ts
+spec-creator|Write|2|server/specs/m5-x.md
+spec-creator|Write|2|e2e/docs/specs/09-x.md
+spec-creator|Write|2|docs/plans/x.md
+spec-creator|Write|2|docs/designs/x.md
+spec-creator|Write|2|server/src/a.ts
+spec-creator|Write|2|server/INSIGHTS.md
+spec-creator|Write|2|.claude/agents/x.md
+spec-creator|NotebookEdit|2|specs/x.ipynb
+spec-creator|Bash|0|rg -n foo server/src
+spec-creator|Bash|0|git log --oneline -5
+spec-creator|Bash|2|pnpm test
+spec-creator|Bash|2|curl http://127.0.0.1:3001/agents
+spec-creator|Bash|2|echo x > specs/x.md
+spec-creator|Bash|2|git commit -m x
+spec-creator|Agent|0|researcher
+spec-creator|Agent|2|implementer
+spec-creator|Agent|2|
+implementation-planner|Agent|0|researcher
+implementation-planner|Agent|2|spec-creator
+implementer|Agent|2|researcher
+test-writer|Agent|2|researcher
 # --- regression: implementer
 implementer|Edit|0|server/src/a.ts
 implementer|Edit|2|.claude/agents/x.md
@@ -99,7 +128,7 @@ architecture-reviewer|Bash|0|git diff --name-only main | sort | uniq -c
 architecture-reviewer|Bash|0|uniq -c f
 architecture-reviewer|Bash|2|uniq in out
 architecture-reviewer|Bash|2|git log --open-files-in-pager
-architecture-reviewer|Bash|0|grep -cE '^\| `(planner|implementer)` ' README.md
+architecture-reviewer|Bash|0|grep -cE '^\| `(implementation-planner|implementer)` ' README.md
 architecture-reviewer|Bash|2|grep -c "`id`" f
 architecture-reviewer|Bash|2|bash .claude/hooks/tests/agent-guard.test.sh
 architecture-reviewer|Edit|2|server/src/a.ts
@@ -168,6 +197,8 @@ while IFS='|' read -r role tool expected arg; do
   [[ -z "$tool" || "$role" == \#* ]] && continue
   if [[ "$tool" == "Bash" ]]; then
     json="$(jq -nc --arg t "$tool" --arg c "$arg" '{tool_name:$t, tool_input:{command:$c}}')"
+  elif [[ "$tool" == "Agent" ]]; then
+    json="$(jq -nc --arg t "$tool" --arg s "$arg" '{tool_name:$t, tool_input:{subagent_type:$s, prompt:"q"}}')"
   else
     json="$(jq -nc --arg t "$tool" --arg p "$arg" '{tool_name:$t, tool_input:{file_path:$p, notebook_path:$p}}')"
   fi

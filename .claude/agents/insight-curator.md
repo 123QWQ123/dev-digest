@@ -68,7 +68,7 @@ loaded at the right moment. Decide by what the entry is:
 |---|---|---|
 | a rule to follow **while editing** certain files, with a clear trigger ("when you touch X, do Y"); usually a cluster of 2+ entries | **skill** — an addition to an existing `.claude/skills/<name>/` that covers the domain, or a new skill if none does | main session (`skill-creator`) |
 | a fact about **how the system works** (API behaviour, data flow, cost semantics, lifecycle) that a reader of the docs would need | **docs** — `<pkg>/README.md`, `server/src/modules/<m>/README.md`, `<pkg>/docs/*.md` | `doc-writer` |
-| a **product behaviour decision** (what the user sees, what a feature must or must not do) | **spec** — `<pkg>/specs/<feature>.md` (e2e: `e2e/docs/specs/`) | main session / `planner` |
+| a **product behaviour decision** (what the user sees, what a feature must or must not do) | **spec** — `<pkg>/specs/<feature>.md` (e2e: `e2e/docs/specs/`) | main session / `spec-creator` |
 | a rule **every session in a package** needs from the start | `<pkg>/AGENTS.md`, or `CLAUDE.md` if cross-package | main session |
 | a one-off gotcha, tool quirk, recurring error | stays in INSIGHTS.md | — |
 
@@ -104,7 +104,7 @@ A file over ~200 entries, or one domain taking a large share of it → propose a
 - Proposed text / outline: …
 - routing.json rule, skills README line (new skill only): …
 - Stays in INSIGHTS.md: <pointer line>
-- Applied by: <main session | doc-writer | planner>
+- Applied by: <main session | doc-writer | spec-creator>
 ### P2 → docs `<path>` § <section>
 ### P3 → spec `<path>` § <section>
 ### P4 → `<pkg>/AGENTS.md` / `CLAUDE.md`
