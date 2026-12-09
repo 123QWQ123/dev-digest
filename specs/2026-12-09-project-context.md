@@ -1,4 +1,4 @@
-# Spec: Project Context   |   Spec ID: SPEC-01   |   Status: approved
+# Spec: Project Context   |   Spec ID: SPEC-01   |   Status: implemented
 Supersedes: —
 Related: [docs/designs/2026-12-09-project-context-folder/](../docs/designs/2026-12-09-project-context-folder/) ·
 README.md roadmap M5 "Project Context Folder" · course lesson L05, lab step 2 ·

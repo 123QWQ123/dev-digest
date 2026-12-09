@@ -17,4 +17,4 @@ The older per-package specs in `<pkg>/specs/` stay as context for features built
 ## Specs
 
 <!-- spec-creator adds one line per spec: - [SPEC-NN <title>](./<file>.md) — <status> -->
-- [SPEC-01 Project Context](./2026-12-09-project-context.md) — approved
+- [SPEC-01 Project Context](./2026-12-09-project-context.md) — implemented

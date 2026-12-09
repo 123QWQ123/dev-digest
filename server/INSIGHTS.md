@@ -54,6 +54,7 @@
 - 2026-12-03 · Supersedes the 2026-11-28 open question on flaky `skills.it`: root cause was the executor marking the run `done` BEFORE `saveRunTrace`, so a reader polling for `done` (tests, the client) could get 404 on `/runs/:id/trace`. Fix: `completeAgentRun('done')` now runs after `saveRunTrace` — keep that order for any new terminal write (`src/modules/reviews/run-executor.ts:339`)
 - 2026-12-03 · Intent test expecting the scope filter to drop findings saw `out_of_scope_dropped = 0`: a PR body under 40 chars counts as no meaningful description → confidence `low` → filter intentionally skipped. Fixture bodies for filter tests must be ≥40 chars (`../reviewer-core/src/intent/confidence.ts:11`)
 - 2026-12-03 · A test that parks an intent derivation (gated mock) must release it in `finally`: the in-flight map is module-level in `intent/compose.ts`, shared by every app the test file builds, so a leaked entry makes later tests get 409 `intent_in_progress` (`src/modules/intent/compose.ts:10`)
+- 2026-12-09 · New docs on `main` did not appear in Project Context after `POST /repos/:id/refresh`: refresh re-enqueues the clone job, which on an existing clone only `fetch`es (checkout stays put). Only `POST /repos/:id/resync` runs `git.sync` → `reset --hard origin/<branch>`, so use resync whenever the clone's files must move (`src/adapters/git/simple-git.ts:188`, `:226`)
 
 ## Session Notes
 - 2026-11-24 · M1 run cost: persisted engine `costUsd` into `agent_runs.cost_usd` (migration 0010), exposed on RunSummary / RunStats / PrMeta

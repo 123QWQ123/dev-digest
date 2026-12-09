@@ -645,11 +645,20 @@ If spec rev 2 renumbers nothing (the AC-IDs are stable) but rewords AC-1, AC-11 
 - Final: server ✅ (typecheck, 392 unit, arch) · client ✅ (typecheck, lint, 223, arch) · shared ✅ in sync · context.it + context-run.it ✅ 29 passed
 - Note: `agent-check.sh <pkg> test <file>` paths are relative to the package (`test/x.test.ts`); `server/test/x` matches nothing and passes vacuously (passWithNoTests).
 
+
+## Implementation log — T14 (AC-20 demonstration, 2026-12-09)
+- Setup: `docs/architecture.md` (Rule 1 "Routes never touch the database directly") pushed to `main` of 123QWQ123/dev-digest (43340f1, user allowed); clone resynced with `POST /repos/:id/resync` (note: `POST /repos/:id/refresh` only fetches, it does not move the checkout); doc listed (236 tokens, type `docs`) and attached to Security Reviewer (deepseek/deepseek-v4-flash) for this repo.
+- Violating PR: #12 `demo/t14-route-imports-db` (2c5af3f) — `GET /repos/:id/stats` in `server/src/modules/repos/routes.ts` imports `drizzle-orm` + `db/schema` and queries `app.container.db`.
+- Run 1 `95272ed2-9207-4c2d-b66a-4798944e9bd8`: trace `project_context` = docs/architecture.md `included`, `specs_read` = [docs/architecture.md], log "Project context: 1 included, 0 dropped … 236 tokens". Finding cites "Architecture Rule 1" but not the path → not enough for AC-20.
+- Rerun 1 `799c360b-f6d7-4954-9654-2bef58980ecf`: cites "architecture Rule 1 (Routes never touch the database directly)", no path.
+- Rerun 2 `4db2112f-60d7-42ed-9655-1cc262307044`: WARNING "Route directly queries the database, violating architecture Rule 1" — rationale: "This violates the architecture invariant (docs/architecture.md Rule 1) which requires routes to never touch the database directly." Trace: docs/architecture.md `included`. → **AC-20 met** (2 re-runs of 3 allowed).
+- Evidence is the run trace via `GET /runs/<run id>/trace` (no screenshot taken).
+
 ## Run state
 - Commit policy: per group and fix round (no push)
 - Branch: chore/sdd-agents (user choice)
 - Base: 68306ee (feature diff base = plan commit; earlier branch commits are SDD tooling, not this feature)
-- Phase: done (AC-20 / T14 manual demo pending)
+- Phase: done
 - Round: 4 (user allowed rounds past the limit of 2; round 4 = last)
 - Round 1 start: 77612eb
 - Round 2 start: 660b4d6
@@ -731,7 +740,7 @@ Sources: architecture-reviewer re-review (0 findings) · /code-review medium on 
 | Review rounds | 4 (limit 2; rounds 3–4 allowed by the user) |
 | Findings | 25 from reviews + 2 from plan-verifier: fixed 17 (incl. AC-22 from the L05 video) · deferred 10 (follow-ups) · architecture-reviewer: 0 in every round |
 | Regressions introduced by fixes | 4 (R2-1, R2-2, R2-3 from round 1; R3-2 from round 2) — the optimistic-save hook converged only after simplifying to "refetch on failure" |
-| AC coverage | 21/22 met; AC-20 (manual demo, T14) pending |
+| AC coverage | 22/22 met (AC-20 by demonstration, T14, run 4db2112f) |
 | Spec | rev 4 (rev 2 planner proposals, rev 3 AC-22, rev 4 AC-21 wording); status stays `approved` until AC-20 is demonstrated |
 | Checks (final) | reviewer-core 66 ✅ · server 392 + it (context 19, context-run 10, skills 7, reviews 10) ✅ · client 224 ✅ · arch ✅ · shared in sync ✅ |
 | Commits | e44fe11 · 6d9fbce · 77612eb · 660b4d6 · a0ef95a · 2946b59 · 77e7ba0 · 2a393b0 (+ this summary) |
