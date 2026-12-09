@@ -5,8 +5,11 @@ Feature specifications for spec-driven development: WHAT a feature does and WHY,
 `<YYYY-MM-DD>-<feature-slug>.md` (creation date + feature name, like `docs/plans/`), with `Spec ID: SPEC-NN` (numbered across the repo) and
 `Status: draft | approved | implemented` in the header. Specs are written in English, EARS
 keywords included (WHEN / WHILE / IF…THEN / WHERE + `shall`). Designs a spec is based on live in
-`docs/designs/<YYYY-MM-DD>-<feature>/`. The template and the EARS rules live in
-[`.claude/agents/spec-creator.md`](../.claude/agents/spec-creator.md).
+`docs/designs/<YYYY-MM-DD>-<feature>/`. The standard — when a spec is needed, the template, EARS rules,
+verification methods, update rules and the review checklist — is the
+[`sdd-spec`](../.claude/skills/sdd-spec/SKILL.md) skill; the agent is
+[`.claude/agents/spec-creator.md`](../.claude/agents/spec-creator.md). Longer research for a spec may
+sit next to it as `<same-name>.research.md`.
 
 Long-lived architecture and contracts live in `docs/` and `<pkg>/docs/`; plans in `docs/plans/`.
 The older per-package specs in `<pkg>/specs/` stay as context for features built before SDD.

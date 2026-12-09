@@ -86,13 +86,13 @@ later by `/pr-self-review`, so a plan, its implementation and the review all fol
 
 | Agent | How it uses skills |
 |---|---|
-| `implementation-planner` | Preloads `onion-architecture` and `frontend-architecture`. Reads every other assigned skill's `.claude/skills/<name>/SKILL.md`, plus any linked reference file relevant to the task. Writes the skill set into each task's "Skills" line and lists the skill files it read in the plan's "Context read" table. Cannot invoke skills. |
+| `implementation-planner` | Preloads `sdd-spec` (gate: review checklist A), `ux-states-a11y`, `onion-architecture` and `frontend-architecture`. Reads every other assigned skill's `.claude/skills/<name>/SKILL.md`, plus any linked reference file relevant to the task. Writes the skill set into each task's "Skills" line and lists the skill files it read in the plan's "Context read" table. Cannot invoke skills. |
 | `implementer` | Preloads the same two skills. Invokes every other covering skill through the Skill tool before editing. The plan's "Skills" line is the minimum, not the limit. |
 | both | Never use `pr-self-review` or `engineering-insights`; the implementer also never uses `code-review`. `security` is secure-coding guidance, not a review. |
-| `test-writer` | Invokes the test skills from `routing.json` through the Skill tool: `react-testing-library` for client tests, `typescript-expert` for server / reviewer-core tests, + `zod` for files importing zod. |
+| `test-writer` | Preloads `sdd-spec` (AC verification methods, revisions). Invokes the test skills from `routing.json` through the Skill tool: `react-testing-library` for client tests, `typescript-expert` for server / reviewer-core tests, + `zod` for files importing zod. |
 | `architecture-reviewer` | Preloads `onion-architecture` and `frontend-architecture`; reads their reference files when a case needs them. No Skill tool. |
-| `spec-creator` | None. Specs describe WHAT, so it reads skill files only to spot a requirement that conflicts with a project rule. |
-| `plan-verifier` | None: it checks the plan, not skill compliance (that is `/pr-self-review`). |
+| `spec-creator` | Preloads `sdd-spec` (the spec standard: scorecard, template, EARS, verification methods, update rules, review checklist) and `ux-states-a11y` (UI states, feedback, keyboard / screen reader, WCAG 2.2 AA) as its method; `onion-architecture`, `frontend-architecture`, `security`, `mermaid-diagram`, `zod`, `engineering-insights` as project knowledge only — no code advice goes into a spec. |
+| `plan-verifier` | Preloads `sdd-spec` only for AC verification methods; it checks the plan, not skill compliance (that is `/pr-self-review`). |
 | `doc-writer` | Preloads `mermaid-diagram`. No Skill tool. |
 | `brainstorm` | None. Reads skill files only when an idea touches their domain. |
 | `insight-curator` | No Skill tool. Reads `engineering-insights` (sections, entry format) and every skill it might promote into, to detect overlap and contradictions. |
@@ -130,19 +130,32 @@ later by `/pr-self-review`, so a plan, its implementation and the review all fol
 - **Permissions:**
   - tools: Read, Grep, Glob, Bash (read-only), Write, Edit, Agent (researcher only), WebFetch, MCP
     `list_agents`, `get_conventions`, `get_blast_radius`, `get_findings`;
-  - skills preloaded as project knowledge: `onion-architecture`, `frontend-architecture`, `security`,
-    `mermaid-diagram`, `zod`, `engineering-insights`;
+  - skills preloaded: `sdd-spec` and `ux-states-a11y` (method); `onion-architecture`,
+    `frontend-architecture`, `security`, `mermaid-diagram`, `zod`, `engineering-insights` (project
+    knowledge);
   - disallowed: NotebookEdit, WebSearch (researcher has it), `run_agent_on_pr` (costs LLM calls and
     writes runs);
-  - hook: writes only `specs/<name>.md` at the repository root (incl. `specs/README.md`); read-only
-    shell; `Agent` only with `subagent_type: researcher`.
+  - hook: writes only `specs/<name>.md` at the repository root (incl. `specs/README.md` and the
+    `specs/<name>.research.md` companion); read-only shell; `Agent` only with
+    `subagent_type: researcher`, at most 4 per wave and 2 waves per run (instruction, not hook).
 - **Input:** a feature request, optionally designs. No recognisable feature → questions only.
+  Scorecard 0–1 of 6 → recommends Plan-First instead of a spec; an existing spec → update mode
+  (Revisions, stable AC-IDs, Status back to `draft`).
+- **Research and insights:** any missing fact (code, contracts, tables, earlier features, external
+  libraries) goes to `researcher` subagents in parallel, one question each. It reads INSIGHTS.md only
+  of the modules the feature touches (package file + module-level `INSIGHTS*.md` in those folders,
+  never `server/clones/**`), and keeps only entries that change WHAT the feature can promise.
+- **Final self-check:** before every return it re-reads the spec from disk and confirms 11 lines
+  (file and index, scope of writes, no HOW, AC form, no silent guesses, evidence, insights read,
+  research used, designs resolved, questions format, language); failures are listed in the final
+  message.
 - **Output:** `specs/<YYYY-MM-DD>-<feature-slug>.md` with `Spec ID: SPEC-NN`, Status `draft` (problem &
   why, goals / non-goals, user stories, EARS ACs, edge cases, module interaction, non-functional,
   inputs with provenance `[reused: L0X …]` / `[deterministic: …]` / `[new: N LLM call]`, untrusted
   inputs, design review, verified facts, `[NEEDS CLARIFICATION]`), its line in `specs/README.md`, and
-  a final message with ACs, standalone questions with options, proposals, facts, conflicts and the
-  full spec text.
+  a final message with ACs (each with a verification method), at most 4 AskUserQuestion-ready
+  questions per round, proposals, the review-checklist result, facts, conflicts, a cross-model
+  review recommendation and the full spec text.
 - **The question loop:** a subagent cannot ask the user. The main session puts its questions and
   proposals to the user (AskUserQuestion), then resumes the same agent with the answers
   (SendMessage), until no `[NEEDS CLARIFICATION]` is left. Only the user sets `approved`; the main
@@ -404,6 +417,8 @@ Claude Code rows above (tool allowlists, hooks as the real limit, fresh context,
 |---|---|---|
 | Five SDD steps with separate agents; planner renamed to implementation-planner; tests from ACs, not code; traceability AC → task → test → commit; spec-creator and implementation-planner get `Agent` and delegate research to parallel researchers; spec-creator's `skills:` list | all SDD roles | Course lesson L05 "Spec-Driven Development on Full Harness" (PDF export, read 2026-12-09) |
 | Six clarification categories (data & loading, display & sorting, interactions, state & persistence, feedback, edge cases); feature spec template; provenance tags `reused / deterministic / new` | spec-creator | Course lesson L05 (a DevDigest working checklist, not part of EARS). The course's Ukrainian EARS triggers are replaced by English ones: specs are written in English (project decision) |
+| Plan-First vs full SDD scorecard; pre-planning spec checklist; when to update a spec vs only the plan; `Supersedes`; cross-model review with only the artifact + checklist; build cost vs runtime cost; research in `research.md` | `sdd-spec` skill, spec-creator, implementation-planner | Course lesson L05 (pages 8, 12, 17, 22, 24) |
+| UI state matrix, WCAG 2.2 AA checks | `ux-states-a11y` skill | [WCAG 2.2](https://www.w3.org/TR/WCAG22/); existing `@devdigest/ui` components (`client/src/vendor/ui`) |
 | EARS patterns: ubiquitous, event-driven, state-driven, unwanted behaviour, optional feature | spec-creator | Mavin et al., "Easy Approach to Requirements Syntax", IEEE RE'09 |
 | `tools:` listed → only those tools, so `Agent` must be listed explicitly to delegate | spec-creator, implementation-planner | [Claude Code: Subagents](https://code.claude.com/docs/en/sub-agents) |
 

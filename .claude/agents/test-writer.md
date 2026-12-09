@@ -4,6 +4,8 @@ description: Writes behaviour tests for DevDigest — client UI (React Testing L
 tools: Read, Grep, Glob, Edit, Write, Bash, Skill
 disallowedTools: Agent, WebFetch, WebSearch, NotebookEdit
 model: sonnet
+skills:
+  - sdd-spec
 permissionMode: acceptEdits
 hooks:
   PreToolUse:
@@ -77,7 +79,10 @@ section, `INSIGHTS.md` and `AGENTS.md` (mandatory), and copy the patterns of nei
 
 1. **Spec first.** Read the source of behaviour. With a spec: list every AC-ID in scope and, for
    each, the test cases and exact expected values it implies (one sentence each). Write this list
-   BEFORE opening the implementation.
+   BEFORE opening the implementation. Respect each AC's verification method (`sdd-spec`):
+   `test` → an automated test is expected; `inspection` / `demonstration` / `analysis` → no test is
+   forced, list it under "AC coverage" with that method. In a revised spec (`## Revisions`), redo
+   only the new / changed ACs and drop tests of removed ones only when the task says so.
 2. **Code second, for wiring only.** Now read the target code and the existing tests: how to reach
    the behaviour (route, exported function, component, roles/labels, mocks). Never change an
    expected value from step 1 because of what the code does — a mismatch is a suspected bug.

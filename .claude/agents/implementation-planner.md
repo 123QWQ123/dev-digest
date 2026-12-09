@@ -5,6 +5,8 @@ tools: Read, Grep, Glob, Bash, Write, Agent
 disallowedTools: Edit, NotebookEdit, WebSearch
 model: opus
 skills:
+  - sdd-spec
+  - ux-states-a11y
   - onion-architecture
   - frontend-architecture
 hooks:
@@ -54,6 +56,8 @@ Input: the path to the feature spec in `specs/` (written by spec-creator; header
 - the spec's `Status` is not `approved`;
 - the spec still contains `[NEEDS CLARIFICATION]`;
 - the spec has no acceptance criteria with IDs (`AC-<n>`);
+- the spec fails a line of section A of the preloaded `sdd-spec` review checklist
+  (`.claude/skills/sdd-spec/review-checklist.md`) — name the line and the AC;
 - the code contradicts the spec in a way that changes WHAT is built.
 
 Return ONLY:

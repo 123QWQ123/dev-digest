@@ -23,6 +23,11 @@ planner|Write|2|docs/plans/x.md
 # --- spec-creator
 spec-creator|Write|0|specs/2026-12-09-pr-brief.md
 spec-creator|Edit|0|specs/README.md
+spec-creator|Write|0|specs/2026-12-09-pr-brief.research.md
+spec-creator|Write|2|.claude/skills/sdd-spec/SKILL.md
+spec-creator|Bash|0|date +%F
+spec-creator|Bash|0|find server/src/modules/intent -name 'INSIGHTS*.md' -not -path '*/node_modules/*'
+spec-creator|Bash|0|git status --short
 spec-creator|Write|2|specs/sub/x.md
 spec-creator|Write|2|specs/../server/src/a.ts
 spec-creator|Write|2|server/specs/m5-x.md

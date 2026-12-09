@@ -4,6 +4,8 @@ description: Read-only verification that finished DevDigest code satisfies EVERY
 tools: Read, Grep, Glob, Bash
 disallowedTools: Write, Edit, NotebookEdit, Agent, WebFetch, WebSearch, Skill
 model: opus
+skills:
+  - sdd-spec
 hooks:
   PreToolUse:
     - matcher: "Bash|Write|Edit|MultiEdit|NotebookEdit"
@@ -52,8 +54,10 @@ reworded is still checked against the spec text.
 
 An AC is `met` only with BOTH:
 - **implementation** — `path:line` that produces the behaviour, and
-- **verification** — a test that asserts it (named test + run output) or, if no test is possible,
-  a demonstration you ran.
+- **verification** — by the AC's verification method (`sdd-spec`): `test` → a test that asserts it
+  (named test + run output); `inspection` → the `path:line` you read that proves it;
+  `demonstration` / `analysis` → the command you ran and its output. An AC with no method counts
+  as `test`.
 
 Implementation without a test → `partially met` ("no verification"). Fill the commit column from
 `git log --oneline <base>..HEAD -- <files of the task>`; uncommitted work → "working tree". An AC the spec or plan
