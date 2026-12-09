@@ -734,6 +734,7 @@ Sources: architecture-reviewer re-review (0 findings) · /code-review medium on 
   - RTL tests: React Query internals in `lib/hooks/context.test.tsx`, `document.querySelector` in `ProjectContextSection.test.tsx:80`, 9 tests in `ContextAttachTab.test.tsx`
   - `as unknown as Json[]` in `server/test/context-run.it.test.ts:165`; minors in `.devdigest/pr-self-review/report.md`
   - add `workflow-retro` to pr-self-review `notReviewSkills`
+  - PRSR re-run after R6-1: link the budget validation error to the input via `aria-describedby` (`SettingsProjectContext.tsx:61`); merge the R6-1 tests into one flow / MSW instead of hook mocks (`SettingsProjectContext.test.tsx`); `style={s.x}` vs Tailwind is a false positive (project-wide convention)
 
 ## Review round 5 (external cross-model review, 2026-12-09)
 round 5 start: 6355657
