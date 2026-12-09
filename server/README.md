@@ -82,6 +82,7 @@ flowchart TB
   end
   subgraph Intel["Repo intelligence"]
     repoIntel["repo-intel<br/>/repos/:id/index-state · /resync"]
+    context["context<br/>/repos/:id/context(/file) · /context/attachments/:kind/:ownerId"]
   end
   subgraph Platform["Platform"]
     settings["settings<br/>/settings · /providers"]
@@ -132,6 +133,26 @@ access. `/history` needs a GitHub token (without one: `status: "unavailable"`, `
 for 10 minutes per `(pr, head_sha)` and rate-limited to 30 requests per minute. The MCP tool `get_blast_radius`
 returns the same `/blast` map.
 
+### Project context routes
+
+`modules/context/routes.ts`; internals, run-time flow and security notes in
+[`modules/context/README.md`](./src/modules/context/README.md); behaviour in
+[`specs/2026-12-09-project-context.md`](../specs/2026-12-09-project-context.md).
+
+| Route | Body | Response |
+|-------|------|----------|
+| `GET /repos/:id/context` | — | `SpecFile[]`: path, size, tokens, type, `attached_to` (no content) |
+| `GET /repos/:id/context/file?path=` | — | `SpecFile` with `content` (full text) |
+| `GET /repos/:id/context/attachments/:kind/:ownerId` | — | `ContextAttachmentSet`: `items`, `total_tokens`, `budget`, `effective` (what a run would inject) |
+| `PUT /repos/:id/context/attachments/:kind/:ownerId` | `{ paths: string[] }` (max 1000, array order = order) | `ContextAttachmentSet` (replaces the set) |
+
+`:kind` is `agent` or `skill`. Errors: `404` unknown repo, agent or skill; `422` `repo_not_cloned`,
+`clone_unreadable`, `file_unreadable`; `400` `invalid_path` (path not a project document, or a
+duplicate in `PUT`). Contracts: `src/vendor/shared/contracts/platform.ts`.
+
+Settings key `project_context_budget` (via `GET/PUT /settings`): token budget for attached documents
+injected into a review, integer 0-100 000, default 8000, `0` injects none.
+
 ## Environment
 
 `server/.env` (copied from `.env.example`):
@@ -145,6 +166,7 @@ returns the same `/blast` map.
 | `EMBEDDINGS_ENABLED` | `false` | memory/RAG embeddings (OpenAI); off → **zero** OpenAI calls |
 | `REPO_INTEL_ENABLED` | `true` | repo skeleton + callers in the prompt; `false` → ripgrep-only |
 | `DEVDIGEST_CLONE_DIR` | `./clones` | imported-repo checkouts (git-ignored) |
+| `PROJECT_CONTEXT_ROOTS` | `specs,docs,insights` | Project Context: folder names (comma-separated, names not paths) searched for markdown at any depth; a value containing `/` or `\` fails startup |
 | `LOG_LEVEL` | `info` (`silent` in test) | pino level |
 | `NODE_ENV` | `development` | `test` → silent logs + global rate-limit disabled |
 
