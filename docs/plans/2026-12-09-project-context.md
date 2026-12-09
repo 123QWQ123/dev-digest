@@ -1,6 +1,6 @@
 # Development Plan: Project Context (attach repo docs to agents and skills, inject as `## Project context`)
 
-- Status: APPROVED        <!-- DRAFT → APPROVED (by user) → IN PROGRESS → DONE / BLOCKED -->
+- Status: IN PROGRESS        <!-- DRAFT → APPROVED (by user) → IN PROGRESS → DONE / BLOCKED -->
 - Revision: 2
 - Date: 2026-12-09
 - Modules: server | client | reviewer-core
@@ -596,3 +596,12 @@ If spec rev 2 renumbers nothing (the AC-IDs are stable) but rewords AC-1, AC-11 
 
 ## Implementation log
 <!-- filled by implementer -->
+- T1 ✅ 2026-12-09 — files: server/src/vendor/shared/contracts/{platform,trace}.ts, server/test/contracts.test.ts, client/src/vendor/shared (synced); verify: agent-check shared + server test related contracts.test.ts → pass; server full 368 passed, client typecheck pass
+
+## Run state
+- Commit policy: per group and fix round (no push)
+- Branch: chore/sdd-agents (user choice)
+- Base: 68306ee (feature diff base = plan commit; earlier branch commits are SDD tooling, not this feature)
+- Phase: implement
+- Round: 0 (max 2)
+- Groups: G0 ✅ (commit below) · G1 ⏳ · G2 ⏳

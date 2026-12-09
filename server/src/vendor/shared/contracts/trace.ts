@@ -38,6 +38,21 @@ export const ToolCall = z.object({
 });
 export type ToolCall = z.infer<typeof ToolCall>;
 
+export const ContextOwnerKind = z.enum(['agent', 'skill']);
+export type ContextOwnerKind = z.infer<typeof ContextOwnerKind>;
+
+export const ProjectContextStatus = z.enum(['included', 'over_budget', 'missing']);
+export type ProjectContextStatus = z.infer<typeof ProjectContextStatus>;
+
+/** One attached repo document as seen by a run: where it came from and whether it fit the budget. */
+export const ProjectContextEntry = z.object({
+  path: z.string(),
+  source: z.object({ kind: ContextOwnerKind, name: z.string() }),
+  tokens: z.number().int().nonnegative(),
+  status: ProjectContextStatus,
+});
+export type ProjectContextEntry = z.infer<typeof ProjectContextEntry>;
+
 export const PromptAssembly = z.object({
   system: z.string(),
   skills: z.string().nullish(),
@@ -57,6 +72,8 @@ export const PromptAssembly = z.object({
   skills_used: z
     .array(z.object({ id: z.string(), name: z.string(), version: z.number().int() }))
     .optional(),
+  /** Attached project-context documents with budget status; absent on older traces / when none attached. */
+  project_context: z.array(ProjectContextEntry).optional(),
 });
 export type PromptAssembly = z.infer<typeof PromptAssembly>;
 
