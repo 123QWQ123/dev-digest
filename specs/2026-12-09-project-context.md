@@ -47,7 +47,8 @@ check which document text the model actually received.
 
 ### Catalog (Project Context page)
 - **AC-1** (verify: test) WHEN `GET /repos/:id/context` is called for a repo with a local clone, the
-  endpoint shall return every file in the clone that matches the configured search glob (default
+  endpoint shall return every `*.md` file in the clone that lies, at any depth, inside a folder named
+  after one of the configured search roots (default `specs`, `docs`, `insights`, i.e. the glob
   `**/{specs,docs,insights}/**/*.md`). Each entry has its path relative to the repo root, size in
   bytes, token count and type. Files under `.git/`, `node_modules/` and `vendor/` are excluded. The
   list is sorted by path, ascending.
@@ -81,6 +82,9 @@ check which document text the model actually received.
 - **AC-11** (verify: test) IF an attached path no longer exists in the clone, THEN the Context tab
   shall show that attachment with a "missing" marker and a Remove action, and the attachment shall not
   count towards the token total.
+- **AC-21** (verify: test) IF saving an attachment set fails (network error or non-2xx response), THEN
+  the Context tab shall restore the ticks and order that were saved before the change, and it shall
+  show an error message (message key `context.attach.saveError`).
 
 ### Injection at run time
 - **AC-12** (verify: test) WHEN a review run starts for a PR of repo R, the prompt's
@@ -89,8 +93,10 @@ check which document text the model actually received.
   effective skill (link enabled AND skill enabled), in the agent's skill order. A path that appears
   more than once is included only at its first position.
 - **AC-13** (verify: test) IF the effective documents' total exceeds the workspace budget (Settings,
-  default 8 000 tokens), THEN the run shall include documents in order while the running total fits,
-  and it shall drop each document that does not fit (reason `over_budget`).
+  default 8 000 tokens), THEN the run shall walk the documents in order, include each one whose tokens
+  fit in the remaining budget, and drop each one that does not fit with reason `over_budget`, then
+  continue with the next document (e.g. budget 8 000, documents 5 000 / 4 000 / 2 000 → included /
+  over_budget / included).
 - **AC-14** (verify: test) IF an attached document is missing or unreadable when the run starts, THEN
   the run shall continue without it (reason `missing`) and shall not fail.
 - **AC-15** (verify: test) Each injected document shall be wrapped as untrusted data with its repo
@@ -133,16 +139,23 @@ check which document text the model actually received.
 - Symlinked `.md` pointing outside the clone → not listed and not readable (see Security).
 - Non-UTF-8 / binary content with `.md` extension → listed with token count 0 and status `missing` at
   run time.
+- Document larger than 2 MB → listed with token count 0 and not read; status `missing` at run time.
+- Path containing `"`, `<`, `>` or `&` → escaped in the untrusted block's label, so it cannot close or
+  forge a delimiter (AC-15).
+- Saving an attachment set that still contains a path missing from the clone (AC-11) → the save keeps
+  that path; only paths that were never attached must be in the AC-1 listing. Removing one missing
+  attachment never fails the save of the rest.
 - Context tab opened with no repo selected → prompt to select a repo, no list.
 - Old traces written before this feature → no section (field absent), no error.
 
 ## Module interaction
-- client: Project Context page `/repos/[repoId]/context` (sidebar key `context` already routed);
+- client: Project Context page `/repos/[repoId]/context` with a new "Project Context" sidebar item in
+  the WORKSPACE group (only the active-key mapping exists today, not the item);
   new **Context** tab in the agent editor (next to Config / Skills / Stats) and in the skill editor
-  (next to Config / Preview / Versions); budget field in Settings; new section in the RunTraceDrawer
+  (next to Config / Preview / Versions); budget field in a new Settings section "Review"; new section in the RunTraceDrawer
   Prompt assembly.
-- server: new `context` module. The search glob is server configuration (constant/env), default
-  `**/{specs,docs,insights}/**/*.md`.
+- server: new `context` module. The search roots are server configuration: env
+  `PROJECT_CONTEXT_ROOTS` (comma-separated folder names), default `specs,docs,insights`.
   - `GET /repos/:id/context`: list. Reuses the pre-declared `SpecFile` contract, extended with `tokens`
     and `type`.
   - `GET /repos/:id/context/file?path=`: full text.
@@ -234,12 +247,21 @@ flowchart LR
 | The executor injects no specs today (`specs_read: []`) | `server/src/modules/reviews/run-executor.ts:333` |
 | A `SpecFile` contract and client hooks for `GET /repos/:id/context` are pre-declared, but no server route or page exists | `server/src/vendor/shared/contracts/platform.ts:257`, `client/src/lib/hooks/core.ts:124`, `client/src/app/repos/[repoId]/` (only `conventions`, `pulls`) |
 | Skills reach the prompt only via the effective set (link AND skill enabled) | `server/src/modules/reviews/run-executor.ts:197`, server/INSIGHTS.md 2026-11-27 |
+| The sidebar has no "Project Context" item yet; only the active-key mapping for `/context` exists | `client/src/vendor/ui/nav.ts:21-35`, `client/src/components/app-shell/helpers.ts:30` |
 | Trace UI already renders a `specs` block in Prompt assembly with tokens | `client/src/app/repos/[repoId]/pulls/[number]/_components/RunTraceDrawer/_components/TraceBody/TraceBody.tsx:107` |
 
 ## [NEEDS CLARIFICATION]
 | # | Category | Question | Blocks |
 |---|---|---|---|
 | — | — | none open (repo scoping, page role, discovery scope and budget answered by the user 2026-12-09) | — |
+
+## Revisions
+- rev 2 (2026-12-09): after the implementation-planner review, decided with the user. AC-1 now names
+  configured search roots (env `PROJECT_CONTEXT_ROOTS`) instead of a free glob. AC-13 is reworded as
+  skip-and-continue. The sidebar fact is corrected, and the budget lives in a Settings section
+  "Review". New edge cases: file > 2 MB, escaped path label, save keeps missing attached paths.
+  AC-21 added: the failure sibling of AC-6 / AC-7 (failed save → rollback + error message).
+  Behaviour was confirmed by the user, so the status stays `approved`.
 
 ## Sources
 - L05 lab step 2: recursive reader over `specs/ docs/ insights/` with configurable roots and
