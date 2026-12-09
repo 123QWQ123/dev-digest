@@ -1,0 +1,162 @@
+import { and, asc, eq, inArray, or } from 'drizzle-orm';
+import type { ContextOwnerKind } from '@devdigest/shared';
+import type { Db } from '../../db/client.js';
+import * as t from '../../db/schema.js';
+import type { RepoRow } from '../../db/rows.js';
+
+export type { RepoRow };
+
+export interface OwnerRef {
+  kind: ContextOwnerKind;
+  id: string;
+}
+
+export interface OwnerInfo extends OwnerRef {
+  name: string;
+}
+
+/** One saved attachment of an owner (agent or skill), in position order. */
+export interface AttachmentRow {
+  agentId: string | null;
+  skillId: string | null;
+  path: string;
+  position: number;
+}
+
+/** Which owners reference a path (for the catalog's "attached to" column). */
+export interface AttachedToRow {
+  path: string;
+  kind: ContextOwnerKind;
+  id: string;
+  name: string;
+}
+
+/**
+ * Data access for `project_context_attachments`. Every query is scoped by workspace_id;
+ * owners (agents / skills) are verified against the workspace before any write.
+ */
+export class ContextRepository {
+  constructor(private db: Db) {}
+
+  async findRepo(workspaceId: string, repoId: string): Promise<RepoRow | undefined> {
+    const [repo] = await this.db
+      .select()
+      .from(t.repos)
+      .where(and(eq(t.repos.workspaceId, workspaceId), eq(t.repos.id, repoId)));
+    return repo;
+  }
+
+  /** The agent / skill if it exists in the workspace. */
+  async ownerInWorkspace(workspaceId: string, kind: ContextOwnerKind, id: string): Promise<OwnerInfo | undefined> {
+    if (kind === 'agent') {
+      const [row] = await this.db
+        .select({ id: t.agents.id, name: t.agents.name })
+        .from(t.agents)
+        .where(and(eq(t.agents.workspaceId, workspaceId), eq(t.agents.id, id)));
+      return row ? { kind, id: row.id, name: row.name } : undefined;
+    }
+    const [row] = await this.db
+      .select({ id: t.skills.id, name: t.skills.name })
+      .from(t.skills)
+      .where(and(eq(t.skills.workspaceId, workspaceId), eq(t.skills.id, id)));
+    return row ? { kind, id: row.id, name: row.name } : undefined;
+  }
+
+  private ownerCond(owner: OwnerRef) {
+    return owner.kind === 'agent'
+      ? eq(t.projectContextAttachments.agentId, owner.id)
+      : eq(t.projectContextAttachments.skillId, owner.id);
+  }
+
+  /** Attached paths of one owner for the repo, in saved order. */
+  async listAttachments(workspaceId: string, repoId: string, owner: OwnerRef): Promise<string[]> {
+    const rows = await this.db
+      .select({ path: t.projectContextAttachments.path })
+      .from(t.projectContextAttachments)
+      .where(
+        and(
+          eq(t.projectContextAttachments.workspaceId, workspaceId),
+          eq(t.projectContextAttachments.repoId, repoId),
+          this.ownerCond(owner),
+        ),
+      )
+      .orderBy(asc(t.projectContextAttachments.position));
+    return rows.map((r) => r.path);
+  }
+
+  /** Replace the owner's set for the repo with `paths` (array order = position), atomically. */
+  async replaceAttachments(workspaceId: string, repoId: string, owner: OwnerRef, paths: string[]): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      await tx
+        .delete(t.projectContextAttachments)
+        .where(
+          and(
+            eq(t.projectContextAttachments.workspaceId, workspaceId),
+            eq(t.projectContextAttachments.repoId, repoId),
+            this.ownerCond(owner),
+          ),
+        );
+      if (paths.length === 0) return;
+      await tx.insert(t.projectContextAttachments).values(
+        paths.map((path, position) => ({
+          workspaceId,
+          repoId,
+          agentId: owner.kind === 'agent' ? owner.id : null,
+          skillId: owner.kind === 'skill' ? owner.id : null,
+          path,
+          position,
+        })),
+      );
+    });
+  }
+
+  /** Attachments of an agent and of a set of skills for the repo (all in one query). */
+  async attachmentsForOwners(
+    workspaceId: string,
+    repoId: string,
+    agentId: string | null,
+    skillIds: string[],
+  ): Promise<AttachmentRow[]> {
+    const conds = [];
+    if (agentId) conds.push(eq(t.projectContextAttachments.agentId, agentId));
+    if (skillIds.length > 0) conds.push(inArray(t.projectContextAttachments.skillId, skillIds));
+    if (conds.length === 0) return [];
+    return this.db
+      .select({
+        agentId: t.projectContextAttachments.agentId,
+        skillId: t.projectContextAttachments.skillId,
+        path: t.projectContextAttachments.path,
+        position: t.projectContextAttachments.position,
+      })
+      .from(t.projectContextAttachments)
+      .where(
+        and(
+          eq(t.projectContextAttachments.workspaceId, workspaceId),
+          eq(t.projectContextAttachments.repoId, repoId),
+          or(...conds),
+        ),
+      )
+      .orderBy(asc(t.projectContextAttachments.position));
+  }
+
+  /** Every (path, owner) attachment of the repo with the owner's name. */
+  async attachedTo(workspaceId: string, repoId: string): Promise<AttachedToRow[]> {
+    const a = t.projectContextAttachments;
+    const [agentRows, skillRows] = await Promise.all([
+      this.db
+        .select({ path: a.path, id: t.agents.id, name: t.agents.name })
+        .from(a)
+        .innerJoin(t.agents, eq(a.agentId, t.agents.id))
+        .where(and(eq(a.workspaceId, workspaceId), eq(a.repoId, repoId))),
+      this.db
+        .select({ path: a.path, id: t.skills.id, name: t.skills.name })
+        .from(a)
+        .innerJoin(t.skills, eq(a.skillId, t.skills.id))
+        .where(and(eq(a.workspaceId, workspaceId), eq(a.repoId, repoId))),
+    ]);
+    return [
+      ...agentRows.map((r) => ({ ...r, kind: 'agent' as const })),
+      ...skillRows.map((r) => ({ ...r, kind: 'skill' as const })),
+    ];
+  }
+}

@@ -6,6 +6,7 @@ import type { ReviewRepository } from './repository.js';
 import { type ReviewDto, type ReviewDtoFinding } from './helpers.js';
 import { ReviewRunExecutor, type Logger } from './run-executor.js';
 import type { IntentService } from '../intent/index.js';
+import type { ProjectContextResolver } from '../context/index.js';
 import { actOnFinding as actOnFindingImpl } from './findings.js';
 import { reviewToDto } from './helpers.js';
 
@@ -41,10 +42,11 @@ export class ReviewService {
     private container: ReviewServiceDeps,
     repo: ReviewRepository,
     intent: Pick<IntentService, 'getOrDerive'>,
+    projectContext: ProjectContextResolver,
   ) {
     this.repo = repo;
     this.agents = container.agentsRepo;
-    this.executor = new ReviewRunExecutor(container, this.repo, this.agents, intent);
+    this.executor = new ReviewRunExecutor(container, this.repo, this.agents, intent, projectContext);
   }
 
   // ===========================================================================

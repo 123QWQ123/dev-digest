@@ -12,6 +12,7 @@ import { REVIEW_STRATEGY } from './constants.js';
 import { promptTokens, taskLine } from './helpers.js';
 import { loadDiff } from '../_shared/diff-loader.js';
 import type { IntentOutcome, IntentService } from '../intent/index.js';
+import type { ProjectContextResolver } from '../context/index.js';
 
 /** Thrown by a run when the user cancels it mid-flight (between map files). */
 export class RunCancelledError extends Error {
@@ -50,6 +51,7 @@ export class ReviewRunExecutor {
     private repo: ReviewRepository,
     private agents: Container['agentsRepo'],
     private intent: Pick<IntentService, 'getOrDerive'>,
+    private projectContext: ProjectContextResolver,
   ) {}
 
   /**
@@ -203,6 +205,25 @@ export class ReviewRunExecutor {
         );
       }
 
+      // Project Context: documents attached to this agent (and its effective skills) for this
+      // repo, within the workspace budget. The resolver never throws; a failure = no context.
+      const projectContext = await this.projectContext(
+        workspaceId,
+        pull.repoId,
+        agent.id,
+        skills.map((l) => ({ id: l.skill.id, name: l.skill.name })),
+      );
+      if (projectContext.error) {
+        runLog.info(`Project context unavailable, continuing without it: ${projectContext.error}`);
+      } else if (projectContext.entries.length > 0) {
+        const over = projectContext.entries.filter((e) => e.status === 'over_budget').length;
+        const missing = projectContext.entries.filter((e) => e.status === 'missing').length;
+        runLog.info(
+          `Project context: ${projectContext.included.length} included, ${over + missing} dropped ` +
+            `(${over} over budget, ${missing} missing), ${projectContext.totalTokens} tokens`,
+        );
+      }
+
       // ---- Engine: assemble → single-pass → grounding -----------------------
       // The pure review pipeline lives in @devdigest/reviewer-core (shared with
       // the CI runner). The service owns only I/O: repo-intel context resolution
@@ -222,6 +243,10 @@ export class ReviewRunExecutor {
         ...(repoMap ? { repoMap } : {}),
         ...(skills.length > 0
           ? { skills: skills.map((l) => formatSkill(l.skill.name, l.skill.body)) }
+          : {}),
+        // Attached project documents (untrusted, one block per path); omitted when none made it in.
+        ...(projectContext.included.length > 0
+          ? { specs: projectContext.included.map((d) => ({ label: d.path, content: d.content })) }
           : {}),
         // PR author's description/body — untrusted; assemblePrompt wraps +
         // truncates it. Omitted when the PR has no body.
@@ -299,6 +324,7 @@ export class ReviewRunExecutor {
         },
         prompt_assembly: {
           ...outcome.assembly,
+          ...(projectContext.entries.length > 0 ? { project_context: projectContext.entries } : {}),
           skills_used: skills.map((l) => ({
             id: l.skill.id,
             name: l.skill.name,
@@ -330,7 +356,7 @@ export class ReviewRunExecutor {
         })),
         raw_output: outcome.raw,
         memory_pulled: [],
-        specs_read: [],
+        specs_read: projectContext.included.map((d) => d.path),
         // Persisted log = the run's FULL event buffer (incl. shared pre-work:
         // diff load + intent), not just events recorded inside this method.
         log: runLog.logFor(runId),

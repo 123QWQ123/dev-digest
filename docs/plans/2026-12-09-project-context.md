@@ -1,6 +1,6 @@
 # Development Plan: Project Context (attach repo docs to agents and skills, inject as `## Project context`)
 
-- Status: IN PROGRESS        <!-- DRAFT → APPROVED (by user) → IN PROGRESS → DONE / BLOCKED -->
+- Status: DONE        <!-- DRAFT → APPROVED (by user) → IN PROGRESS → DONE / BLOCKED -->
 - Revision: 2
 - Date: 2026-12-09
 - Modules: server | client | reviewer-core
@@ -598,10 +598,29 @@ If spec rev 2 renumbers nothing (the AC-IDs are stable) but rewords AC-1, AC-11 
 <!-- filled by implementer -->
 - T1 ✅ 2026-12-09 — files: server/src/vendor/shared/contracts/{platform,trace}.ts, server/test/contracts.test.ts, client/src/vendor/shared (synced); verify: agent-check shared + server test related contracts.test.ts → pass; server full 368 passed, client typecheck pass
 
+- T2 ✅ 2026-12-09 — files: reviewer-core/src/{prompt,index}.ts, reviewer-core/src/review/run.ts, reviewer-core/test/prompt.test.ts, server/src/platform/prompt.ts (re-export type), server/test/prompt-{structured,callers}.test.ts (specs type); verify: agent-check reviewer-core → typecheck + 65 passed
+
+- T3 ✅ 2026-12-09 — files: server/src/db/schema/context.ts, server/src/db/migrations/0018_odd_meteorite.sql + meta (generated; NULLS NOT DISTINCT emitted natively); verify: agent-check server typecheck → pass
+- T8 ✅ 2026-12-09 — files: client/src/lib/hooks/{context,core,index,keys,keys.test}.ts, client/src/lib/{project-context,types}.ts; verify: agent-check client test related (keys) → pass, client typecheck pass
+
+- T4 ✅ 2026-12-09 — files: server/src/modules/context/ports.ts, server/src/adapters/docs/index.ts, server/src/adapters/mocks.ts, server/src/platform/{config,container}.ts, server/test/docs-source.test.ts; verify: agent-check server test docs-source → 7 passed; arch + typecheck pass
+
+- T5 ✅ 2026-12-09 — files: server/src/modules/context/{domain,constants}.ts, server/test/context-domain.test.ts; verify: agent-check server test context-domain → 8 passed; arch pass
+- T9 ✅ 2026-12-09 — files: client/src/components/project-context/** (DocTypeBadge, DocPreviewModal, ContextAttachTab + AttachRow + tests), client/messages/en/context.json (rewritten); verify: agent-check client test ContextAttachTab DocPreviewModal → 15 passed, typecheck pass
+- T10 ✅ 2026-12-09 — files: client/src/app/agents/[id]/_components/AgentEditor/{constants.ts,AgentEditor.tsx,AgentEditor.test.tsx}, client/src/app/skills/_components/SkillsView/{constants.ts,_components/SkillDetail/SkillDetail.tsx,SkillDetail.test.tsx (new)}, messages/en/{agents,skills}.json; verify: agent-check client test AgentEditor SkillDetail → 13 passed
+- T11 ✅ 2026-12-09 — files: client/src/app/repos/[repoId]/context/{page.tsx,_components/ContextCatalog/*}, client/src/vendor/ui/nav.ts (NAV item; also the `review` settings section for T12); verify: agent-check client test ContextCatalog → 3 passed, typecheck pass
+
+- T6 ✅ 2026-12-09 — files: server/src/modules/context/{repository,service,routes,compose,index,helpers}.ts, server/src/modules/index.ts, server/src/modules/settings/{compose,index}.ts, server/test/context.it.test.ts; verify: agent-check server test context.it.test.ts → 16 passed; typecheck + arch pass
+- T12 ✅ 2026-12-09 — files: client/src/app/settings/[section]/_components/SettingsView/{SettingsView.tsx,constants.ts,_components/SettingsProjectContext/*}, client/messages/en/settings.json (nav.ts section added in T11); verify: agent-check client test SettingsProjectContext → 3 passed, typecheck pass
+- T13 ✅ 2026-12-09 — files: client/.../RunTraceDrawer/{helpers.ts,helpers.test.ts (new),_components/ProjectContextSection/*,_components/TraceBody/TraceBody.tsx}, client/messages/en/runs.json; verify: agent-check client test ProjectContextSection → 5 passed; final `agent-check client` → typecheck, lint, 217 tests, arch all green
+
+- T7 ✅ 2026-12-09 — files: server/src/modules/reviews/{run-executor,service,compose}.ts, server/test/context-run.it.test.ts; verify: agent-check server → typecheck, 383 unit passed, arch; context-run.it 9 passed; context.it 16, skills.it 7, reviews.it 10 passed
+- G1 timings (NFR, analysis): list of 500 x ~10 KB md files cold 415 ms / warm 8 ms; resolveForRun with 10 attached docs 6 ms
+
 ## Run state
 - Commit policy: per group and fix round (no push)
 - Branch: chore/sdd-agents (user choice)
 - Base: 68306ee (feature diff base = plan commit; earlier branch commits are SDD tooling, not this feature)
-- Phase: implement
-- Round: 0 (max 2)
-- Groups: G0 ✅ (commit below) · G1 ⏳ · G2 ⏳
+- Phase: review
+- Round: 1 (max 2)
+- Groups: G0 ✅ e44fe11 · G2 ✅ 6d9fbce · G1 ✅ (next commit)

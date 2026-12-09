@@ -1,2 +1,7 @@
 /** Public surface of the settings module for other modules. */
-export { createFeatureModelResolver, type FeatureModelResolver } from './compose.js';
+export {
+  createFeatureModelResolver,
+  createProjectContextBudgetReader,
+  type FeatureModelResolver,
+  type ProjectContextBudgetReader,
+} from './compose.js';

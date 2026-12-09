@@ -127,6 +127,13 @@
       "when": 1796294328159,
       "tag": "0017_sudden_kabuki",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796840600308,
+      "tag": "0018_odd_meteorite",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,266 @@
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { eq } from 'drizzle-orm';
+import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { startPg, dockerAvailable, type PgFixture } from './helpers/pg.js';
+import { buildApp } from '../src/app.js';
+import { loadConfig } from '../src/platform/config.js';
+import { seed } from '../src/db/seed.js';
+import * as t from '../src/db/schema.js';
+
+const hasDocker = await dockerAvailable();
+const d = hasDocker ? describe : describe.skip;
+
+type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+/**
+ * Project Context API (real Postgres, real fs adapter over a temp clone): listing, file read,
+ * attachment sets for agents and skills, budget view, and the traversal / tenancy guards.
+ */
+d('Project Context API (Testcontainers pg)', () => {
+  let pg: PgFixture;
+  let workspaceId: string;
+  let clone: string;
+  let repoId: string;
+  let uncloned: string;
+  let agentId: string;
+  let skillId: string;
+
+  beforeAll(async () => {
+    pg = await startPg();
+    ({ workspaceId } = await seed(pg.handle.db));
+    clone = await mkdtemp(join(tmpdir(), 'ctx-clone-'));
+    for (const dir of ['specs', 'docs/adr', 'insights', 'node_modules/x/docs']) {
+      await mkdir(join(clone, dir), { recursive: true });
+    }
+    await writeFile(join(clone, 'specs/a.md'), '# Spec A\nAlpha text.');
+    await writeFile(join(clone, 'docs/adr/b.md'), '# ADR B\n' + 'word '.repeat(200));
+    await writeFile(join(clone, 'insights/c.md'), '# Insight C');
+    await writeFile(join(clone, 'README.md'), '# not a context doc');
+    await writeFile(join(clone, 'node_modules/x/docs/z.md'), '# vendored');
+
+    const db = pg.handle.db;
+    const [repo] = await db
+      .insert(t.repos)
+      .values({ workspaceId, owner: 'acme', name: 'ctx', fullName: 'acme/ctx', clonePath: clone })
+      .returning();
+    repoId = repo!.id;
+    const [bare] = await db
+      .insert(t.repos)
+      .values({ workspaceId, owner: 'acme', name: 'bare', fullName: 'acme/bare' })
+      .returning();
+    uncloned = bare!.id;
+
+    const app = await makeApp();
+    agentId = (
+      await app.inject({
+        method: 'POST',
+        url: '/agents',
+        payload: { name: 'Ctx Agent', provider: 'openai', model: 'gpt-4.1', system_prompt: 'x' },
+      })
+    ).json().id;
+    skillId = (
+      await app.inject({
+        method: 'POST',
+        url: '/skills',
+        payload: { name: 'ctx-skill', description: 'Use when testing.', type: 'rubric', body: '# s' },
+      })
+    ).json().id;
+  });
+
+  afterAll(async () => {
+    await pg?.stop();
+    if (clone) await rm(clone, { recursive: true, force: true });
+  });
+
+  function makeApp() {
+    return buildApp({
+      config: loadConfig({ ...process.env, NODE_ENV: 'test' } as NodeJS.ProcessEnv),
+      db: pg.handle.db,
+    });
+  }
+
+  const attUrl = (kind: string, id: string, repo = repoId) => `/repos/${repo}/context/attachments/${kind}/${id}`;
+  const put = (app: Awaited<ReturnType<typeof makeApp>>, kind: string, id: string, paths: string[]) =>
+    app.inject({ method: 'PUT', url: attUrl(kind, id), payload: { paths } });
+
+  it('AC-1: GET /repos/:id/context lists path, size, tokens, type sorted by path', async () => {
+    const app = await makeApp();
+    const res = await app.inject({ method: 'GET', url: `/repos/${repoId}/context` });
+    expect(res.statusCode).toBe(200);
+    const docs = res.json() as Json[];
+    expect(docs.map((x) => x.path)).toEqual(['docs/adr/b.md', 'insights/c.md', 'specs/a.md']);
+    for (const x of docs) {
+      expect(x.size).toBeGreaterThan(0);
+      expect(x.tokens).toBeGreaterThan(0);
+      expect(x.content).toBeUndefined();
+    }
+  });
+
+  it('AC-2: type is the nearest specs/docs/insights ancestor', async () => {
+    const docs = (await (await makeApp()).inject({ method: 'GET', url: `/repos/${repoId}/context` })).json() as Json[];
+    expect(Object.fromEntries(docs.map((x) => [x.path, x.type]))).toEqual({
+      'docs/adr/b.md': 'docs',
+      'insights/c.md': 'insights',
+      'specs/a.md': 'specs',
+    });
+  });
+
+  it('AC-4: GET /repos/:id/context/file returns full text', async () => {
+    const res = await (await makeApp()).inject({ method: 'GET', url: `/repos/${repoId}/context/file?path=specs/a.md` });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ path: 'specs/a.md', content: '# Spec A\nAlpha text.', type: 'specs' });
+    expect(res.json().tokens).toBeGreaterThan(0);
+  });
+
+  it('GET file: traversal, absolute, non-listed and vendored paths → 400', async () => {
+    const app = await makeApp();
+    for (const p of ['../../etc/passwd', '/abs.md', 'README.md', 'node_modules/x/docs/z.md', 'specs/missing.md']) {
+      const res = await app.inject({ method: 'GET', url: `/repos/${repoId}/context/file?path=${encodeURIComponent(p)}` });
+      expect(res.statusCode, p).toBe(400);
+    }
+    const res = await app.inject({ method: 'GET', url: `/repos/${repoId}/context/file` });
+    expect(res.statusCode).toBeGreaterThanOrEqual(400);
+  });
+
+  it('GET list/file/attachments for an unknown repo → 404', async () => {
+    const app = await makeApp();
+    const ghost = '00000000-0000-4000-8000-000000000000';
+    expect((await app.inject({ method: 'GET', url: `/repos/${ghost}/context` })).statusCode).toBe(404);
+  });
+
+  it('AC-5: repo without clone → 422 repo_not_cloned', async () => {
+    const app = await makeApp();
+    const res = await app.inject({ method: 'GET', url: `/repos/${uncloned}/context` });
+    expect(res.statusCode).toBe(422);
+    expect(res.json().error.code).toBe('repo_not_cloned');
+    const att = await app.inject({ method: 'GET', url: attUrl('agent', agentId, uncloned) });
+    expect(att.statusCode).toBe(422);
+  });
+
+  it('AC-6: PUT agent attachments then GET returns the same ordered set', async () => {
+    const app = await makeApp();
+    const paths = ['specs/a.md', 'docs/adr/b.md'];
+    const res = await put(app, 'agent', agentId, paths);
+    expect(res.statusCode).toBe(200);
+    const get = (await app.inject({ method: 'GET', url: attUrl('agent', agentId) })).json();
+    expect(get.items.map((i: Json) => i.path)).toEqual(paths);
+    expect(get.owner).toMatchObject({ kind: 'agent', id: agentId, name: 'Ctx Agent' });
+    expect(get.items[0]).toMatchObject({ missing: false, type: 'specs' });
+    expect(get.total_tokens).toBe(get.items[0].tokens + get.items[1].tokens);
+  });
+
+  it('AC-8: saved order is the PUT order', async () => {
+    const app = await makeApp();
+    await put(app, 'agent', agentId, ['docs/adr/b.md', 'insights/c.md', 'specs/a.md']);
+    const get = (await app.inject({ method: 'GET', url: attUrl('agent', agentId) })).json();
+    expect(get.items.map((i: Json) => i.path)).toEqual(['docs/adr/b.md', 'insights/c.md', 'specs/a.md']);
+    await put(app, 'agent', agentId, ['specs/a.md', 'docs/adr/b.md']);
+  });
+
+  it('AC-3: list carries attached_to names for this repo', async () => {
+    const app = await makeApp();
+    await put(app, 'skill', skillId, ['specs/a.md']);
+    const docs = (await app.inject({ method: 'GET', url: `/repos/${repoId}/context` })).json() as Json[];
+    const a = docs.find((x) => x.path === 'specs/a.md')!;
+    expect(a.attached_to.map((o: Json) => [o.kind, o.name]).sort()).toEqual([
+      ['agent', 'Ctx Agent'],
+      ['skill', 'ctx-skill'],
+    ]);
+    expect(docs.find((x) => x.path === 'insights/c.md')!.attached_to).toEqual([]);
+  });
+
+  it('AC-7: PUT skill attachments does not bump skill version', async () => {
+    const app = await makeApp();
+    const before = (await app.inject({ method: 'GET', url: `/skills/${skillId}` })).json().version;
+    const res = await put(app, 'skill', skillId, ['specs/a.md', 'insights/c.md']);
+    expect(res.statusCode).toBe(200);
+    const after = (await app.inject({ method: 'GET', url: `/skills/${skillId}` })).json().version;
+    expect(after).toBe(before);
+  });
+
+  it('PUT: a path outside the listing → 400; duplicate paths → 400; unknown owner → 404', async () => {
+    const app = await makeApp();
+    expect((await put(app, 'agent', agentId, ['README.md'])).statusCode).toBe(400);
+    expect((await put(app, 'agent', agentId, ['../../etc/passwd'])).statusCode).toBe(400);
+    expect((await put(app, 'agent', agentId, ['specs/a.md', 'specs/a.md'])).statusCode).toBe(400);
+    const ghost = '00000000-0000-4000-8000-000000000000';
+    expect((await put(app, 'agent', ghost, ['specs/a.md'])).statusCode).toBe(404);
+    expect((await put(app, 'skill', ghost, [])).statusCode).toBe(404);
+  });
+
+  it("PUT: another workspace's skill → 404", async () => {
+    const db = pg.handle.db;
+    const [ws2] = await db.insert(t.workspaces).values({ name: 'other' }).returning();
+    const [foreign] = await db
+      .insert(t.skills)
+      .values({ workspaceId: ws2!.id, name: 'foreign', description: 'd', type: 'rubric', source: 'manual', body: 'b' })
+      .returning();
+    const res = await put(await makeApp(), 'skill', foreign!.id, ['specs/a.md']);
+    expect(res.statusCode).toBe(404);
+  });
+
+  it('AC-10: attachment view returns budget and effective statuses', async () => {
+    const app = await makeApp();
+    await put(app, 'agent', agentId, ['specs/a.md', 'docs/adr/b.md']);
+    const docs = (await app.inject({ method: 'GET', url: `/repos/${repoId}/context` })).json() as Json[];
+    const tokA = docs.find((x) => x.path === 'specs/a.md')!.tokens;
+    expect((await app.inject({ method: 'PUT', url: '/settings', payload: { project_context_budget: tokA } })).statusCode).toBe(200);
+    const set = (await app.inject({ method: 'GET', url: attUrl('agent', agentId) })).json();
+    expect(set.budget).toBe(tokA);
+    expect(set.effective.map((e: Json) => [e.path, e.status])).toEqual([
+      ['specs/a.md', 'included'],
+      ['docs/adr/b.md', 'over_budget'],
+    ]);
+    await app.inject({ method: 'PUT', url: '/settings', payload: { project_context_budget: 8000 } });
+    expect((await app.inject({ method: 'GET', url: attUrl('agent', agentId) })).json().budget).toBe(8000);
+  });
+
+  it('AC-16: PUT /settings accepts 0 and 100000, rejects -1, 100001, 1.5', async () => {
+    const app = await makeApp();
+    const send = (v: number) => app.inject({ method: 'PUT', url: '/settings', payload: { project_context_budget: v } });
+    expect((await send(0)).statusCode).toBe(200);
+    expect((await send(100000)).statusCode).toBe(200);
+    for (const bad of [-1, 100001, 1.5]) {
+      const res = await send(bad);
+      expect(res.statusCode, String(bad)).toBeGreaterThanOrEqual(400);
+      expect(res.statusCode).toBeLessThan(500);
+    }
+    await send(8000);
+  });
+
+  it('AC-11: attached path gone from clone → missing, 0 tokens; PUT keeps it', async () => {
+    const app = await makeApp();
+    await writeFile(join(clone, 'specs/temp.md'), '# temp doc');
+    await put(app, 'agent', agentId, ['specs/a.md', 'specs/temp.md']);
+    await rm(join(clone, 'specs/temp.md'));
+    const set = (await app.inject({ method: 'GET', url: attUrl('agent', agentId) })).json();
+    const gone = set.items.find((i: Json) => i.path === 'specs/temp.md');
+    expect(gone).toMatchObject({ missing: true, tokens: 0, type: null });
+    expect(set.total_tokens).toBe(set.items.find((i: Json) => i.path === 'specs/a.md').tokens);
+    expect(set.effective.find((e: Json) => e.path === 'specs/temp.md').status).toBe('missing');
+    const again = await put(app, 'agent', agentId, ['specs/temp.md', 'specs/a.md']);
+    expect(again.statusCode).toBe(200);
+    expect(again.json().items.map((i: Json) => i.path)).toEqual(['specs/temp.md', 'specs/a.md']);
+    // A path never attached and not in the listing is still refused.
+    expect((await put(app, 'agent', agentId, ['specs/never.md'])).statusCode).toBe(400);
+    await put(app, 'agent', agentId, ['specs/a.md']);
+  });
+
+  it('cascade on delete: deleting the agent removes its attachment rows', async () => {
+    const app = await makeApp();
+    const agent = (
+      await app.inject({
+        method: 'POST',
+        url: '/agents',
+        payload: { name: 'Doomed', provider: 'openai', model: 'gpt-4.1', system_prompt: 'x' },
+      })
+    ).json();
+    await put(app, 'agent', agent.id, ['specs/a.md']);
+    const rows = () => pg.handle.db.select().from(t.projectContextAttachments).where(eq(t.projectContextAttachments.agentId, agent.id));
+    expect(await rows()).toHaveLength(1);
+    expect((await app.inject({ method: 'DELETE', url: `/agents/${agent.id}` })).statusCode).toBeLessThan(300);
+    expect(await rows()).toHaveLength(0);
+  });
+});

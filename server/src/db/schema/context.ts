@@ -9,9 +9,14 @@ import {
   vector,
   index,
   uniqueIndex,
+  unique,
+  check,
 } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
 import { workspaces } from './core';
 import { repos } from './repos';
+import { agents } from './agents';
+import { skills } from './skills';
 
 // ============================================================ Context & codebase
 
@@ -124,3 +129,34 @@ export const onboarding = pgTable('onboarding', {
   json: jsonb('json').notNull(),
   generatedAt: timestamp('generated_at', { withTimezone: true }).defaultNow().notNull(),
 });
+
+/**
+ * `project_context_attachments` — repo documents (paths only, never content) attached to an
+ * agent OR a skill for one repo, in `position` order. Exactly one owner column is set
+ * (CHECK); the unique key treats the NULL owner column as equal (NULLS NOT DISTINCT).
+ */
+export const projectContextAttachments = pgTable(
+  'project_context_attachments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    repoId: uuid('repo_id')
+      .notNull()
+      .references(() => repos.id, { onDelete: 'cascade' }),
+    agentId: uuid('agent_id').references(() => agents.id, { onDelete: 'cascade' }),
+    skillId: uuid('skill_id').references(() => skills.id, { onDelete: 'cascade' }),
+    path: text('path').notNull(),
+    position: integer('position').notNull(),
+  },
+  (t) => [
+    check('project_context_attachments_one_owner_check', sql`num_nonnulls(${t.agentId}, ${t.skillId}) = 1`),
+    unique('project_context_attachments_owner_path_uq')
+      .on(t.repoId, t.agentId, t.skillId, t.path)
+      .nullsNotDistinct(),
+    index('project_context_attachments_agent_idx').on(t.agentId),
+    index('project_context_attachments_skill_idx').on(t.skillId),
+    index('project_context_attachments_repo_idx').on(t.repoId),
+  ],
+);

@@ -39,6 +39,8 @@ const EnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   // `.env` (and .env.example) ship `LOG_LEVEL=` empty; an empty string is not a
   // valid enum member, so coerce '' → undefined to fall through to the default.
+  // Project Context: folder names searched for markdown docs at any depth (comma-separated).
+  PROJECT_CONTEXT_ROOTS: z.string().optional(),
   LOG_LEVEL: z.preprocess(
     (v) => (v === '' ? undefined : v),
     z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).optional(),
@@ -75,7 +77,23 @@ export type AppConfig = {
    * EXACTLY like the ripgrep-only baseline.
    */
   repoIntelEnabled: boolean;
+  /** Folder names whose markdown files are project-context documents (default specs, docs, insights). */
+  projectContextRoots: string[];
 };
+
+const DEFAULT_PROJECT_CONTEXT_ROOTS = ['specs', 'docs', 'insights'];
+
+/** Parse PROJECT_CONTEXT_ROOTS: trim, drop empties, reject names with a path separator. */
+function parseProjectContextRoots(raw: string | undefined): string[] {
+  const names = (raw ?? '')
+    .split(',')
+    .map((n) => n.trim())
+    .filter((n) => n.length > 0);
+  if (names.length === 0) return DEFAULT_PROJECT_CONTEXT_ROOTS;
+  const bad = names.find((n) => n.includes('/') || n.includes('\\'));
+  if (bad) throw new Error(`PROJECT_CONTEXT_ROOTS: "${bad}" must be a folder name, not a path`);
+  return names;
+}
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const parsed = EnvSchema.parse(env);
@@ -104,5 +122,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     webOrigin: `http://localhost:${parsed.WEB_PORT}`,
     embeddingsEnabled: parsed.EMBEDDINGS_ENABLED === 'true',
     repoIntelEnabled: parsed.REPO_INTEL_ENABLED !== 'false',
+    projectContextRoots: parseProjectContextRoots(parsed.PROJECT_CONTEXT_ROOTS),
   };
 }

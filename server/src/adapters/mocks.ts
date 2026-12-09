@@ -34,6 +34,7 @@ import type {
   SecretKey,
 } from '@devdigest/shared';
 import { parseUnifiedDiff } from '@devdigest/reviewer-core';
+import type { ProjectDocFileInfo, ProjectDocsSource } from '../modules/context/ports.js';
 
 /**
  * Deterministic MOCK adapters for tests/dev — NO real network. Each mirrors the
@@ -348,5 +349,22 @@ export class MockSecretsProvider implements SecretsProvider {
   constructor(private secrets: Partial<Record<string, string>> = {}) {}
   async get(key: SecretKey): Promise<string | undefined> {
     return this.secrets[key as string];
+  }
+}
+
+/** In-memory `ProjectDocsSource`: a path → text map, the same for every clone root. */
+export class MockProjectDocsSource implements ProjectDocsSource {
+  constructor(private files: Record<string, string> = {}) {}
+
+  async listMarkdown(): Promise<ProjectDocFileInfo[]> {
+    return Object.entries(this.files).map(([path, text]) => ({
+      path,
+      size: Buffer.byteLength(text),
+      mtimeMs: 0,
+    }));
+  }
+
+  async read(_cloneRoot: string, rel: string): Promise<string | null> {
+    return this.files[rel] ?? null;
   }
 }
