@@ -4,6 +4,8 @@ import { RepoInput } from '@devdigest/shared';
 import { getContext } from '../_shared/context.js';
 import { IdParams } from '../_shared/schemas.js';
 import { createRepoService } from './compose.js';
+import { eq } from 'drizzle-orm';
+import { repos } from '../../db/schema.js';
 
 /**
  * F1 — repos module. Transport layer only: parses requests, maps status
@@ -33,6 +35,15 @@ export default async function reposRoutes(appBase: FastifyInstance) {
   app.get('/repos', async (req) => {
     const { workspaceId } = await getContext(app.container, req);
     return service.list(workspaceId);
+  });
+
+  // Quick stats for the repo header: read straight from the table, no service round-trip.
+  app.get('/repos/:id/stats', { schema: { params: IdParams } }, async (req) => {
+    const rows = await app.container.db
+      .select({ id: repos.id, name: repos.name, clonePath: repos.clonePath })
+      .from(repos)
+      .where(eq(repos.id, req.params.id));
+    return rows[0] ?? null;
   });
 
   app.post('/repos/:id/refresh', { schema: { params: IdParams } }, async (req) => {
