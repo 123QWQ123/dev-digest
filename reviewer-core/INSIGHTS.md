@@ -8,6 +8,7 @@
 ## What Works
 
 ## What Doesn't Work
+- 2026-12-09 · Escaping only the exact `</untrusted>` left `</UNTRUSTED>` / `</untrusted >` able to close the block early (repo markdown is now injected whole via Project Context). `wrapUntrusted` must use `/<\/(untrusted\s*>)/gi`; test it via `wrapUntrusted` directly — `assemblePrompt` holds several untrusted blocks, so counting closing tags there mixes them up (`src/prompt.ts:49`)
 
 ## Codebase Patterns
 
