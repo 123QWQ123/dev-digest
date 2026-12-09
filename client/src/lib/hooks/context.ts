@@ -2,7 +2,8 @@
    to agents and skills). Invalidation lives here, never in pages. */
 "use client";
 
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useRef } from "react";
+import { hashKey, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import type { ContextAttachmentSet, ContextOwnerKind, SpecFile } from "../types";
 import { queryKeys } from "./keys";
@@ -40,9 +41,9 @@ export function useContextAttachments(
 }
 
 /**
- * Replace the ordered attachment set. Optimistic; a failed save restores the previous set.
- * Saves for one owner run one at a time (mutation scope), and a response never overwrites the
- * cache while a newer save for the same owner is still in flight.
+ * Replace the ordered attachment set. Optimistic; a failed final save restores the last
+ * server-confirmed set. Saves for one owner run one at a time (mutation scope), and neither a
+ * response nor a refetch touches the owner's cache entry while a newer save is still pending.
  */
 export function useSetContextAttachments(
   repoId: string | null | undefined,
@@ -54,6 +55,9 @@ export function useSetContextAttachments(
   const mutationKey = [...key, "save"] as const;
   // The finishing mutation counts itself, so "1" means no newer save is pending.
   const isLastSave = () => qc.isMutating({ mutationKey }) <= 1;
+  // Last server-confirmed set: the snapshot before the first save of a burst, then each response.
+  const confirmed = useRef<ContextAttachmentSet | undefined>(undefined);
+  const burstOpen = useRef(false);
   return useMutation({
     mutationKey,
     scope: { id: mutationKey.join(":") },
@@ -61,18 +65,31 @@ export function useSetContextAttachments(
       api.put<ContextAttachmentSet>(`/repos/${repoId}/context/attachments/${kind}/${ownerId}`, { paths: input.paths }),
     onMutate: async (input) => {
       await qc.cancelQueries({ queryKey: key });
-      const previous = qc.getQueryData<ContextAttachmentSet>(key);
+      // The first save of a burst sees the server set; later ones see an optimistic write.
+      if (!burstOpen.current) {
+        burstOpen.current = true;
+        confirmed.current = qc.getQueryData<ContextAttachmentSet>(key);
+      }
       qc.setQueryData(key, input.optimistic);
-      return { previous };
     },
-    onError: (_e, _input, ctx) => {
-      if (ctx?.previous && isLastSave()) qc.setQueryData(key, ctx.previous);
+    onError: () => {
+      if (confirmed.current && isLastSave()) qc.setQueryData(key, confirmed.current);
+    },
+    onSettled: () => {
+      if (isLastSave()) burstOpen.current = false;
     },
     onSuccess: (data) => {
-      if (isLastSave()) qc.setQueryData(key, data);
-      // `attached_to` on the list, and other owners' effective sets, change too.
+      confirmed.current = data;
+      const last = isLastSave();
+      if (last) qc.setQueryData(key, data);
+      // `attached_to` on the list, and other owners' effective sets, change too. While a newer
+      // save is pending the owner's own entry is not refetched (it would return the older set).
       qc.invalidateQueries({ queryKey: queryKeys.context(repoId) });
-      qc.invalidateQueries({ queryKey: queryKeys.contextAttachmentsAll(repoId) });
+      const own = hashKey(key);
+      qc.invalidateQueries({
+        queryKey: queryKeys.contextAttachmentsAll(repoId),
+        predicate: (q) => last || q.queryHash !== own,
+      });
     },
   });
 }

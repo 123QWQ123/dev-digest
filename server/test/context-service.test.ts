@@ -60,6 +60,14 @@ describe('ContextService: R1 regressions', () => {
     expect(set.effective.find((e) => e.path === 'specs/ok.md')?.status).toBe('included');
   });
 
+  it('R2-1: file() refuses non-normalized paths that would resolve to a listed or unlisted file', async () => {
+    const { svc } = setup({ 'specs/a.md': '# a', 'docs/a.md': '# d', 'README.md': '# r', 'private/x.md': '# p' });
+    for (const p of ['docs/../README.md', 'docs/../private/x.md', 'docs/./a.md', 'docs//a.md', 'specs/../docs/a.md', 'docs\\a.md', '/docs/a.md']) {
+      await expect(svc.file('w1', 'r1', p), p).rejects.toMatchObject({ code: 'invalid_path' });
+    }
+    await expect(svc.file('w1', 'r1', 'docs/a.md')).resolves.toMatchObject({ path: 'docs/a.md' });
+  });
+
   it('R1-4: file() validates one path without walking the clone; PUT walks it once', async () => {
     const { svc, docs } = setup({ 'specs/a.md': '# a', 'specs/big.md': null });
     const f = await svc.file('w1', 'r1', 'specs/a.md');

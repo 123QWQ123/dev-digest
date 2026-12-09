@@ -1,3 +1,4 @@
+import { posix } from 'node:path';
 import type {
   ContextAttachment,
   ContextAttachmentSet,
@@ -75,7 +76,9 @@ export class ContextService {
     const repo = await this.requireRepo(workspaceId, repoId);
     const root = repo.clonePath as string;
     // One path, no clone walk: same rules as the listing (context root, regular file, no symlink).
-    const type = isContextDoc(path, this.deps.roots) ? docTypeFor(path, this.deps.roots) : null;
+    // Only normalized paths (no `.`/`..`/empty segments, no backslash or leading `/`) can be in the listing.
+    const normalized = !path.includes('\\') && !path.startsWith('/') && posix.normalize(path) === path;
+    const type = normalized && isContextDoc(path, this.deps.roots) ? docTypeFor(path, this.deps.roots) : null;
     const info = type ? await this.deps.docs.statMarkdown(root, path) : null;
     if (!type || !info) throw new AppError('invalid_path', 'The path is not a project document of this repo', 400);
     const content = await this.deps.docs.read(root, path);
@@ -95,7 +98,7 @@ export class ContextService {
   ): Promise<ContextAttachmentSet> {
     const repo = await this.requireRepo(workspaceId, repoId);
     const owner = await this.requireOwner(workspaceId, kind, ownerId);
-    return this.buildSet(workspaceId, repo, owner, await this.listDocs(repo));
+    return this.buildSet(workspaceId, repo, owner, await this.listDocs(repo), await this.repo.listAttachments(workspaceId, repoId, owner));
   }
 
   async setAttachments(
@@ -118,7 +121,8 @@ export class ContextService {
       throw new AppError('invalid_path', 'A path is not a project document of this repo', 400, { path: bad });
     }
     await this.repo.replaceAttachments(workspaceId, repoId, owner, paths);
-    return this.buildSet(workspaceId, repo, owner, docs);
+    // Built from the paths this request saved, not re-read: a concurrent PUT must not leak into the response.
+    return this.buildSet(workspaceId, repo, owner, docs, paths);
   }
 
   // ---- run-time resolution -------------------------------------------------
@@ -237,11 +241,9 @@ export class ContextService {
     repo: RepoRow,
     owner: OwnerInfo,
     docs: readonly ListedDoc[],
+    ownPaths: readonly string[],
   ): Promise<ContextAttachmentSet> {
-    const [ownPaths, budget] = await Promise.all([
-      this.repo.listAttachments(workspaceId, repo.id, owner),
-      this.deps.readBudget(workspaceId),
-    ]);
+    const budget = await this.deps.readBudget(workspaceId);
     const byPath = new Map(docs.map((d) => [d.path, d]));
     const items: ContextAttachment[] = ownPaths.map((path) => {
       const d = byPath.get(path);

@@ -627,27 +627,50 @@ If spec rev 2 renumbers nothing (the AC-IDs are stable) but rewords AC-1, AC-11 
 - F6 ✅ 2026-12-09 (R1-6) — files: server/src/platform/config.ts, server/.env.example; verify: server typecheck pass
 - Final: server (typecheck, 388 unit, arch) · client (typecheck, lint, 219, arch) · shared in sync · context.it 18 · context-run.it 9 — all green
 
+## Implementation log — fix round 2
+
+- F7 ✅ 2026-12-09 — R2-1: service.ts `file()` rejects non-normalized paths; adapters/docs/index.ts `statMarkdown` requires relative(realRoot,target)===rel; tests: context-service, docs-source, context.it; verify: server test related → pass
+- F8 ✅ 2026-12-09 — R2-2: hooks/context.ts owner key not invalidated while a newer save is pending; test in hooks/context.test.tsx
+- F9 ✅ 2026-12-09 — R2-3: hooks/context.ts keeps last server-confirmed set per save burst, restored on final failure; test A fails + B fails
+- F10 ✅ 2026-12-09 — R2-5: ContextCatalog footer hidden in error state; test in ContextCatalog.test.tsx
+- F11 ✅ 2026-12-09 — R2-6: service setAttachments builds the response from the saved paths; regression in context.it
+- Final: server ✅ (389 unit, arch) · client ✅ (222) · shared ✅ · context.it + context-run.it ✅ 28 passed
+
 ## Run state
 - Commit policy: per group and fix round (no push)
 - Branch: chore/sdd-agents (user choice)
 - Base: 68306ee (feature diff base = plan commit; earlier branch commits are SDD tooling, not this feature)
 - Phase: fix
-- Round: 1 (max 2)
+- Round: 2 (max 2)
 - Round 1 start: 77612eb
+- Round 2 start: 660b4d6
 - Groups: G0 ✅ e44fe11 · G2 ✅ 6d9fbce · G1 ✅ (next commit)
 
 ## Review round 1
 Sources: architecture-reviewer (0 findings; 2 low-confidence notes on mirrored budget constants, accepted as planned) · /code-review medium 68306ee..77612eb.
 | ID | Source | Severity | Location | New? | Finding (short) | Decision | Status |
 |---|---|---|---|---|---|---|---|
-| R1-1 | /code-review | major | server/src/modules/context/repository.ts:88 | new | concurrent PUTs race in delete+insert (500 on unique, merged sets); client fires overlapping saves, stale onSuccess overwrites cache | fix | open |
-| R1-2 | /code-review | major | server/src/modules/context/service.ts:212 | new | unreadable docs (>2 MB, non-UTF-8) listed and shown attachable/included in preview, but always missing at run time | fix | open |
-| R1-3 | /code-review | major | server/src/adapters/docs/index.ts:35 | new | U+FFFD used as invalid-UTF-8 proxy rejects valid docs containing that character | fix | open |
-| R1-4 | /code-review | major | server/src/modules/context/service.ts:191 | new | every request (preview, each PUT twice) walks the whole clone; one unreadable subfolder fails everything with 422 | fix | open |
+| R1-1 | /code-review | major | server/src/modules/context/repository.ts:88 | new | concurrent PUTs race in delete+insert (500 on unique, merged sets); client fires overlapping saves, stale onSuccess overwrites cache | fix | closed (fix round 1, 660b4d6) |
+| R1-2 | /code-review | major | server/src/modules/context/service.ts:212 | new | unreadable docs (>2 MB, non-UTF-8) listed and shown attachable/included in preview, but always missing at run time | fix | closed (fix round 1, 660b4d6) |
+| R1-3 | /code-review | major | server/src/adapters/docs/index.ts:35 | new | U+FFFD used as invalid-UTF-8 proxy rejects valid docs containing that character | fix | closed (fix round 1, 660b4d6) |
+| R1-4 | /code-review | major | server/src/modules/context/service.ts:191 | new | every request (preview, each PUT twice) walks the whole clone; one unreadable subfolder fails everything with 422 | fix | closed (fix round 1, 660b4d6) |
 | R1-5 | /code-review | minor | client/src/lib/hooks/context.ts:64 | new | budget/skill-link changes don't invalidate contextAttachmentsAll (stale warning ≤ 30 s) | defer (user) | follow-up |
-| R1-6 | /code-review | minor | server/src/platform/config.ts:42 | new | PROJECT_CONTEXT_ROOTS inserted between LOG_LEVEL comment and field; missing in server/.env.example | fix (user) | open |
-| R1-7 | user (L05 video) | major | client/src/app/repos/[repoId]/context | new | spec rev 3 AC-22: catalog footer "N files · ≈ T tokens total" | fix | open |
+| R1-6 | /code-review | minor | server/src/platform/config.ts:42 | new | PROJECT_CONTEXT_ROOTS inserted between LOG_LEVEL comment and field; missing in server/.env.example | fix (user) | closed (fix round 1, 660b4d6) |
+| R1-7 | user (L05 video) | major | client/src/app/repos/[repoId]/context | new | spec rev 3 AC-22: catalog footer "N files · ≈ T tokens total" | fix | closed (fix round 1, 660b4d6) |
+
+
+## Review round 2
+Sources: architecture-reviewer re-review (0 findings) · /code-review medium on the fix-round-1 files.
+| ID | Source | Severity | Location | New? | Finding (short) | Decision | Status |
+|---|---|---|---|---|---|---|---|
+| R2-1 | /code-review | major | server/src/modules/context/service.ts:78 | new (regression of R1-4) | `file()` accepts `docs/../README.md` — any .md in the clone, not only listed docs | fix | open |
+| R2-2 | /code-review | major | client/src/lib/hooks/context.ts:75 | new (regression of R1-1) | older save's invalidate refetches own key → UI flicks back to older set while a newer save is pending | fix | open |
+| R2-3 | /code-review | major | client/src/lib/hooks/context.ts:69 | new (regression of R1-1) | two queued saves both fail → rollback restores the first save's unsaved optimistic set | fix | open |
+| R2-4 | /code-review | minor | server/src/adapters/docs/index.ts:49 | new | case-variant path on case-insensitive FS → 400 (likely intended) | defer (user) | follow-up |
+| R2-5 | /code-review | minor | client/src/app/repos/[repoId]/context/_components/ContextCatalog/ContextCatalog.tsx:90 | new | stale footer rendered under the error state | fix (user) | open |
+| R2-6 | /code-review | minor | server/src/modules/context/repository.ts:95 | new | concurrent PUTs (two tabs) may each return the other's set; response built after commit, outside the lock | fix (user) | open |
 
 ## Follow-ups
 - R1-5 minor — invalidate `contextAttachmentsAll` after budget / agent-skill changes (deferred by the user)
 - workflow-retro skill (L05 lab checklist) — to be done after this run (user decision)
+- R2-4 minor — case-variant paths on case-insensitive FS return 400 (deferred by the user; client only uses listing paths)

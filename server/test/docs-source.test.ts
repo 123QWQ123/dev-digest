@@ -95,7 +95,7 @@ describe('FsProjectDocsSource: R1 regressions', () => {
     const info = await src.statMarkdown(clone, 'docs/bom.md');
     expect(info?.path).toBe('docs/bom.md');
     expect(info?.size).toBeGreaterThan(0);
-    for (const rel of ['specs/link.md', 'docs/missing.md', 'docs', '../outside.md', 'docs/../../outside.md', '/etc/x.md', 'docs/bom.txt']) {
+    for (const rel of ['specs/link.md', 'docs/missing.md', 'docs', '../outside.md', 'docs/../../outside.md', '/etc/x.md', 'docs/bom.txt', 'docs/../docs/bom.md', 'docs/./bom.md', 'docs//bom.md']) {
       expect(await src.statMarkdown(clone, rel)).toBeNull();
     }
   });

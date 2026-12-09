@@ -87,7 +87,7 @@ export function ContextCatalog({ repoId }: { repoId: string }) {
         )}
       </div>
       {body}
-      {all.length > 0 && (
+      {all.length > 0 && !files.isError && (
         <p style={s.footer}>{t("footer", { files: all.length, tokens: totalTokens })}</p>
       )}
       {preview && (

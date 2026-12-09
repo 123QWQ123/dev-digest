@@ -102,4 +102,12 @@ describe("ContextCatalog", () => {
     expect(screen.getAllByRole("listitem")).toHaveLength(1);
     expect(screen.getByText("2 files · ≈ 142 tokens total")).toBeInTheDocument();
   });
+
+  it("AC-5 / AC-22 (R2-5): after a failed background refetch the error state shows and the footer is hidden", () => {
+    query = { data: FILES, isLoading: false, isError: true, refetch };
+    renderCatalog();
+
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(screen.queryByText(/tokens total/)).not.toBeInTheDocument();
+  });
 });

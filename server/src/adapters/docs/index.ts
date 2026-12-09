@@ -1,5 +1,5 @@
 import { lstat, readdir, realpath } from 'node:fs/promises';
-import { isAbsolute, join, resolve, sep } from 'node:path';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { readContainedBytes } from '../../platform/contained-read.js';
 import {
   PROJECT_DOCS_EXCLUDED_DIRS,
@@ -47,6 +47,8 @@ export class FsProjectDocsSource implements ProjectDocsSource {
       const prefix = realRoot.endsWith(sep) ? realRoot : realRoot + sep;
       // Same rules as the listing: inside the clone and no symlink anywhere on the path.
       if (!target.startsWith(prefix) || (await realpath(target)) !== target) return null;
+      // The resolved target must be exactly `rel` under the root (no `..`/`.`/`//` detours).
+      if (relative(realRoot, target).split(sep).join('/') !== rel) return null;
       const info = await lstat(target);
       return info.isFile() ? { path: rel, size: info.size, mtimeMs: info.mtimeMs } : null;
     } catch {

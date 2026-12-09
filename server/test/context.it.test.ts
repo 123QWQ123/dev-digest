@@ -116,7 +116,8 @@ d('Project Context API (Testcontainers pg)', () => {
 
   it('GET file: traversal, absolute, non-listed and vendored paths → 400', async () => {
     const app = await makeApp();
-    for (const p of ['../../etc/passwd', '/abs.md', 'README.md', 'node_modules/x/docs/z.md', 'specs/missing.md']) {
+    for (const p of ['../../etc/passwd', '/abs.md', 'README.md', 'node_modules/x/docs/z.md', 'specs/missing.md',
+      'docs/../README.md', 'docs/./adr/b.md', 'docs//adr/b.md', 'specs/../docs/adr/b.md']) {
       const res = await app.inject({ method: 'GET', url: `/repos/${repoId}/context/file?path=${encodeURIComponent(p)}` });
       expect(res.statusCode, p).toBe(400);
     }
@@ -261,6 +262,17 @@ d('Project Context API (Testcontainers pg)', () => {
     const final = (await app.inject({ method: 'GET', url: attUrl('agent', agentId) })).json();
     const got = final.items.map((i: Json) => i.path);
     expect(sets).toContainEqual(got);
+    await put(app, 'agent', agentId, ['specs/a.md']);
+  });
+
+  it('R2-6: each concurrent PUT response reflects exactly the set that request saved', async () => {
+    const app = await makeApp();
+    const sets = [['specs/a.md', 'docs/adr/b.md'], ['insights/c.md'], ['docs/adr/b.md', 'specs/a.md', 'insights/c.md'], ['specs/a.md']];
+    const results = await Promise.all(Array.from({ length: 12 }, (_, i) => put(app, 'agent', agentId, sets[i % sets.length]!)));
+    results.forEach((r, i) => {
+      expect(r.statusCode).toBe(200);
+      expect(r.json().items.map((x: Json) => x.path)).toEqual(sets[i % sets.length]);
+    });
     await put(app, 'agent', agentId, ['specs/a.md']);
   });
 
