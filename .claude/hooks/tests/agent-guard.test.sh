@@ -21,7 +21,7 @@ implementation-planner|Bash|2|pnpm test
 implementation-planner|Bash|0|rg -n foo server/src
 planner|Write|2|docs/plans/x.md
 # --- spec-creator
-spec-creator|Write|0|specs/m5-pr-brief.md
+spec-creator|Write|0|specs/2026-12-09-pr-brief.md
 spec-creator|Edit|0|specs/README.md
 spec-creator|Write|2|specs/sub/x.md
 spec-creator|Write|2|specs/../server/src/a.ts

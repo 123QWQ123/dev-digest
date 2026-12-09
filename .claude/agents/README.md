@@ -28,7 +28,7 @@ user which model to use.
 idea ──► brainstorm (optional) ──► verdict + brief for spec-creator
                           │
                           ▼
-request (+ designs) ──► spec-creator ──► specs/<milestone>-<feature>.md  (SPEC-NN, Status: draft,
+request (+ designs) ──► spec-creator ──► specs/<YYYY-MM-DD>-<feature>.md  (SPEC-NN, Status: draft,
                           │   │  EARS ACs with AC-IDs, [NEEDS CLARIFICATION] for unknowns)
                           │   └─► researcher ×N in parallel (one question each)
                           │  main session asks the user its questions / proposals,
@@ -119,10 +119,11 @@ later by `/pr-self-review`, so a plan, its implementation and the review all fol
 
 - **Responsibility:** the first SDD step, "what and why". Walks a feature request through six
   categories (data & loading, display & sorting, interactions, state & persistence, feedback, edge
-  cases), analyses designs (screenshots, `docs/designs/<feature>/`, Figma exports, live-UI
+  cases), analyses designs (screenshots, `docs/designs/<YYYY-MM-DD>-<feature>/`, Figma exports, live-UI
   screenshots) for gaps, uncovered corner cases, module interaction and UX improvements, checks the
   live system through the read-only devdigest MCP and delegates code/docs research to parallel
-  `researcher` subagents. Writes acceptance criteria in EARS (КОЛИ / ПОКИ / ЯКЩО…ТОДІ / ДЕ + `shall`),
+  `researcher` subagents. Writes the spec in English with acceptance criteria in EARS (WHEN / WHILE /
+  IF…THEN / WHERE + `shall`),
   each atomic, testable, consistent, with a stable `AC-<n>`. Unknowns become `[NEEDS CLARIFICATION]`,
   never guesses.
 - **Model:** opus.
@@ -136,7 +137,7 @@ later by `/pr-self-review`, so a plan, its implementation and the review all fol
   - hook: writes only `specs/<name>.md` at the repository root (incl. `specs/README.md`); read-only
     shell; `Agent` only with `subagent_type: researcher`.
 - **Input:** a feature request, optionally designs. No recognisable feature → questions only.
-- **Output:** `specs/<milestone>-<feature>.md` with `Spec ID: SPEC-NN`, Status `draft` (problem &
+- **Output:** `specs/<YYYY-MM-DD>-<feature-slug>.md` with `Spec ID: SPEC-NN`, Status `draft` (problem &
   why, goals / non-goals, user stories, EARS ACs, edge cases, module interaction, non-functional,
   inputs with provenance `[reused: L0X …]` / `[deterministic: …]` / `[new: N LLM call]`, untrusted
   inputs, design review, verified facts, `[NEEDS CLARIFICATION]`), its line in `specs/README.md`, and
@@ -402,7 +403,7 @@ Claude Code rows above (tool allowlists, hooks as the real limit, fresh context,
 | Rule | Agent | Source |
 |---|---|---|
 | Five SDD steps with separate agents; planner renamed to implementation-planner; tests from ACs, not code; traceability AC → task → test → commit; spec-creator and implementation-planner get `Agent` and delegate research to parallel researchers; spec-creator's `skills:` list | all SDD roles | Course lesson L05 "Spec-Driven Development on Full Harness" (PDF export, read 2026-12-09) |
-| Six clarification categories (data & loading, display & sorting, interactions, state & persistence, feedback, edge cases); feature spec template; provenance tags `reused / deterministic / new`; Ukrainian EARS triggers with `shall` | spec-creator | Course lesson L05 (a DevDigest working checklist and course convention, not part of EARS) |
+| Six clarification categories (data & loading, display & sorting, interactions, state & persistence, feedback, edge cases); feature spec template; provenance tags `reused / deterministic / new` | spec-creator | Course lesson L05 (a DevDigest working checklist, not part of EARS). The course's Ukrainian EARS triggers are replaced by English ones: specs are written in English (project decision) |
 | EARS patterns: ubiquitous, event-driven, state-driven, unwanted behaviour, optional feature | spec-creator | Mavin et al., "Easy Approach to Requirements Syntax", IEEE RE'09 |
 | `tools:` listed → only those tools, so `Agent` must be listed explicitly to delegate | spec-creator, implementation-planner | [Claude Code: Subagents](https://code.claude.com/docs/en/sub-agents) |
 

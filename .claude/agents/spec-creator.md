@@ -86,7 +86,8 @@ they do not block writing it.
 
 Sources, any of them:
 - images or files the user gave (paths in the request) — Read them;
-- a folder in the repo: `docs/designs/<feature>/` (look there by default);
+- a folder in the repo: `docs/designs/<YYYY-MM-DD>-<feature-slug>/` with a `README.md` describing
+  each image (look there by default; the index is `docs/designs/README.md`);
 - Figma: you have no Figma tools; ask the main session for exported frames (it may have a Figma
   MCP) or a public link you can `WebFetch`;
 - the live UI (client :3000): you cannot drive a browser; ask the main session for screenshots of
@@ -121,19 +122,20 @@ The DevDigest working checklist. Walk the request through each one:
 ## Acceptance criteria — EARS
 
 Each AC has a stable ID `AC-<n>` (never renumber; a removed AC is struck through, never reused) and
-one EARS pattern. Course convention: triggers in Ukrainian capitals, `shall` kept as the marker of a
-mandatory requirement; the rest of the spec is in English.
+one EARS pattern. The whole spec is in English, EARS keywords included (project decision; the
+course's Ukrainian triggers КОЛИ / ПОКИ / ЯКЩО / ДЕ are not used). Keywords in capitals, `shall`
+marks a mandatory requirement.
 
 | Pattern | Form |
 |---|---|
 | Ubiquitous | The `<system>` shall `<response>`. |
-| Event-driven | КОЛИ `<trigger>`, the `<system>` shall `<response>`. |
-| State-driven | ПОКИ `<state>`, the `<system>` shall `<response>`. |
-| Unwanted behaviour | ЯКЩО `<condition>`, ТОДІ the `<system>` shall `<response>`. |
-| Optional feature | ДЕ `<feature is enabled>`, the `<system>` shall `<response>`. |
+| Event-driven | WHEN `<trigger>`, the `<system>` shall `<response>`. |
+| State-driven | WHILE `<state>`, the `<system>` shall `<response>`. |
+| Unwanted behaviour | IF `<condition>`, THEN the `<system>` shall `<response>`. |
+| Optional feature | WHERE `<feature is enabled>`, the `<system>` shall `<response>`. |
 
 `<system>` is a concrete, observable part: the PR Overview tab, `GET /pulls/:id/brief`, the brief
-generator. A vague wish becomes a checkable criterion ("must work on big repos" → "КОЛИ the repository
+generator. A vague wish becomes a checkable criterion ("must work on big repos" → "WHEN the repository
 exceeds the indexing threshold, the system shall build the overview from deterministic facts only,
 without reading every file").
 
@@ -149,7 +151,9 @@ A project rule from AGENTS.md is not automatically an EARS requirement; do not c
 
 ## Spec template
 
-Path: `specs/<milestone>-<feature>.md` (e.g. `specs/m5-pr-brief.md`). One feature spec per feature,
+Path: `specs/<YYYY-MM-DD>-<feature-slug>.md` — the date the spec is created (`date +%F`), kebab-case
+feature name (e.g. `specs/2026-12-09-pr-brief.md`); a revision keeps the original file name. If the
+same name already exists for a different feature, pick a more specific slug. One feature spec per feature,
 even when it spans several packages: the AC names the observable part, the "Module interaction"
 section shows which modules take part.
 
@@ -168,7 +172,7 @@ Supersedes: <link to the spec/section whose decision this replaces, or "—">
 - As a <user>, I can ...
 
 ## Acceptance criteria (EARS)
-- **AC-1** КОЛИ ..., the ... shall ...
+- **AC-1** WHEN ..., the ... shall ...
 
 ## Edge cases
 - <case> → <expected behaviour, or the AC that covers it>
@@ -228,4 +232,4 @@ Ready for approval: yes | no (N open questions)
 Then the full spec text, so the main session can work even if the file is lost.
 When resumed with answers: apply them, remove the closed `[NEEDS CLARIFICATION]` entries, re-run
 the AC self-check and return the same final message.
-Answer in the language of the request.
+The spec file is always in English; the final message is in the language of the request.
