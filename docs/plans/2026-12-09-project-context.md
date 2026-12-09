@@ -718,13 +718,33 @@ Sources: architecture-reviewer re-review (0 findings) · /code-review medium on 
 - R1-5 minor — invalidate `contextAttachmentsAll` after budget / agent-skill changes (deferred by the user)
 - workflow-retro skill (L05 lab checklist) — to be done after this run (user decision)
 - R2-4 minor — case-variant paths on case-insensitive FS return 400 (deferred by the user; client only uses listing paths)
-- R3-4 minor — batch run-time doc reads by READ_CONCURRENCY (deferred by the user)
+- ~~R3-4 minor — batch run-time doc reads by READ_CONCURRENCY~~ fixed in round 5 (R5-2)
 - R3-5 minor — show the catalog error state only when there is no data (deferred by the user)
 - R4-1 major — skip refetching other owners' keys while their save is pending (`isMutating` per owner key) (accepted as known issue by the user)
-- R4-2 minor/security — close the stat→read TOCTOU with O_NOFOLLOW / single handle in `FsProjectDocsSource.read`
+- ~~R4-2 minor/security — stat→read TOCTOU in `FsProjectDocsSource.read`~~ fixed in round 5 (R5-5)
 - R4-3 minor — hand the limiter slot directly to the waiter
 - R4-5 minor — 404 for a well-formed path whose file vanished
 - R4-6 minor — guard `useSetContextAttachments` against missing repoId/ownerId
+- R5-4 — budget vs the model's context window: a new requirement (spec change), not a bug
+
+## Review round 5 (external cross-model review, 2026-12-09)
+round 5 start: 6355657
+
+| ID | Sev | Finding | Decision |
+|---|---|---|---|
+| R5-1 | medium | `wrapUntrusted` escapes only the exact `</untrusted>`; `</UNTRUSTED>`, `</untrusted >` pass (`reviewer-core/src/prompt.ts:49`) | fix |
+| R5-2 | medium | `resolveForRun` reads all docs in one unbounded `Promise.all` (`server/src/modules/context/service.ts:159`); was R3-4 | fix (user) |
+| R5-3 | low | trace shows no doc text when the block does not split; helper comment promises the raw block (`ProjectContextSection.tsx:58`, `RunTraceDrawer/helpers.ts:38`); AC-18 | fix |
+| R5-4 | — | budget (0–100 000) ignores the model's context window | defer — new requirement, spec change |
+| R5-5 | low | stat→read TOCTOU in `FsProjectDocsSource.read` (`server/src/adapters/docs/index.ts:85`); was R4-2 | fix (user) |
+
+## Implementation log — fix round 5
+
+- R5-1 ✅ reviewer-core/src/prompt.ts `wrapUntrusted` escapes `</untrusted\s*>` case-insensitively; tests reviewer-core/test/prompt.test.ts "R5-1: …" (5 variants + unchanged output), client helpers.test.ts "R5-1: closing-tag variants…" (splitter unaffected)
+- R5-2 ✅ server/src/modules/context/service.ts `resolveForRun` reads in READ_CONCURRENCY=16 batches (same scheme as listDocs; order/statuses unchanged); test server/test/context-service.test.ts "R5-2: resolveForRun reads at most 16 documents at once…"
+- R5-3 ✅ client RunTraceDrawer ProjectContextSection.tsx renders the raw specs block (`role=group`, label `trace.projectContext.rawBlock` in messages/en/runs.json) when the split fails; tests ProjectContextSection.test.tsx "R5-3: …" (2)
+- R5-5 ✅ server/src/adapters/docs/index.ts `read` opens with O_NOFOLLOW, fstat on the handle, reads from it, always closes; tests server/test/docs-source.test.ts "R5-5: …" (swap-to-symlink race, regular file)
+- Checks: reviewer-core ✅ (72) · server ✅ (395, arch) · client ✅ (227, arch); shared unchanged
 
 ## Implementation log — verify gaps
 

@@ -95,6 +95,7 @@
       "source": "{kind}: {name}",
       "showText": "Show injected text of {path}",
       "hideText": "Hide injected text of {path}",
+      "rawBlock": "Raw injected project context",
       "status": {
         "included": "included",
         "over_budget": "over budget",

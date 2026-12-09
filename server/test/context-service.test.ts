@@ -99,3 +99,32 @@ describe('ContextService: R3-6 token cache', () => {
     expect(cache.has('r1:specs/b.md:3:0')).toBe(true);
   });
 });
+
+describe('ContextService: R5-2 bounded run-time reads', () => {
+  it('R5-2: resolveForRun reads at most 16 documents at once and keeps order and statuses', async () => {
+    const files: Record<string, string | null> = {};
+    for (let i = 0; i < 50; i++) files[`specs/d${String(i).padStart(2, '0')}.md`] = i === 7 ? null : `# doc ${i}`;
+    const { svc, docs } = setup(files, 10_000);
+    const paths = Object.keys(files);
+    await svc.setAttachments('w1', 'r1', 'agent', 'a1', paths);
+
+    let active = 0;
+    let peak = 0;
+    docs.read = async (_root: string, rel: string) => {
+      active++;
+      peak = Math.max(peak, active);
+      await new Promise((r) => setTimeout(r, 2));
+      active--;
+      return files[rel] ?? null;
+    };
+
+    const out = await svc.resolveForRun('w1', 'r1', 'a1', []);
+
+    expect(peak).toBeLessThanOrEqual(16);
+    expect(peak).toBeGreaterThan(1);
+    expect(out.entries.map((e) => e.path)).toEqual(paths);
+    expect(out.entries[7]?.status).toBe('missing');
+    expect(out.included).toHaveLength(49);
+    expect(out.included[0]?.path).toBe('specs/d00.md');
+  });
+});

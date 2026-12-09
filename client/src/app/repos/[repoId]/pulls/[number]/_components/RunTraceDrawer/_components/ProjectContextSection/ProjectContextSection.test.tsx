@@ -81,6 +81,27 @@ describe("ProjectContextSection", () => {
   });
 });
 
+describe("ProjectContextSection: R5-3 raw block fallback", () => {
+  it("R5-3: AC-18: when the block does not split per document, the raw specs text is shown below the list", () => {
+    const broken = '<untrusted source="specs/a.md">\n# Rule A\n</untrusted>'; // 1 document, 2 included entries
+    wrap(<ProjectContextSection entries={ENTRIES} specs={broken} />);
+
+    const raw = screen.getByRole("group", { name: "Raw injected project context" });
+    expect(raw).toHaveTextContent("# Rule A");
+    expect(raw).toHaveTextContent("<untrusted source=\"specs/a.md\">");
+    // per-document expanders are not offered when the split failed
+    expect(screen.queryByRole("button", { name: /Show injected text/ })).not.toBeInTheDocument();
+  });
+
+  it("R5-3: no raw block when the split works or when there is no specs text", () => {
+    const view = wrap(<ProjectContextSection entries={ENTRIES} specs={SPECS} />);
+    expect(screen.queryByRole("group", { name: "Raw injected project context" })).not.toBeInTheDocument();
+    view.unmount();
+    wrap(<ProjectContextSection entries={ENTRIES} specs={null} />);
+    expect(screen.queryByRole("group", { name: "Raw injected project context" })).not.toBeInTheDocument();
+  });
+});
+
 describe("TraceBody project context placement", () => {
   it("AC-17: with project_context the section replaces the plain specs block", async () => {
     const user = userEvent.setup();

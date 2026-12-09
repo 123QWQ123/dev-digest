@@ -45,8 +45,8 @@ function renderIntent(i: ReviewIntent): string {
 }
 
 export function wrapUntrusted(label: string, content: string): string {
-  // strip any attempt to close our own delimiter
-  const safe = content.replaceAll('</untrusted>', '<\\/untrusted>');
+  // strip any attempt to close our own delimiter: any case, optional whitespace before `>`
+  const safe = content.replace(/<\/(untrusted\s*>)/gi, '<\\/$1');
   // the label may be attacker-controlled (a repo path): keep it inside the attribute
   const safeLabel = label.replace(/["<>&\r\n]/g, '_');
   return `<untrusted source="${safeLabel}">\n${safe}\n</untrusted>`;

@@ -156,15 +156,20 @@ export class ContextService {
       );
       if (effective.length === 0) return EMPTY_RUN_CONTEXT;
 
-      const loaded = await Promise.all(
-        effective.map(async (d) => {
-          const content =
-            repo.clonePath && isContextDoc(d.path, this.deps.roots)
-              ? await this.deps.docs.read(repo.clonePath, d.path)
-              : null;
-          return { ...d, content, tokens: content === null ? 0 : this.deps.tokenizer.count(content) };
-        }),
-      );
+      // Same bounded concurrency as listDocs: a run may attach hundreds of docs.
+      const loaded: { path: string; source: (typeof effective)[number]['source']; content: string | null; tokens: number }[] = [];
+      for (let i = 0; i < effective.length; i += READ_CONCURRENCY) {
+        const batch = await Promise.all(
+          effective.slice(i, i + READ_CONCURRENCY).map(async (d) => {
+            const content =
+              repo.clonePath && isContextDoc(d.path, this.deps.roots)
+                ? await this.deps.docs.read(repo.clonePath, d.path)
+                : null;
+            return { ...d, content, tokens: content === null ? 0 : this.deps.tokenizer.count(content) };
+          }),
+        );
+        loaded.push(...batch);
+      }
       const budget = await this.deps.readBudget(workspaceId);
       const entries = applyBudget(
         loaded.map((d) => ({ path: d.path, source: d.source, tokens: d.tokens, missing: d.content === null })),

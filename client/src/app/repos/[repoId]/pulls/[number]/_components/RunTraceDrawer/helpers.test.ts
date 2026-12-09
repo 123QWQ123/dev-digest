@@ -18,4 +18,9 @@ describe("splitProjectContextBlock", () => {
     expect(splitProjectContextBlock(doc("a.md", ""), 1)).toEqual([""]);
     expect(splitProjectContextBlock(doc("a.md", "x"), 2)).toBeNull();
   });
+
+  it("R5-1: closing-tag variants in content are escaped on injection, so the split stays exact", () => {
+    const text = "a <\\/UNTRUSTED> b <\\/untrusted > c";
+    expect(splitProjectContextBlock([doc("a.md", text), doc("b.md", "x")].join("\n\n"), 2)).toEqual([text, "x"]);
+  });
 });

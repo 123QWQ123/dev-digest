@@ -1,6 +1,7 @@
-import { lstat, readdir, realpath } from 'node:fs/promises';
+import { constants as fsConstants } from 'node:fs';
+import { lstat, open, readdir, realpath } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { MAX_CHECKOUT_FILE_BYTES, readContainedBytes } from '../../platform/contained-read.js';
+import { MAX_CHECKOUT_FILE_BYTES } from '../../platform/contained-read.js';
 import {
   PROJECT_DOCS_EXCLUDED_DIRS,
   type ProjectDocFileInfo,
@@ -86,7 +87,7 @@ export class FsProjectDocsSource implements ProjectDocsSource {
     // Same rules as listing/preview: no symlink anywhere on the path, a regular file, within the size cap.
     const info = await this.statMarkdown(cloneRoot, rel);
     if (!info || info.size > MAX_CHECKOUT_FILE_BYTES) return null;
-    const bytes = await readContainedBytes(cloneRoot, rel);
+    const bytes = await this.readNoFollow(cloneRoot, rel);
     if (bytes === null || bytes.includes(0)) return null;
     try {
       // Strict decoding rejects invalid UTF-8; a literal U+FFFD in valid text is fine.
@@ -94,6 +95,26 @@ export class FsProjectDocsSource implements ProjectDocsSource {
       return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
     } catch {
       return null;
+    }
+  }
+
+  /**
+   * Read through one handle opened with O_NOFOLLOW so a file swapped for a symlink after
+   * `statMarkdown` is refused (ELOOP) instead of followed; the size/type check is made on
+   * the handle itself (fstat), not on the path. Never throws: any failure is `null`.
+   */
+  private async readNoFollow(cloneRoot: string, rel: string): Promise<Buffer | null> {
+    let handle: Awaited<ReturnType<typeof open>> | undefined;
+    try {
+      const target = join(await realpath(cloneRoot), rel);
+      handle = await open(target, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW);
+      const info = await handle.stat();
+      if (!info.isFile() || info.size > MAX_CHECKOUT_FILE_BYTES) return null;
+      return await handle.readFile();
+    } catch {
+      return null;
+    } finally {
+      await handle?.close().catch(() => undefined);
     }
   }
 }

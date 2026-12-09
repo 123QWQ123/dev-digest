@@ -69,6 +69,14 @@ export function ProjectContextSection({ entries, specs }: { entries: ProjectCont
           text={textFor.get(entry) ?? null}
         />
       ))}
+      {specs && texts === null && (
+        // The block did not split per document: show it as injected so the text is never lost.
+        <div role="group" aria-label={t("trace.projectContext.rawBlock")}>
+          <pre className="mono" style={s.pre} tabIndex={0}>
+            {specs}
+          </pre>
+        </div>
+      )}
     </section>
   );
 }

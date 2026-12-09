@@ -1,5 +1,5 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { mkdtemp, mkdir, writeFile, symlink, rm, chmod } from 'node:fs/promises';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import { mkdtemp, mkdir, writeFile, symlink, rm, chmod, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FsProjectDocsSource } from '../src/adapters/docs/index.js';
@@ -172,5 +172,40 @@ describe('PROJECT_CONTEXT_ROOTS config', () => {
     expect(() =>
       loadConfig({ NODE_ENV: 'test', PROJECT_CONTEXT_ROOTS: 'docs/adr' } as NodeJS.ProcessEnv),
     ).toThrow(/folder name/);
+  });
+});
+
+describe('FsProjectDocsSource: R5-5 stat→read race', () => {
+  let base: string;
+  let clone: string;
+
+  beforeAll(async () => {
+    base = await mkdtemp(join(tmpdir(), 'docs-source-r5-'));
+    clone = join(base, 'clone');
+    await mkdir(join(clone, 'docs'), { recursive: true });
+    await writeFile(join(clone, 'docs/plain.md'), '# plain');
+    await writeFile(join(clone, 'docs/swap.md'), '# original');
+  });
+
+  afterAll(async () => {
+    await rm(base, { recursive: true, force: true });
+  });
+
+  it('R5-5: a file swapped for a symlink after the stat check is not followed', async () => {
+    const src = new FsProjectDocsSource();
+    const realStat = src.statMarkdown.bind(src);
+    vi.spyOn(src, 'statMarkdown').mockImplementation(async (root, rel) => {
+      const info = await realStat(root, rel);
+      // the race window: the checked regular file becomes an in-clone symlink
+      await unlink(join(clone, 'docs/swap.md'));
+      await symlink('plain.md', join(clone, 'docs/swap.md'));
+      return info;
+    });
+    expect(await src.read(clone, 'docs/swap.md')).toBeNull();
+    vi.restoreAllMocks();
+  });
+
+  it('R5-5: a regular file still reads normally', async () => {
+    expect(await new FsProjectDocsSource().read(clone, 'docs/plain.md')).toBe('# plain');
   });
 });
