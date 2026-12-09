@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { mkdtemp, mkdir, writeFile, symlink, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, symlink, rm, chmod } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FsProjectDocsSource } from '../src/adapters/docs/index.js';
@@ -52,6 +52,52 @@ describe('FsProjectDocsSource', () => {
     expect(await src.read(clone, 'docs/evil.md')).toBeNull();
     expect(await src.read(clone, '../outside.md')).toBeNull();
     expect(await src.read(clone, 'docs/missing.md')).toBeNull();
+  });
+});
+
+describe('FsProjectDocsSource: R1 regressions', () => {
+  let base: string;
+  let clone: string;
+  const src = new FsProjectDocsSource();
+
+  beforeAll(async () => {
+    base = await mkdtemp(join(tmpdir(), 'docs-source-r1-'));
+    clone = join(base, 'clone');
+    await mkdir(join(clone, 'docs/locked'), { recursive: true });
+    await mkdir(join(clone, 'specs'), { recursive: true });
+    await writeFile(join(clone, 'docs/replacement.md'), 'broken glyph \uFFFD stays readable');
+    await writeFile(join(clone, 'docs/bom.md'), '\uFEFF# with bom');
+    await writeFile(join(clone, 'docs/badutf8.md'), Buffer.from([0x23, 0x20, 0xc3, 0x28]));
+    await writeFile(join(clone, 'docs/locked/hidden.md'), '# hidden');
+    await writeFile(join(base, 'outside.md'), 'SECRET');
+    await symlink('../outside.md', join(clone, 'specs/link.md'));
+    await chmod(join(clone, 'docs/locked'), 0o000);
+  });
+
+  afterAll(async () => {
+    await chmod(join(clone, 'docs/locked'), 0o755);
+    await rm(base, { recursive: true, force: true });
+  });
+
+  it('R1-3: valid UTF-8 containing U+FFFD is readable; invalid bytes are not', async () => {
+    expect(await src.read(clone, 'docs/replacement.md')).toBe('broken glyph \uFFFD stays readable');
+    expect(await src.read(clone, 'docs/bom.md')).toBe('\uFEFF# with bom');
+    expect(await src.read(clone, 'docs/badutf8.md')).toBeNull();
+  });
+
+  it('R1-4: an unreadable subfolder is skipped, the rest is listed; an unreadable root still throws', async () => {
+    const paths = (await src.listMarkdown(clone)).map((f) => f.path).sort();
+    expect(paths).toEqual(['docs/badutf8.md', 'docs/bom.md', 'docs/replacement.md']);
+    await expect(src.listMarkdown(join(base, 'nope'))).rejects.toThrow();
+  });
+
+  it('R1-4: statMarkdown answers for one regular file without a walk and refuses links, escapes and non-files', async () => {
+    const info = await src.statMarkdown(clone, 'docs/bom.md');
+    expect(info?.path).toBe('docs/bom.md');
+    expect(info?.size).toBeGreaterThan(0);
+    for (const rel of ['specs/link.md', 'docs/missing.md', 'docs', '../outside.md', 'docs/../../outside.md', '/etc/x.md', 'docs/bom.txt']) {
+      expect(await src.statMarkdown(clone, rel)).toBeNull();
+    }
   });
 });
 

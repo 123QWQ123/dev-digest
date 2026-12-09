@@ -16,6 +16,7 @@ export const s = {
     fontSize: 13,
     color: "var(--text-primary)",
   } satisfies CSSProperties,
+  footer: { fontSize: 12, color: "var(--text-muted)", marginTop: 14 } satisfies CSSProperties,
   list: { display: "flex", flexDirection: "column", gap: 6 } satisfies CSSProperties,
   row: {
     display: "flex",

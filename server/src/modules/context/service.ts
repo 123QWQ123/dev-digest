@@ -28,7 +28,8 @@ export interface ContextDeps {
   readBudget: (workspaceId: string) => Promise<number>;
   /** Skills that reach the agent's prompt (link enabled AND skill enabled), in order. */
   effectiveSkills: (agentId: string) => Promise<{ id: string; name: string }[]>;
-  tokenCache: Map<string, number>;
+  /** `null` = the file is unreadable (> 2 MB, not UTF-8, binary). */
+  tokenCache: Map<string, number | null>;
   log: ContextLogger;
 }
 
@@ -36,6 +37,8 @@ interface ListedDoc {
   path: string;
   size: number;
   tokens: number;
+  /** False when `docs.read` returns null: still listed (tokens 0) but `missing` at run time. */
+  readable: boolean;
   type: NonNullable<ReturnType<typeof docTypeFor>>;
 }
 
@@ -70,13 +73,16 @@ export class ContextService {
 
   async file(workspaceId: string, repoId: string, path: string): Promise<SpecFile> {
     const repo = await this.requireRepo(workspaceId, repoId);
-    const doc = (await this.listDocs(repo)).find((d) => d.path === path);
-    if (!doc) throw new AppError('invalid_path', 'The path is not a project document of this repo', 400);
-    const content = await this.deps.docs.read(repo.clonePath as string, doc.path);
+    const root = repo.clonePath as string;
+    // One path, no clone walk: same rules as the listing (context root, regular file, no symlink).
+    const type = isContextDoc(path, this.deps.roots) ? docTypeFor(path, this.deps.roots) : null;
+    const info = type ? await this.deps.docs.statMarkdown(root, path) : null;
+    if (!type || !info) throw new AppError('invalid_path', 'The path is not a project document of this repo', 400);
+    const content = await this.deps.docs.read(root, path);
     if (content === null) {
       throw new AppError('file_unreadable', 'The document cannot be read (too large or not UTF-8 text)', 422);
     }
-    return { path: doc.path, size: doc.size, tokens: this.deps.tokenizer.count(content), type: doc.type, content };
+    return { path, size: info.size, tokens: this.deps.tokenizer.count(content), type, content };
   }
 
   // ---- attachments ---------------------------------------------------------
@@ -89,7 +95,7 @@ export class ContextService {
   ): Promise<ContextAttachmentSet> {
     const repo = await this.requireRepo(workspaceId, repoId);
     const owner = await this.requireOwner(workspaceId, kind, ownerId);
-    return this.buildSet(workspaceId, repo, owner);
+    return this.buildSet(workspaceId, repo, owner, await this.listDocs(repo));
   }
 
   async setAttachments(
@@ -104,14 +110,15 @@ export class ContextService {
     if (new Set(paths).size !== paths.length) {
       throw new AppError('invalid_path', 'Duplicate paths in the attachment list', 400);
     }
-    const listed = new Set((await this.listDocs(repo)).map((d) => d.path));
+    const docs = await this.listDocs(repo);
+    const listed = new Set(docs.map((d) => d.path));
     const already = new Set(await this.repo.listAttachments(workspaceId, repoId, owner));
     const bad = paths.find((p) => !listed.has(p) && !already.has(p));
     if (bad !== undefined) {
       throw new AppError('invalid_path', 'A path is not a project document of this repo', 400, { path: bad });
     }
     await this.repo.replaceAttachments(workspaceId, repoId, owner, paths);
-    return this.buildSet(workspaceId, repo, owner);
+    return this.buildSet(workspaceId, repo, owner, docs);
   }
 
   // ---- run-time resolution -------------------------------------------------
@@ -200,10 +207,11 @@ export class ContextService {
     const out: ListedDoc[] = [];
     for (let i = 0; i < kept.length; i += READ_CONCURRENCY) {
       const batch = kept.slice(i, i + READ_CONCURRENCY);
-      const tokens = await Promise.all(batch.map((f) => this.tokensFor(repo, root, f)));
+      const counted = await Promise.all(batch.map((f) => this.tokensFor(repo, root, f)));
       batch.forEach((f, j) => {
         const type = docTypeFor(f.path, this.deps.roots);
-        if (type) out.push({ path: f.path, size: f.size, tokens: tokens[j]!, type });
+        const tokens = counted[j] ?? null;
+        if (type) out.push({ path: f.path, size: f.size, tokens: tokens ?? 0, readable: tokens !== null, type });
       });
     }
     return out.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
@@ -213,27 +221,31 @@ export class ContextService {
     repo: RepoRow,
     root: string,
     f: { path: string; size: number; mtimeMs: number },
-  ): Promise<number> {
+  ): Promise<number | null> {
     const key = `${repo.id}:${f.path}:${f.size}:${f.mtimeMs}`;
     const hit = this.deps.tokenCache.get(key);
     if (hit !== undefined) return hit;
     const content = await this.deps.docs.read(root, f.path);
-    const tokens = content === null ? 0 : this.deps.tokenizer.count(content);
+    const tokens = content === null ? null : this.deps.tokenizer.count(content);
     if (this.deps.tokenCache.size >= MAX_CACHE_ENTRIES) this.deps.tokenCache.clear();
     this.deps.tokenCache.set(key, tokens);
     return tokens;
   }
 
-  private async buildSet(workspaceId: string, repo: RepoRow, owner: OwnerInfo): Promise<ContextAttachmentSet> {
-    const [docs, ownPaths, budget] = await Promise.all([
-      this.listDocs(repo),
+  private async buildSet(
+    workspaceId: string,
+    repo: RepoRow,
+    owner: OwnerInfo,
+    docs: readonly ListedDoc[],
+  ): Promise<ContextAttachmentSet> {
+    const [ownPaths, budget] = await Promise.all([
       this.repo.listAttachments(workspaceId, repo.id, owner),
       this.deps.readBudget(workspaceId),
     ]);
     const byPath = new Map(docs.map((d) => [d.path, d]));
     const items: ContextAttachment[] = ownPaths.map((path) => {
       const d = byPath.get(path);
-      return { path, tokens: d?.tokens ?? 0, missing: !d, type: d?.type ?? null };
+      return { path, tokens: d?.tokens ?? 0, missing: !d?.readable, type: d?.type ?? null };
     });
 
     let effectiveDocs: ReturnType<typeof resolveEffective>;
@@ -248,7 +260,7 @@ export class ContextService {
     const effective: ProjectContextEntry[] = applyBudget(
       effectiveDocs.map((d) => {
         const doc = byPath.get(d.path);
-        return { ...d, tokens: doc?.tokens ?? 0, missing: !doc };
+        return { ...d, tokens: doc?.tokens ?? 0, missing: !doc?.readable };
       }),
       budget,
     );

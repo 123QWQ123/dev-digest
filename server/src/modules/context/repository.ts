@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, or } from 'drizzle-orm';
+import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
 import type { ContextOwnerKind } from '@devdigest/shared';
 import type { Db } from '../../db/client.js';
 import * as t from '../../db/schema.js';
@@ -84,9 +84,15 @@ export class ContextRepository {
     return rows.map((r) => r.path);
   }
 
-  /** Replace the owner's set for the repo with `paths` (array order = position), atomically. */
+  /**
+   * Replace the owner's set for the repo with `paths` (array order = position), atomically.
+   * Overlapping saves for one (repo, owner) are serialized by a transaction-scoped advisory lock:
+   * under READ COMMITTED a bare delete+insert lets two PUTs interleave (unique violation or a merged
+   * set), so the final set is always the last committed PUT.
+   */
   async replaceAttachments(workspaceId: string, repoId: string, owner: OwnerRef, paths: string[]): Promise<void> {
     await this.db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`context-attachments:${repoId}:${owner.kind}:${owner.id}`}))`);
       await tx
         .delete(t.projectContextAttachments)
         .where(

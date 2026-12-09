@@ -12,6 +12,11 @@ export interface ProjectDocFileInfo {
 export interface ProjectDocsSource {
   /** Every regular `.md` file in the clone (excluded directories skipped, symlinks never listed). */
   listMarkdown(cloneRoot: string): Promise<ProjectDocFileInfo[]>;
+  /**
+   * One document's size / mtime without walking the clone; `null` unless `rel` is a regular `.md` file
+   * inside the clone reached without a symlink (the same files `listMarkdown` would list).
+   */
+  statMarkdown(cloneRoot: string, rel: string): Promise<ProjectDocFileInfo | null>;
   /** Full UTF-8 text, or `null` when unreadable (escape, missing, > 2 MB, binary, not UTF-8). */
   read(cloneRoot: string, rel: string): Promise<string | null>;
 }

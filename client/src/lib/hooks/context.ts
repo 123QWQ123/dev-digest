@@ -39,7 +39,11 @@ export function useContextAttachments(
   });
 }
 
-/** Replace the ordered attachment set. Optimistic; a failed save restores the previous set. */
+/**
+ * Replace the ordered attachment set. Optimistic; a failed save restores the previous set.
+ * Saves for one owner run one at a time (mutation scope), and a response never overwrites the
+ * cache while a newer save for the same owner is still in flight.
+ */
 export function useSetContextAttachments(
   repoId: string | null | undefined,
   kind: ContextOwnerKind,
@@ -47,7 +51,12 @@ export function useSetContextAttachments(
 ) {
   const qc = useQueryClient();
   const key = queryKeys.contextAttachments(repoId, kind, ownerId);
+  const mutationKey = [...key, "save"] as const;
+  // The finishing mutation counts itself, so "1" means no newer save is pending.
+  const isLastSave = () => qc.isMutating({ mutationKey }) <= 1;
   return useMutation({
+    mutationKey,
+    scope: { id: mutationKey.join(":") },
     mutationFn: (input: { paths: string[]; optimistic: ContextAttachmentSet }) =>
       api.put<ContextAttachmentSet>(`/repos/${repoId}/context/attachments/${kind}/${ownerId}`, { paths: input.paths }),
     onMutate: async (input) => {
@@ -57,10 +66,10 @@ export function useSetContextAttachments(
       return { previous };
     },
     onError: (_e, _input, ctx) => {
-      if (ctx?.previous) qc.setQueryData(key, ctx.previous);
+      if (ctx?.previous && isLastSave()) qc.setQueryData(key, ctx.previous);
     },
     onSuccess: (data) => {
-      qc.setQueryData(key, data);
+      if (isLastSave()) qc.setQueryData(key, data);
       // `attached_to` on the list, and other owners' effective sets, change too.
       qc.invalidateQueries({ queryKey: queryKeys.context(repoId) });
       qc.invalidateQueries({ queryKey: queryKeys.contextAttachmentsAll(repoId) });

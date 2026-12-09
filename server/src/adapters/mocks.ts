@@ -364,6 +364,11 @@ export class MockProjectDocsSource implements ProjectDocsSource {
     }));
   }
 
+  async statMarkdown(_cloneRoot: string, rel: string): Promise<ProjectDocFileInfo | null> {
+    const text = this.files[rel];
+    return text === undefined ? null : { path: rel, size: Buffer.byteLength(text), mtimeMs: 0 };
+  }
+
   async read(_cloneRoot: string, rel: string): Promise<string | null> {
     return this.files[rel] ?? null;
   }

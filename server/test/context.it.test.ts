@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, rm, chmod } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startPg, dockerAvailable, type PgFixture } from './helpers/pg.js';
@@ -246,6 +246,52 @@ d('Project Context API (Testcontainers pg)', () => {
     // A path never attached and not in the listing is still refused.
     expect((await put(app, 'agent', agentId, ['specs/never.md'])).statusCode).toBe(400);
     await put(app, 'agent', agentId, ['specs/a.md']);
+  });
+
+  it('R1-1: overlapping PUTs for one owner never 500 and leave exactly the set of one PUT', async () => {
+    const app = await makeApp();
+    const sets = [
+      ['specs/a.md', 'docs/adr/b.md', 'insights/c.md'],
+      ['insights/c.md', 'specs/a.md'],
+      ['docs/adr/b.md'],
+      ['insights/c.md', 'docs/adr/b.md', 'specs/a.md'],
+    ];
+    const results = await Promise.all(Array.from({ length: 12 }, (_, i) => put(app, 'agent', agentId, sets[i % sets.length]!)));
+    expect(results.map((r) => r.statusCode)).toEqual(Array(12).fill(200));
+    const final = (await app.inject({ method: 'GET', url: attUrl('agent', agentId) })).json();
+    const got = final.items.map((i: Json) => i.path);
+    expect(sets).toContainEqual(got);
+    await put(app, 'agent', agentId, ['specs/a.md']);
+  });
+
+  it('R1-2 / R1-4: unreadable docs are listed with 0 tokens but missing in the attachment view; an unreadable subfolder is skipped', async () => {
+    const app = await makeApp();
+    await writeFile(join(clone, 'specs/big.md'), 'x'.repeat(3 * 1024 * 1024));
+    await writeFile(join(clone, 'specs/bad.md'), Buffer.from([0x23, 0x20, 0xc3, 0x28]));
+    await mkdir(join(clone, 'docs/locked'), { recursive: true });
+    await chmod(join(clone, 'docs/locked'), 0o000);
+    try {
+      const docs = (await app.inject({ method: 'GET', url: `/repos/${repoId}/context` })).json() as Json[];
+      expect(docs.find((x) => x.path === 'specs/big.md')).toMatchObject({ tokens: 0 });
+      expect(docs.find((x) => x.path === 'specs/bad.md')).toMatchObject({ tokens: 0 });
+      const res = await put(app, 'agent', agentId, ['specs/a.md', 'specs/big.md', 'specs/bad.md']);
+      expect(res.statusCode).toBe(200);
+      const set = res.json();
+      const tokA = set.items.find((i: Json) => i.path === 'specs/a.md').tokens;
+      for (const p of ['specs/big.md', 'specs/bad.md']) {
+        expect(set.items.find((i: Json) => i.path === p)).toMatchObject({ missing: true, tokens: 0 });
+        expect(set.effective.find((e: Json) => e.path === p).status).toBe('missing');
+      }
+      expect(set.total_tokens).toBe(tokA);
+      const file = await app.inject({ method: 'GET', url: `/repos/${repoId}/context/file?path=specs/big.md` });
+      expect(file.statusCode).toBe(422);
+    } finally {
+      await put(app, 'agent', agentId, ['specs/a.md']);
+      await chmod(join(clone, 'docs/locked'), 0o755);
+      await rm(join(clone, 'docs/locked'), { recursive: true, force: true });
+      await rm(join(clone, 'specs/big.md'));
+      await rm(join(clone, 'specs/bad.md'));
+    }
   });
 
   it('cascade on delete: deleting the agent removes its attachment rows', async () => {

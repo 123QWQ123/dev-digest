@@ -1,6 +1,6 @@
 # Development Plan: Project Context (attach repo docs to agents and skills, inject as `## Project context`)
 
-- Status: DONE        <!-- DRAFT → APPROVED (by user) → IN PROGRESS → DONE / BLOCKED -->
+- Status: IN PROGRESS        <!-- DRAFT → APPROVED (by user) → IN PROGRESS → DONE / BLOCKED -->
 - Revision: 2
 - Date: 2026-12-09
 - Modules: server | client | reviewer-core
@@ -49,6 +49,7 @@ Reviewer agents should be able to read the repo's own written intent (specs, doc
 | AC-18 | T7, T13 | `server/test/context-run.it.test.ts` "AC-18: trace text unchanged after the repo file changes"; `RunTraceDrawer/helpers.test.ts` "AC-18: splits specs block per document"; `ProjectContextSection.test.tsx` "AC-18: expanding shows the injected text" | |
 | AC-19 | T2, T7, T13 | `reviewer-core/test/prompt.test.ts` "AC-19: no specs → no Project context block"; `server/test/context-run.it.test.ts` "AC-19: no attachments for this repo → no block, no project_context"; `ProjectContextSection.test.tsx` "AC-19: section hidden when absent" | |
 | AC-21 | T8, T9 | `ContextAttachTab.test.tsx` "AC-21: failed PUT restores previous ticks and order and shows context.attach.saveError" | |
+| AC-22 | F5 (fix round 1) | `ContextCatalog.test.tsx` "AC-22: footer shows N files · ≈ T tokens total, independent of the filter" | |
 | AC-20 | T14 | demonstration (manual): finding names the attached document + trace shows it `included` | |
 
 If spec rev 2 renumbers nothing (the AC-IDs are stable) but rewords AC-1, AC-11 or AC-13, the test names above still apply. The implementer takes the expected values from the rev-2 text.
@@ -617,10 +618,36 @@ If spec rev 2 renumbers nothing (the AC-IDs are stable) but rewords AC-1, AC-11 
 - T7 ✅ 2026-12-09 — files: server/src/modules/reviews/{run-executor,service,compose}.ts, server/test/context-run.it.test.ts; verify: agent-check server → typecheck, 383 unit passed, arch; context-run.it 9 passed; context.it 16, skills.it 7, reviews.it 10 passed
 - G1 timings (NFR, analysis): list of 500 x ~10 KB md files cold 415 ms / warm 8 ms; resolveForRun with 10 attached docs 6 ms
 
+## Implementation log — fix round 1
+- F1 ✅ 2026-12-09 (R1-1) — files: server/src/modules/context/repository.ts (pg_advisory_xact_lock per repo+owner), client/src/lib/hooks/context.ts (mutation scope + stale-response guard), server/test/context.it.test.ts, client/src/lib/hooks/context.test.tsx; verify: context.it 18 passed, hooks/context.test 1 passed
+- F2 ✅ 2026-12-09 (R1-2) — files: server/src/modules/context/{service,compose}.ts (readable flag, cache stores null for unreadable), server/test/{context-service.test.ts (new),context.it.test.ts}; verify: context-service 2 passed, context.it passed
+- F3 ✅ 2026-12-09 (R1-3) — files: server/src/adapters/docs/index.ts (strict TextDecoder on raw bytes), server/src/platform/contained-read.ts (new readContainedBytes; readContainedFile unchanged in behaviour), server/test/docs-source.test.ts; verify: docs-source 10 passed
+- F4 ✅ 2026-12-09 (R1-4) — files: server/src/modules/context/{ports,service}.ts, server/src/adapters/{docs/index,mocks}.ts (new port method statMarkdown; unreadable subfolders skipped; one listing per request), tests as F2/F3; verify: as above
+- F5 ✅ 2026-12-09 (R1-7, AC-22) — files: client/src/app/repos/[repoId]/context/_components/ContextCatalog/{ContextCatalog.tsx,styles.ts,ContextCatalog.test.tsx}, client/messages/en/context.json; verify: ContextCatalog 4 passed
+- F6 ✅ 2026-12-09 (R1-6) — files: server/src/platform/config.ts, server/.env.example; verify: server typecheck pass
+- Final: server (typecheck, 388 unit, arch) · client (typecheck, lint, 219, arch) · shared in sync · context.it 18 · context-run.it 9 — all green
+
 ## Run state
 - Commit policy: per group and fix round (no push)
 - Branch: chore/sdd-agents (user choice)
 - Base: 68306ee (feature diff base = plan commit; earlier branch commits are SDD tooling, not this feature)
-- Phase: review
+- Phase: fix
 - Round: 1 (max 2)
+- Round 1 start: 77612eb
 - Groups: G0 ✅ e44fe11 · G2 ✅ 6d9fbce · G1 ✅ (next commit)
+
+## Review round 1
+Sources: architecture-reviewer (0 findings; 2 low-confidence notes on mirrored budget constants, accepted as planned) · /code-review medium 68306ee..77612eb.
+| ID | Source | Severity | Location | New? | Finding (short) | Decision | Status |
+|---|---|---|---|---|---|---|---|
+| R1-1 | /code-review | major | server/src/modules/context/repository.ts:88 | new | concurrent PUTs race in delete+insert (500 on unique, merged sets); client fires overlapping saves, stale onSuccess overwrites cache | fix | open |
+| R1-2 | /code-review | major | server/src/modules/context/service.ts:212 | new | unreadable docs (>2 MB, non-UTF-8) listed and shown attachable/included in preview, but always missing at run time | fix | open |
+| R1-3 | /code-review | major | server/src/adapters/docs/index.ts:35 | new | U+FFFD used as invalid-UTF-8 proxy rejects valid docs containing that character | fix | open |
+| R1-4 | /code-review | major | server/src/modules/context/service.ts:191 | new | every request (preview, each PUT twice) walks the whole clone; one unreadable subfolder fails everything with 422 | fix | open |
+| R1-5 | /code-review | minor | client/src/lib/hooks/context.ts:64 | new | budget/skill-link changes don't invalidate contextAttachmentsAll (stale warning ≤ 30 s) | defer (user) | follow-up |
+| R1-6 | /code-review | minor | server/src/platform/config.ts:42 | new | PROJECT_CONTEXT_ROOTS inserted between LOG_LEVEL comment and field; missing in server/.env.example | fix (user) | open |
+| R1-7 | user (L05 video) | major | client/src/app/repos/[repoId]/context | new | spec rev 3 AC-22: catalog footer "N files · ≈ T tokens total" | fix | open |
+
+## Follow-ups
+- R1-5 minor — invalidate `contextAttachmentsAll` after budget / agent-skill changes (deferred by the user)
+- workflow-retro skill (L05 lab checklist) — to be done after this run (user decision)

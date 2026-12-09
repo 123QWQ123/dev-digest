@@ -1,0 +1,77 @@
+import { describe, it, expect } from 'vitest';
+import { ContextService, type ContextDeps } from '../src/modules/context/service.js';
+import type { ContextRepository, OwnerInfo, RepoRow } from '../src/modules/context/repository.js';
+import type { ProjectDocFileInfo, ProjectDocsSource } from '../src/modules/context/ports.js';
+
+/** Docs source over a path → text map (`null` = unreadable) that counts clone walks. */
+class CountingDocs implements ProjectDocsSource {
+  walks = 0;
+  constructor(private files: Record<string, string | null>) {}
+  async listMarkdown(): Promise<ProjectDocFileInfo[]> {
+    this.walks += 1;
+    return Object.entries(this.files).map(([path, text]) => ({ path, size: text?.length ?? 3_000_000, mtimeMs: 0 }));
+  }
+  async statMarkdown(_root: string, rel: string): Promise<ProjectDocFileInfo | null> {
+    return rel in this.files ? { path: rel, size: this.files[rel]?.length ?? 3_000_000, mtimeMs: 0 } : null;
+  }
+  async read(_root: string, rel: string): Promise<string | null> {
+    return this.files[rel] ?? null;
+  }
+}
+
+const agent: OwnerInfo = { kind: 'agent', id: 'a1', name: 'Agent' };
+const repoRow = { id: 'r1', workspaceId: 'w1', clonePath: '/clone' } as RepoRow;
+
+function setup(files: Record<string, string | null>, budget = 10_000) {
+  const docs = new CountingDocs(files);
+  let saved: string[] = [];
+  const repo = {
+    findRepo: async () => repoRow,
+    ownerInWorkspace: async () => agent,
+    listAttachments: async () => saved,
+    replaceAttachments: async (_w: string, _r: string, _o: unknown, paths: string[]) => {
+      saved = paths;
+    },
+    attachmentsForOwners: async () => saved.map((path, position) => ({ agentId: 'a1', skillId: null, path, position })),
+    attachedTo: async () => [],
+  } as unknown as ContextRepository;
+  const deps: ContextDeps = {
+    roots: ['specs', 'docs'],
+    docs,
+    tokenizer: { count: (text: string) => text.length },
+    readBudget: async () => budget,
+    effectiveSkills: async () => [],
+    tokenCache: new Map(),
+    log: { warn: () => undefined },
+  };
+  return { svc: new ContextService(deps, repo), docs };
+}
+
+describe('ContextService: R1 regressions', () => {
+  it('R1-2: an unreadable doc stays listed with 0 tokens but is missing and excluded from the attachment totals', async () => {
+    const { svc } = setup({ 'specs/ok.md': 'abcde', 'specs/big.md': null });
+    const list = await svc.list('w1', 'r1');
+    expect(list.find((d) => d.path === 'specs/big.md')?.tokens).toBe(0);
+
+    const set = await svc.setAttachments('w1', 'r1', 'agent', 'a1', ['specs/big.md', 'specs/ok.md']);
+    expect(set.items.find((i) => i.path === 'specs/big.md')).toMatchObject({ missing: true, tokens: 0 });
+    expect(set.total_tokens).toBe(5);
+    expect(set.effective.find((e) => e.path === 'specs/big.md')?.status).toBe('missing');
+    expect(set.effective.find((e) => e.path === 'specs/ok.md')?.status).toBe('included');
+  });
+
+  it('R1-4: file() validates one path without walking the clone; PUT walks it once', async () => {
+    const { svc, docs } = setup({ 'specs/a.md': '# a', 'specs/big.md': null });
+    const f = await svc.file('w1', 'r1', 'specs/a.md');
+    expect(f).toMatchObject({ path: 'specs/a.md', type: 'specs', content: '# a', tokens: 3 });
+    expect(docs.walks).toBe(0);
+
+    await expect(svc.file('w1', 'r1', 'README.md')).rejects.toMatchObject({ code: 'invalid_path' });
+    await expect(svc.file('w1', 'r1', 'specs/nope.md')).rejects.toMatchObject({ code: 'invalid_path' });
+    await expect(svc.file('w1', 'r1', 'specs/big.md')).rejects.toMatchObject({ code: 'file_unreadable' });
+    expect(docs.walks).toBe(0);
+
+    await svc.setAttachments('w1', 'r1', 'agent', 'a1', ['specs/a.md']);
+    expect(docs.walks).toBe(1);
+  });
+});

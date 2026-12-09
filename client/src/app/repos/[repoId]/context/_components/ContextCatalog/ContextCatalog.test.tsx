@@ -92,4 +92,14 @@ describe("ContextCatalog", () => {
     renderCatalog();
     expect(screen.getByText("No documents in specs/, docs/ or insights/")).toBeInTheDocument();
   });
+
+  it("AC-22: the footer shows the file count and the token sum of all documents, whatever the filter", async () => {
+    const user = userEvent.setup();
+    renderCatalog();
+
+    expect(screen.getByText("2 files · ≈ 142 tokens total")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Filter by path…"), "ADR");
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.getByText("2 files · ≈ 142 tokens total")).toBeInTheDocument();
+  });
 });

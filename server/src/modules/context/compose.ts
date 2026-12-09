@@ -4,7 +4,7 @@ import { ContextRepository } from './repository.js';
 import { ContextService, type ContextLogger } from './service.js';
 
 /** Token counts by (repo, path, size, mtime). Module-level: survives across requests and runs. */
-const tokenCache = new Map<string, number>();
+const tokenCache = new Map<string, number | null>();
 
 /** Module composition root: builds the context service from the app container. */
 export function createContextService(

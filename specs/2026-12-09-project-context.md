@@ -61,6 +61,9 @@ check which document text the model actually received.
 - **AC-4** (verify: test) WHEN the user activates Preview on a document (on the Project Context page
   or in a Context tab), the client shall show the document's full text rendered as markdown, with its
   path and token count.
+- **AC-22** (verify: test) WHILE the Project Context page lists N documents of the repo, its footer
+  shall show "N files · ≈ T tokens total", where T is the sum of the token counts of all N documents
+  (independent of the filter).
 - **AC-5** (verify: test) IF the repo has no local clone, or the clone cannot be read, THEN the
   Project Context page and both Context tabs shall show an error state with a Retry action instead
   of an empty list.
@@ -261,6 +264,9 @@ flowchart LR
   skip-and-continue. The sidebar fact is corrected, and the budget lives in a Settings section
   "Review". New edge cases: file > 2 MB, escaped path label, save keeps missing attached paths.
   AC-21 added: the failure sibling of AC-6 / AC-7 (failed save → rollback + error message).
+- rev 3 (2026-12-09): AC-22 added (Project Context page footer "N files · ≈ T tokens total"), from the
+  L05 lab video, where the design's "Indexed N files · chunks" footer becomes a token total. Decided by
+  the user during /run-plan; implemented in fix round 1.
   Behaviour was confirmed by the user, so the status stays `approved`.
 
 ## Sources

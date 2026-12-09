@@ -1,6 +1,6 @@
-import { readdir, stat } from 'node:fs/promises';
-import { join } from 'node:path';
-import { readContainedFile } from '../../platform/contained-read.js';
+import { lstat, readdir, realpath } from 'node:fs/promises';
+import { isAbsolute, join, resolve, sep } from 'node:path';
+import { readContainedBytes } from '../../platform/contained-read.js';
 import {
   PROJECT_DOCS_EXCLUDED_DIRS,
   type ProjectDocFileInfo,
@@ -12,15 +12,26 @@ export class FsProjectDocsSource implements ProjectDocsSource {
   async listMarkdown(cloneRoot: string): Promise<ProjectDocFileInfo[]> {
     const out: ProjectDocFileInfo[] = [];
     const walk = async (relDir: string): Promise<void> => {
-      const entries = await readdir(join(cloneRoot, relDir), { withFileTypes: true });
+      let entries;
+      try {
+        entries = await readdir(join(cloneRoot, relDir), { withFileTypes: true });
+      } catch (err) {
+        // The clone root must be readable; an unreadable subfolder is skipped, not fatal.
+        if (relDir === '') throw err;
+        return;
+      }
       for (const e of entries) {
         const rel = relDir ? `${relDir}/${e.name}` : e.name;
         if (e.isDirectory()) {
           if (!PROJECT_DOCS_EXCLUDED_DIRS.includes(e.name)) await walk(rel);
         } else if (e.isFile() && e.name.endsWith('.md')) {
           // Dirent.isFile() is false for symlinks, so links are never listed.
-          const info = await stat(join(cloneRoot, rel));
-          out.push({ path: rel, size: info.size, mtimeMs: info.mtimeMs });
+          try {
+            const info = await lstat(join(cloneRoot, rel));
+            out.push({ path: rel, size: info.size, mtimeMs: info.mtimeMs });
+          } catch {
+            // vanished or unreadable between readdir and stat: skip it
+          }
         }
       }
     };
@@ -28,11 +39,30 @@ export class FsProjectDocsSource implements ProjectDocsSource {
     return out;
   }
 
+  async statMarkdown(cloneRoot: string, rel: string): Promise<ProjectDocFileInfo | null> {
+    if (!rel || isAbsolute(rel) || rel.includes('\0') || !rel.endsWith('.md')) return null;
+    try {
+      const realRoot = await realpath(cloneRoot);
+      const target = resolve(realRoot, rel);
+      const prefix = realRoot.endsWith(sep) ? realRoot : realRoot + sep;
+      // Same rules as the listing: inside the clone and no symlink anywhere on the path.
+      if (!target.startsWith(prefix) || (await realpath(target)) !== target) return null;
+      const info = await lstat(target);
+      return info.isFile() ? { path: rel, size: info.size, mtimeMs: info.mtimeMs } : null;
+    } catch {
+      return null;
+    }
+  }
+
   async read(cloneRoot: string, rel: string): Promise<string | null> {
-    // readContainedFile decodes lossily: invalid UTF-8 shows up as U+FFFD, which (like a NUL
-    // byte) marks the file as binary / not UTF-8.
-    const text = await readContainedFile(cloneRoot, rel);
-    if (text === null || text.includes('\0') || text.includes('�')) return null;
-    return text;
+    const bytes = await readContainedBytes(cloneRoot, rel);
+    if (bytes === null || bytes.includes(0)) return null;
+    try {
+      // Strict decoding rejects invalid UTF-8; a literal U+FFFD in valid text is fine.
+      // ignoreBOM keeps a leading BOM as part of the text (as readFile 'utf8' does).
+      return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+    } catch {
+      return null;
+    }
   }
 }

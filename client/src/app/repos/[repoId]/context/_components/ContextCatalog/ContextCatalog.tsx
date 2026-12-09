@@ -15,7 +15,9 @@ export function ContextCatalog({ repoId }: { repoId: string }) {
   const [preview, setPreview] = React.useState<{ path: string; tokens: number } | null>(null);
 
   const needle = filter.trim().toLowerCase();
-  const rows = (files.data ?? []).filter((f) => !needle || f.path.toLowerCase().includes(needle));
+  const all = files.data ?? [];
+  const totalTokens = all.reduce((n, f) => n + f.tokens, 0);
+  const rows = all.filter((f) => !needle || f.path.toLowerCase().includes(needle));
 
   let body: React.ReactNode;
   if (files.isLoading) {
@@ -85,6 +87,9 @@ export function ContextCatalog({ repoId }: { repoId: string }) {
         )}
       </div>
       {body}
+      {all.length > 0 && (
+        <p style={s.footer}>{t("footer", { files: all.length, tokens: totalTokens })}</p>
+      )}
       {preview && (
         <DocPreviewModal repoId={repoId} path={preview.path} tokens={preview.tokens} onClose={() => setPreview(null)} />
       )}
