@@ -741,7 +741,7 @@ Sources: architecture-reviewer re-review (0 findings) · /code-review medium on 
 | Findings | 25 from reviews + 2 from plan-verifier: fixed 17 (incl. AC-22 from the L05 video) · deferred 10 (follow-ups) · architecture-reviewer: 0 in every round |
 | Regressions introduced by fixes | 4 (R2-1, R2-2, R2-3 from round 1; R3-2 from round 2) — the optimistic-save hook converged only after simplifying to "refetch on failure" |
 | AC coverage | 22/22 met (AC-20 by demonstration, T14, run 4db2112f) |
-| Spec | rev 4 (rev 2 planner proposals, rev 3 AC-22, rev 4 AC-21 wording); status stays `approved` until AC-20 is demonstrated |
+| Spec | rev 4 (rev 2 planner proposals, rev 3 AC-22, rev 4 AC-21 wording); status `implemented` after the AC-20 demonstration (T14, run 4db2112f) |
 | Checks (final) | reviewer-core 66 ✅ · server 392 + it (context 19, context-run 10, skills 7, reviews 10) ✅ · client 224 ✅ · arch ✅ · shared in sync ✅ |
 | Commits | e44fe11 · 6d9fbce · 77612eb · 660b4d6 · a0ef95a · 2946b59 · 77e7ba0 · 2a393b0 (+ this summary) |
 | Lessons | `agent-check.sh … test <file>` passes vacuously on non-matching paths (some early it-runs were empty); implementer skipped skills in fix round 2 — name them explicitly in fix prompts |
