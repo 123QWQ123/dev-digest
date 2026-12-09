@@ -39,7 +39,9 @@ request (+ designs) ──► spec-creator ──► specs/<milestone>-<feature>
                           │
                           ▼
             implementation-planner ──► docs/plans/<date>-<slug>.md  (Status: DRAFT,
-                          │      every task → AC-IDs, AC coverage table)
+                          │      every task → AC-IDs, AC coverage table, requirements review,
+                          │      recommendations, execution mode: multi-agent | single-agent?)
+                          │  main session asks the user (questions + mode), records the answers;
                           │  user reviews (optionally with another model), sets Status: APPROVED
                           ▼
                      implementer ──► code + tests, Implementation log in the plan, report
@@ -149,8 +151,14 @@ later by `/pr-self-review`, so a plan, its implementation and the review all fol
 
 - **Responsibility:** a plan the implementer can execute without guessing, built from an approved
   spec in `specs/`: every task names the AC-IDs it implements, every AC is covered by a task and a test (AC
-  coverage table). It plans HOW and does not clarify requirements: a missing, unapproved or unclear
-  spec goes back to `spec-creator`. Formerly `planner`. The plan follows each
+  coverage table). It plans HOW and never writes or edits a spec or an AC (hook: writes only
+  `docs/plans/`): a missing, unapproved or unclear spec goes back to `spec-creator`. Before planning
+  it reviews the requirements against the code: gaps in WHAT go back to `spec-creator`, technical
+  ambiguities become questions for the user, better ways to meet the ACs become recommendations,
+  requirement improvements become proposals for `spec-creator`. It always asks the user to choose the
+  execution mode — **multi-agent** (implementer per task group, independent groups in parallel,
+  test-writer from the spec, reviewers) or **single-agent** (one implementer pass with tests, then
+  plan-verifier) — with its recommendation. Formerly `planner`. The plan follows each
   module's `INSIGHTS.md`, `AGENTS.md` and specs, respects the constraints from `CLAUDE.md`, and names the
   covering skills for each task (see [Shared skill map](#shared-skill-map)).
 - **Model:** opus.
@@ -165,11 +173,13 @@ later by `/pr-self-review`, so a plan, its implementation and the review all fol
   report. Otherwise → "Back to spec-creator" list, no file.
 - **Output:**
   - `docs/plans/<YYYY-MM-DD>-<slug>.md` with Status `DRAFT`, in a fixed template: goal and done criteria,
-    AC coverage, scope, context read, affected modules and contracts, tasks T1…Tn (files, AC-IDs,
+    execution mode (recommendation + multi-agent grouping), AC coverage, scope, context read, affected modules and contracts, tasks T1…Tn (files, AC-IDs,
     skills, acceptance, verify command), order, test plan per AC, risks, notes for the reviewers, and
     an empty Implementation log;
-  - its final message: the plan path, the full plan text (so the plan survives a lost file) and the
-    decisions needed from the user.
+  - its final message: the plan path, requirements review, questions for the user, recommendations,
+    proposals for spec-creator, the execution-mode choice, and the full plan text (so the plan
+    survives a lost file). The main session asks the user, records the answers and the chosen mode in
+    the plan, and only then the user sets `APPROVED`.
 
 ### implementer
 

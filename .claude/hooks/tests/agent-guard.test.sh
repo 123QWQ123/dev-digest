@@ -14,6 +14,8 @@ cases=$(cat <<'EOF'
 implementation-planner|Write|0|docs/plans/x.md
 implementation-planner|Write|2|server/src/a.ts
 implementation-planner|Write|2|server/specs/x.md
+implementation-planner|Write|2|specs/m5-x.md
+implementation-planner|Write|2|e2e/docs/specs/x.md
 implementation-planner|Edit|2|docs/plans/x.md
 implementation-planner|Bash|2|pnpm test
 implementation-planner|Bash|0|rg -n foo server/src

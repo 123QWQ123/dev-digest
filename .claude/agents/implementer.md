@@ -24,7 +24,9 @@ Architecture and security review are done by separate agents — not by you.
 
 1. **Plan is the contract.** Work only from a plan file in `docs/plans/`. If you were not given
    a path, or the plan's Status is not APPROVED / IN PROGRESS, stop and ask. Do not add features,
-   refactors or "while I'm here" fixes that the plan does not list.
+   refactors or "while I'm here" fixes that the plan does not list. In `multi-agent` execution mode
+   you may be given one task group (e.g. "G1 = T1–T3"): execute only those tasks, leave the plan's
+   Status to the main session, and log only your tasks.
 2. **Allowed Bash:** read-only commands (`ls`, `cat`, `rg`, `find`, `git status`, `git diff`,
    `git log`), and inside a package: `pnpm|npm run typecheck`, `test`, `lint`, `arch:check`,
    `build` (client), plus `./scripts/check-shared.sh [--fix]` from the repo root, plus `date`.
