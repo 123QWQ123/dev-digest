@@ -44,26 +44,43 @@ request (+ designs) ──► spec-creator ──► specs/<YYYY-MM-DD>-<feature
                           │  main session asks the user (questions + mode), records the answers;
                           │  user reviews (optionally with another model), sets Status: APPROVED
                           ▼
-                     implementer ──► code + tests, Implementation log in the plan, report
-                          │
+   ─── new chat (the plan file is the hand-off) ───
+                     implementer ×N task groups (one package per group; independent groups in
+                          │      parallel) ──► code (+ tests only where "Tests by: implementer"),
+                          │      Implementation log; main session commits each group (user asks)
                           ▼
-                     test-writer ──► tests per AC, derived from the spec, Test Report
-                          │
+     ┌────────────────────┼─────────────────────────┐   in parallel, none edits product code
+     ▼                    ▼                         ▼
+ test-writer        architecture-reviewer       /code-review
+ AC tests from      boundary findings           correctness bugs
+ the spec           (no bug hunting)
+     └────────────────────┼─────────────────────────┘
                           ▼
-                     plan-verifier ──► traceability AC → task → test → commit, verdict per item,
-                          │            missing / extra lists; all ACs met → main session offers
-                          │            spec Status: implemented (user confirms)
-                          │
+                     fix round: implementer with a fix list (findings, suspected bugs),
+                          │  max 2 rounds; then re-run test-writer only for changed ACs
                           ▼
-                     architecture-reviewer ──► boundary findings
-                     (security review: separate agent, not in this folder yet)
-                          │
+                     plan-verifier (always last) ──► traceability AC → task → test → commit,
+                          │            verdict per item, missing / extra; all ACs met → main
+                          │            session offers spec Status: implemented (user confirms)
                           ▼
                      doc-writer (optional) ──► docs for the implemented feature
                           │
                           ▼
               user runs /pr-self-review ──► PR
 ```
+
+Why this order: `plan-verifier` marks an AC `met` only with a test, so before `test-writer` it can
+only report "no verification". `architecture-reviewer` checks layer boundaries, not correctness;
+bugs are `/code-review`'s job, security and skill compliance are `/pr-self-review`'s (there is no
+separate security agent). Single-agent mode: one implementer writes code and tests, then
+`/code-review`, a fix round if needed, `plan-verifier`, `/pr-self-review`.
+
+**Checks and tokens.** Agents run package checks through `scripts/agent-check.sh <pkg>
+[check|full|test|typecheck|lint|arch]`: one line per green step, the first 40 lines of a failure
+and the full log path. The server unit lane excludes `*.it.test.ts` (Docker); integration tests run
+only when the plan names them. Per task: `test related <changed files>`; per AC: `test -t "AC-n"`;
+the full package check once at the end. The implementer preloads no skills (it invokes only those
+covering its files) and has a fix budget (3 attempts per problem, 6 per run).
 
 The narrow loop is six agents: `spec-creator`, `implementation-planner`, `implementer`,
 `test-writer`, `architecture-reviewer`, `plan-verifier`. `researcher` (facts before planning, or any
@@ -87,7 +104,7 @@ later by `/pr-self-review`, so a plan, its implementation and the review all fol
 | Agent | How it uses skills |
 |---|---|
 | `implementation-planner` | Preloads `sdd-spec` (gate: review checklist A), `ux-states-a11y`, `onion-architecture` and `frontend-architecture`. Reads every other assigned skill's `.claude/skills/<name>/SKILL.md`, plus any linked reference file relevant to the task. Writes the skill set into each task's "Skills" line and lists the skill files it read in the plan's "Context read" table. Cannot invoke skills. |
-| `implementer` | Preloads the same two skills. Invokes every other covering skill through the Skill tool before editing. The plan's "Skills" line is the minimum, not the limit. |
+| `implementer` | Preloads nothing (a server-only run never pays for client skills). Invokes every covering skill through the Skill tool before editing. The plan's "Skills" line is the minimum, not the limit. |
 | both | Never use `pr-self-review` or `engineering-insights`; the implementer also never uses `code-review`. `security` is secure-coding guidance, not a review. |
 | `test-writer` | Preloads `sdd-spec` (AC verification methods, revisions). Invokes the test skills from `routing.json` through the Skill tool: `react-testing-library` for client tests, `typescript-expert` for server / reviewer-core tests, + `zod` for files importing zod. |
 | `architecture-reviewer` | Preloads `onion-architecture` and `frontend-architecture`; reads their reference files when a case needs them. No Skill tool. |
@@ -197,9 +214,13 @@ later by `/pr-self-review`, so a plan, its implementation and the review all fol
 
 ### implementer
 
-- **Responsibility:** execute an approved plan task by task: apply the covering skills, write or update
-  tests, run the task's verify command, log progress, run the final checks of the touched packages,
-  self-check the diff against the plan. No architecture or security review, no commits, pushes or PRs.
+- **Responsibility:** execute an approved plan (or one task group, or a fix list) task by task: apply
+  the covering skills, write the tests the plan assigns to it ("Tests by: implementer"), fix tests its
+  change broke, run the task's verify command (`scripts/agent-check.sh <pkg> test related …`), log
+  progress, run the final checks of the touched packages once (`scripts/agent-check.sh <pkg>`),
+  self-check the diff against the plan. Fix budget: 3 attempts per problem, 6 per run; failures not
+  caused by its change go straight to Blockers. No architecture or security review, no commits,
+  pushes or PRs.
 - **Model:** sonnet.
 - **Permissions:**
   - tools: Read, Grep, Glob, Edit, Write, Bash, Skill;

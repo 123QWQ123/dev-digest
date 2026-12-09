@@ -82,11 +82,15 @@ if [[ "$tool" == "Bash" ]]; then
   # Shared building blocks (ERE, whole segment).
   ARCH='^pnpm (run )?arch:check$|^pnpm depcruise src --config \.dependency-cruiser\.cjs (--ignore-known )?--output-type (err|json)$|^(\./|\.\./)?scripts/check-shared\.sh$'
   CHECKS='^(pnpm|npm) (run )?(typecheck|test|lint)( .*)?$|^npm test( .*)?$|^pnpm vitest run( .*)?$'
+  # Compact package checks (scripts/agent-check.sh); `full` runs integration tests too.
+  AGENTCHECK='^(\./)?scripts/agent-check\.sh (server|client|reviewer-core|mcp-server|shared)( .*)?$'
+  AGENTCHECK_ARCH='^(\./)?scripts/agent-check\.sh (server|client) arch$|^(\./)?scripts/agent-check\.sh shared$'
 
   case "$role" in
     spec-creator|implementation-planner)
       # Read-only in the shell: no package scripts, no file mutation.
       m "${S}(pnpm|npm|yarn|node|tsx|npx|pnpx|make)\b" && block "running builds/tests/scripts ($role is read-only in the shell)"
+      m "agent-check\.sh" && block "running package checks ($role does not run tests)"
       m "${S}(rm|mv|cp|mkdir|touch|tee|chmod|ln|truncate|dd|patch)\b" && block "file mutation in shell"
       m "(sed|perl)[[:space:]]+(-[a-zA-Z]*i|--in-place)" && block "in-place edit"
       m "\-\-fix\b"               && block "--fix scripts"
@@ -101,8 +105,8 @@ if [[ "$tool" == "Bash" ]]; then
       m "(^|[[:space:]])(--fix|-u|--update|--watch)([[:space:]=]|$)" && block "mutating or watch flag (--fix, -u, --update, --watch)"
       m "[^<>&0-9]>[[:space:]]*[^&[:space:]]|^>" && ! m ">[[:space:]]*/dev/null" && block "output redirection to a file"
       ;;
-    architecture-reviewer) ro_shell "$ARCH" ;;
-    plan-verifier)         ro_shell "$ARCH|$CHECKS|^bash -n [^[:space:]]+$|^bash \.claude/hooks/tests/agent-guard\.test\.sh$" ;;
+    architecture-reviewer) ro_shell "$ARCH|$AGENTCHECK_ARCH" ;;
+    plan-verifier)         ro_shell "$ARCH|$CHECKS|$AGENTCHECK|^bash -n [^[:space:]]+$|^bash \.claude/hooks/tests/agent-guard\.test\.sh$" ;;
     doc-writer|brainstorm|insight-curator) ro_shell "" ;;
   esac
   exit 0

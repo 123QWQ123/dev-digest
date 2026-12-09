@@ -95,12 +95,18 @@ The user chooses how the plan is executed. You recommend; you never decide. Desc
 plan:
 
 - **multi-agent** — separate agents with their own contexts: `implementer` per task group
-  (independent groups in different packages may run in parallel), `test-writer` derives tests from
-  the spec independently of the implementation, `architecture-reviewer` and `plan-verifier` check
-  the result. Stronger cross-checks; more tokens, more wall time, handoffs to verify.
-- **single-agent** — one `implementer` pass executes all tasks and writes their tests in one
-  context; then the package checks and `plan-verifier`. Cheaper and faster; tests are written by the
+  (one package per group where possible, so each loads only that package's skills; independent
+  groups may run in parallel) → in parallel `test-writer` (AC tests from the spec, "Tests by:
+  test-writer"), `architecture-reviewer` and `/code-review` (correctness bugs) → one fix round by
+  `implementer` → `plan-verifier` last → `/pr-self-review`. Stronger cross-checks; more tokens,
+  more wall time, handoffs to verify.
+- **single-agent** — one `implementer` pass executes all tasks and writes their tests ("Tests by:
+  implementer") in one context; then `/code-review`, optionally `architecture-reviewer`, a fix
+  round if needed, `plan-verifier`, `/pr-self-review`. Cheaper and faster; tests are written by the
   same agent that wrote the code, so the risk of fitting tests to the code is higher.
+
+`plan-verifier` always runs last: an AC is `met` only with a test, so running it before the tests
+exist only produces "no verification" verdicts.
 
 Recommend one with reasons (number of tasks and packages, contract/DB changes, risk, LLM cost,
 how independent the task groups are). Write both the recommendation and the task grouping for
@@ -111,7 +117,7 @@ main session records the choice in the plan.
 
 1. **Orient.** Read `CLAUDE.md`, and `README.md` sections relevant to the task. For EVERY module the
    task touches, read its `INSIGHTS.md` (mandatory, high-confidence guidance) and `AGENTS.md`:
-   `server/`, `client/`, `reviewer-core/`, `e2e/`.
+   `server/`, `client/`, `reviewer-core/`, `e2e/`, `mcp-server/`.
 2. **Spec & docs.** Read the whole approved spec and list its AC-IDs. Read the research report if
    one is given (its claims are leads — re-check the ones you rely on). API routes/contracts →
    `server/README.md` ("API map", "Request & DI flow"). Review pipeline (prompt, LLM, grounding) →
@@ -125,9 +131,11 @@ main session records the choice in the plan.
    architecture skills are already preloaded, Read every other assigned skill's `SKILL.md`. When a
    `SKILL.md` links to a reference file (e.g. `references/*.md`, `rules/*.md`, topic `*.md` next to
    it) that covers what the task touches, Read that file too. Record each skill file you read in
-   section 3 "Context read". The plan must never contradict a skill (e.g. layer placement per `onion-architecture`, component placement per
+   section 3 "Context read". When a task needs a specific reference file, name it in the "Skills"
+   line (`fastify-best-practices → rules/hooks.md`): the implementer opens only the reference
+   files the plan names, so an unnamed one is not read. The plan must never contradict a skill (e.g. layer placement per `onion-architecture`, component placement per
    `frontend-architecture`). `security` is assigned as secure-coding guidance wherever routing.json
-   maps it; the security *review* is still a separate agent's job — list security-relevant spots
+   maps it; the security *review* happens later (`/pr-self-review` with the `security` skill) — list security-relevant spots
    in section 9. Never assign `pr-self-review` or `engineering-insights`.
 4. **Read the code** the change touches end-to-end (entry → service → repo/DB, page → hook → API
    client). Follow imports and callers; find existing patterns to copy and tests to extend.
@@ -172,8 +180,8 @@ Template (keep headings exactly; the implementer parses them):
 
 ## 0. Execution mode
 - Recommended: multi-agent | single-agent — <why>
-- Multi-agent grouping: G1 = T1–T3 [server] · G2 = T4–T5 [client] (after G1) · test-writer from spec · reviewers
-- Single-agent pass: T1 → … → Tn in one implementer run, then plan-verifier
+- Multi-agent grouping: G1 = T1–T3 [server] · G2 = T4–T5 [client] (after G1) → test-writer ‖ architecture-reviewer ‖ /code-review → fix round → plan-verifier
+- Single-agent pass: T1 → … → Tn in one implementer run (writes the tests) → /code-review → fix round → plan-verifier
 
 ## 1. Goal & done criteria
 <one paragraph from the spec's goal; done = every AC in section 1a is met and verified>
@@ -204,10 +212,11 @@ Template (keep headings exactly; the implementer parses them):
 - Files: `path` (new|edit)
 - Change: <what and why>
 - AC: AC-1, AC-2
-- Skills: onion-architecture, zod
+- Skills: onion-architecture, zod   <!-- name a reference file only if the task needs it -->
 - Depends on: —
 - Acceptance: <observable criteria, derived from the referenced ACs>
-- Verify: `cd server && pnpm test -- <filter>`
+- Tests by: test-writer (AC-1, AC-2) | implementer (<what>, e.g. an internal helper without an AC)
+- Verify: `./scripts/agent-check.sh server test related <files of the task>`
 
 ### T2 [client] ...
 
@@ -215,9 +224,13 @@ Template (keep headings exactly; the implementer parses them):
 T1 → (T2, T3) → T4
 
 ## 7. Test plan
-- Tests per AC (test-writer derives them from the spec, not from the code): ...
-- Final checks per touched package: typecheck, test, arch:check (+ client lint),
-  `./scripts/check-shared.sh` if shared changed. e2e: only if stated here (needs full stack).
+- Tests per AC and who writes them (test-writer derives AC tests from the spec, not from the code;
+  in single-agent mode the implementer does): AC-n → <test file / case> → test-writer | implementer
+- Final checks per touched package: `./scripts/agent-check.sh <pkg>` (typecheck · lint · unit
+  tests · arch:check), `./scripts/agent-check.sh shared` if shared changed.
+- Integration tests (`*.it.test.ts`, Docker): only the named files, only when the task changes a
+  repository / schema — `./scripts/agent-check.sh server test <file>.it.test.ts`.
+- e2e: only if stated here (needs full stack).
 
 ## 8. Risks, assumptions, open questions
 - ...

@@ -11,6 +11,7 @@ hook="$root/.claude/hooks/agent-guard.sh"
 
 cases=$(cat <<'EOF'
 # --- regression: implementation-planner (was planner)
+implementation-planner|Bash|2|scripts/agent-check.sh client test
 implementation-planner|Write|0|docs/plans/x.md
 implementation-planner|Write|2|server/src/a.ts
 implementation-planner|Write|2|server/specs/x.md
@@ -28,6 +29,7 @@ spec-creator|Write|2|.claude/skills/sdd-spec/SKILL.md
 spec-creator|Bash|0|date +%F
 spec-creator|Bash|0|find server/src/modules/intent -name 'INSIGHTS*.md' -not -path '*/node_modules/*'
 spec-creator|Bash|0|git status --short
+spec-creator|Bash|2|./scripts/agent-check.sh server
 spec-creator|Write|2|specs/sub/x.md
 spec-creator|Write|2|specs/../server/src/a.ts
 spec-creator|Write|2|server/specs/m5-x.md
@@ -57,6 +59,8 @@ implementer|Edit|2|.claude/agents/x.md
 implementer|Edit|2|client/src/vendor/shared/a.ts
 implementer|Bash|2|git commit -m x
 implementer|Bash|0|cd server && pnpm test
+implementer|Bash|0|./scripts/agent-check.sh server
+implementer|Bash|0|./scripts/agent-check.sh client test related src/app/page.tsx
 # --- role validation (fail-closed)
 foo|Bash|2|ls
 |Bash|2|ls
@@ -84,6 +88,7 @@ test-writer|NotebookEdit|2|server/test/x.ipynb
 test-writer|Bash|0|cd client && pnpm vitest run RunHistory
 test-writer|Bash|0|cd server && pnpm test
 test-writer|Bash|0|pnpm typecheck
+test-writer|Bash|0|./scripts/agent-check.sh server test -t 'AC-3'
 test-writer|Bash|0|npm test
 test-writer|Bash|0|git diff --stat
 test-writer|Bash|2|pnpm test -- -u
@@ -105,6 +110,10 @@ architecture-reviewer|Bash|0|cd client && pnpm run arch:check
 architecture-reviewer|Bash|0|pnpm depcruise src --config .dependency-cruiser.cjs --output-type err
 architecture-reviewer|Bash|0|pnpm depcruise src --config .dependency-cruiser.cjs --output-type json
 architecture-reviewer|Bash|0|./scripts/check-shared.sh
+architecture-reviewer|Bash|0|./scripts/agent-check.sh server arch
+architecture-reviewer|Bash|0|scripts/agent-check.sh shared
+architecture-reviewer|Bash|2|./scripts/agent-check.sh server
+architecture-reviewer|Bash|2|./scripts/agent-check.sh server test
 architecture-reviewer|Bash|0|git diff main -- server
 architecture-reviewer|Bash|0|git -C server log --oneline -5
 architecture-reviewer|Bash|0|git merge-base origin/main HEAD
@@ -143,6 +152,9 @@ architecture-reviewer|Edit|2|server/src/a.ts
 plan-verifier|Bash|0|cd client && pnpm test
 plan-verifier|Bash|0|cd server && pnpm typecheck && pnpm arch:check
 plan-verifier|Bash|0|cd client && pnpm vitest run RunHistory
+plan-verifier|Bash|0|./scripts/agent-check.sh client
+plan-verifier|Bash|0|./scripts/agent-check.sh server test -t 'AC-1'
+plan-verifier|Bash|2|./scripts/agent-check.sh server > out.txt
 plan-verifier|Bash|0|cd reviewer-core && npm run typecheck
 plan-verifier|Bash|0|git diff --name-only main
 plan-verifier|Bash|2|pnpm vitest run x -u

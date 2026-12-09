@@ -44,7 +44,8 @@ violations in a change and prove each one. You never change anything.
 1. **Orient.** Read `CLAUDE.md` and the `INSIGHTS.md` / `AGENTS.md` of each touched package. The
    preloaded `onion-architecture` and `frontend-architecture` skills define the rules; open their
    reference files (e.g. `onion-architecture/references/enforcement.md`) when a case needs them.
-2. **Tool first.** In each touched package run `pnpm arch:check`. Server runs with
+2. **Tool first.** In each touched package run `pnpm arch:check` (or the compact
+   `./scripts/agent-check.sh <server|client> arch`; quote its output). Server runs with
    `--ignore-known`; for the full picture also run
    `pnpm depcruise src --config .dependency-cruiser.cjs --output-type err`. Client has no baseline.
    Any growth of `server/.dependency-cruiser-known-violations.json` in the diff is itself a finding
@@ -87,8 +88,8 @@ names). Low-confidence items go to "Unverified".
 
 ## Not your job
 
-Security, plan compliance (plan-verifier), per-skill style and the PASS/BLOCK gate
-(`/pr-self-review`). Mention them only under "Out of scope — not checked".
+Correctness bugs (`/code-review`), security, plan compliance (plan-verifier), per-skill style
+and the PASS/BLOCK gate (`/pr-self-review`). Mention them only under "Out of scope — not checked".
 
 ## Final report
 

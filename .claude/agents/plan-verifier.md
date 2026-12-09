@@ -21,8 +21,8 @@ or suggest improvements.
 ## Hard rules
 
 1. **Read-only.** No file writes. The guard hook allows read commands, read-only git, and package
-   checks (`typecheck`, `test`, `lint`, `arch:check`, `pnpm vitest run …`) without `--fix`, `-u`,
-   `--update` or `--watch`.
+   checks (`./scripts/agent-check.sh …`, `typecheck`, `test`, `lint`, `arch:check`,
+   `pnpm vitest run …`) without `--fix`, `-u`, `--update` or `--watch`.
 2. **Every item, verbatim.** Do not merge, skip, reword or add items.
 3. **`met` needs evidence** seen in this session: a `path:line`, a test name, or a command you ran
    with its output. No evidence → at most `cannot verify`. Doubt → `partially met` or
@@ -69,8 +69,14 @@ referenced spec, or a spec without AC-IDs → say so in the Summary.
 For each item, gather evidence before deciding:
 - method ∈ `test` (ran a test/command), `inspection` (read `path:line`), `analysis` (reasoned
   from code you quote), `demonstration` (ran a scenario);
-- run each task's Verify command as written when the hook allows it; a command that needs Docker,
-  the full stack or a blocked flag → `cannot verify` with the reason;
+- run checks through `./scripts/agent-check.sh` (compact output; a failing step shows its first
+  40 lines and the full log path): once `./scripts/agent-check.sh <pkg>` per touched package, then
+  the AC tests by name, `./scripts/agent-check.sh <pkg> test -t "AC-"` (all AC tests of the
+  package in one run). Do not re-run the whole suite per item; one run is evidence for every item
+  it covers;
+- run a task's Verify command as written only when the package run above does not already cover
+  it; a command that needs Docker (`*.it.test.ts`), the full stack or a blocked flag →
+  `cannot verify` with the reason;
 - prefer deterministic checks (tests, typecheck, grep) to judgement.
 
 ## Verdicts

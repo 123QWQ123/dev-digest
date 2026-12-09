@@ -21,13 +21,15 @@ Node ≥22 · TypeScript · Zod 3 · Postgres 16 + pgvector (the only thing in D
 | reviewer-core/ | diff → prompt → LLM → grounded findings |
 | e2e/ | deterministic browser flows |
 | mcp-server/ | devdigest MCP (stdio) — thin wrapper over the local API for Claude Code |
-| scripts/ | dev.sh (full stack), e2e.sh (hermetic e2e) |
+| scripts/ | dev.sh (full stack), e2e.sh (hermetic e2e), agent-check.sh (compact package checks) |
 | docs/agent-prompts/ | built-in agent system prompts |
 | specs/ | SDD feature specs (spec-creator → approved → implementation-planner) |
 
 ## Commands
 - Full stack from zero: `./scripts/dev.sh` (flags: --no-seed --no-client --db-only)
 - Per package: `typecheck` · `test` (pnpm in server/client, npm in reviewer-core/e2e/mcp-server)
+- Compact checks for agents: `./scripts/agent-check.sh <pkg> [check|full|test|typecheck|lint|arch]`
+  (one line per green step; server unit lane without Docker; `test related <files>`, `test -t "AC-n"`)
 
 ## Cross-package gotchas
 - `@devdigest/shared` is COPIED: server/src/vendor/shared (canonical) AND client/src/vendor/shared
@@ -53,7 +55,8 @@ Node ≥22 · TypeScript · Zod 3 · Postgres 16 + pgvector (the only thing in D
 - Agent prompt templates, model choice → read `docs/agent-prompts/`
 - Delegating to project subagents (brainstorm, spec, plan, implement, tests, architecture review, plan verification,
   docs, insights curation) → read `.claude/agents/README.md`. Features follow SDD: spec-creator → approved spec →
-  implementation-planner → implementer → test-writer + architecture-reviewer → plan-verifier
+  implementation-planner → implementer → test-writer + architecture-reviewer + /code-review → fix round →
+  plan-verifier (last) → /pr-self-review
 
 ## Session protocol (mandatory)
 - START: before any work, read the INSIGHTS.md of the module you'll work in: `client/`, `server/`
