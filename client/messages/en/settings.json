@@ -129,6 +129,7 @@
     "budgetHint": "Whole number from 0 to {max}. Default {default}. With 0 no document is added.",
     "budgetInvalid": "Enter a whole number from 0 to {max}.",
     "save": "Save",
-    "saved": "Saved."
+    "saved": "Saved.",
+    "loadError": "Couldn’t load the settings."
   }
 }

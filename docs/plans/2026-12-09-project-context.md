@@ -726,6 +726,14 @@ Sources: architecture-reviewer re-review (0 findings) · /code-review medium on 
 - R4-5 minor — 404 for a well-formed path whose file vanished
 - R4-6 minor — guard `useSetContextAttachments` against missing repoId/ownerId
 - R5-4 — budget vs the model's context window: a new requirement (spec change), not a bug
+- PRSR (2026-12-09, /pr-self-review majors deferred by the user):
+  - `project_context_attachments.workspace_id`: no index + duplicates `repos.workspace_id` (drift possible) — drop it or composite FK; needs a migration (`server/src/db/schema/context.ts:142`)
+  - `client/src/lib/project-context.ts` constants → SettingsProjectContext `constants.ts`; `parseBudget` without a colocated `helpers.test.ts`
+  - budget validation/default rule in `settings/compose.ts:39` → settings domain; `context/helpers.ts` imports types from `repository.ts`
+  - nested ternary for tabs in `AgentEditor.tsx:28`
+  - RTL tests: React Query internals in `lib/hooks/context.test.tsx`, `document.querySelector` in `ProjectContextSection.test.tsx:80`, 9 tests in `ContextAttachTab.test.tsx`
+  - `as unknown as Json[]` in `server/test/context-run.it.test.ts:165`; minors in `.devdigest/pr-self-review/report.md`
+  - add `workflow-retro` to pr-self-review `notReviewSkills`
 
 ## Review round 5 (external cross-model review, 2026-12-09)
 round 5 start: 6355657
@@ -746,6 +754,14 @@ round 5 start: 6355657
 - R5-5 ✅ server/src/adapters/docs/index.ts `read` opens with O_NOFOLLOW, fstat on the handle, reads from it, always closes; tests server/test/docs-source.test.ts "R5-5: …" (swap-to-symlink race, regular file)
 - Checks: reviewer-core ✅ (72) · server ✅ (395, arch) · client ✅ (227, arch); shared unchanged
 
+## Review round 6 (/pr-self-review, 2026-12-09)
+round 6 start: eedef3d · verdict PASS @ 52b36f1c (critical 0 · major 11 · minor 13)
+
+| ID | Sev | Finding | Decision |
+|---|---|---|---|
+| R6-1 | major | Settings budget form ignores loading/error: while settings load or after a failed GET the input shows the default 8000 and Save overwrites the saved budget (`SettingsProjectContext.tsx:21`) | fix |
+| R6-* | major/minor | other PRSR findings | defer → Follow-ups |
+
 ## Implementation log — verify gaps
 
 - V-1 ✅ 2026-12-09 — reviewer-core/src/prompt.ts `wrapUntrusted` label regex now also replaces `&` with `_`; test prompt.test.ts "AC-15: an ampersand in the label is neutralised too"; client splitter splits on the closing tag (unaffected), server tests green
@@ -765,3 +781,6 @@ round 5 start: 6355657
 | Checks (final) | reviewer-core 66 ✅ · server 392 + it (context 19, context-run 10, skills 7, reviews 10) ✅ · client 224 ✅ · arch ✅ · shared in sync ✅ |
 | Commits | e44fe11 · 6d9fbce · 77612eb · 660b4d6 · a0ef95a · 2946b59 · 77e7ba0 · 2a393b0 (+ this summary) |
 | Lessons | `agent-check.sh … test <file>` passes vacuously on non-matching paths (some early it-runs were empty); implementer skipped skills in fix round 2 — name them explicitly in fix prompts |
+
+## Implementation log — fix round 6
+- R6-1 ✅ 2026-12-09 — `SettingsProjectContext.tsx` (Skeleton while loading, ErrorState+Retry on error, form only with settings.data), `messages/en/settings.json` (review.loadError); tests "R6-1: while settings load…", "R6-1: a failed settings load…", "R6-1: loaded settings with a saved budget…"; client check green (230)

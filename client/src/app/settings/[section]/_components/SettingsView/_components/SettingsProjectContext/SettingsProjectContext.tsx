@@ -2,7 +2,7 @@
 
 import React from "react";
 import { useTranslations } from "next-intl";
-import { Button } from "@devdigest/ui";
+import { Button, ErrorState, Skeleton } from "@devdigest/ui";
 import { useSettings, useUpdateSettings } from "@/lib/hooks/core";
 import { PROJECT_CONTEXT_BUDGET_DEFAULT, PROJECT_CONTEXT_BUDGET_MAX } from "@/lib/project-context";
 import { SectionTitle } from "../SectionTitle";
@@ -28,6 +28,18 @@ export function SettingsProjectContext() {
     if (budget === null) return;
     update.mutate({ project_context_budget: budget }, { onSuccess: () => setDraft(null) });
   };
+
+  if (settings.isLoading) {
+    return (
+      <div style={s.wrap}>
+        <SectionTitle title={t("review.title")} body={t("review.body")} />
+        <Skeleton height={36} width={240} />
+      </div>
+    );
+  }
+  if (settings.isError || !settings.data) {
+    return <ErrorState body={t("review.loadError")} onRetry={() => settings.refetch()} />;
+  }
 
   return (
     <form style={s.wrap} onSubmit={submit} noValidate>
