@@ -1,0 +1,249 @@
+# Spec: Project Context   |   Spec ID: SPEC-01   |   Status: approved
+Supersedes: —
+Related: [docs/designs/2026-12-09-project-context-folder/](../docs/designs/2026-12-09-project-context-folder/) ·
+README.md roadmap M5 "Project Context Folder" · course lesson L05, lab step 2 ·
+`server/specs/m2-skills.md` (skills, effective set) · reviewer-core `## Project context` prompt slot ·
+PR Brief (L05 homework) reads the reviewer's attached documents
+
+## Problem & why
+Reviewer agents see only the diff, the PR text, skills and repo-intel. The repo's own written intent,
+such as specs, architecture docs and incident notes, never reaches the prompt. Agents therefore flag
+deliberate design as defects and miss violations of documented rules. Users have no way to choose
+which project documents an agent reads, or to see what that costs in tokens. After a run they cannot
+check which document text the model actually received.
+
+## Goals / Non-goals
+- Goal: find, recursively, every markdown document under `specs/`, `docs/` and `insights/` folders
+  of an imported repo (at any depth, e.g. `server/specs/`), and list each with its size in tokens and a
+  full-text preview.
+- Goal: attach documents, in an explicit order, to an agent (agent editor → Context tab) or to a
+  skill (skill editor → Context tab; every agent that uses the skill inherits them).
+- Goal: show the token cost of the attached set before a run.
+- Goal: at run time, read the attached documents from the repo and inject their full text into the
+  prompt as an untrusted `## Project context` block, within a workspace token budget (default 8 000).
+- Goal: the run trace's Prompt assembly shows a "Project context — attached specs" section where
+  every attached document can be opened and read in full, exactly as it was sent.
+- Non-goal: editing or creating documents inside DevDigest (read-only; the repo is the source of truth).
+- Non-goal: automatic selection of documents by PR content. Selection is manual. An automatic
+  selector is a separate feature.
+- Non-goal: embeddings or semantic retrieval of chunks (`code_chunks.source='spec'`). Whole documents
+  are injected.
+- Non-goal: markdown files outside `specs/`, `docs/` and `insights/` folders (e.g. root `README.md`,
+  `AGENTS.md`). They are not listed.
+- Non-goal: configuring the search roots in the UI. They are server configuration.
+- Non-goal: reading documents from the PR head / branch. Text comes from the repo's local clone
+  (default branch, as last synced).
+- Non-goal: the CI / GitHub Action runner path. It gets no project context in this spec.
+- Non-goal: non-markdown files (`.mdx`, `.txt`, `.rst`, PDFs).
+
+## User stories
+- As a reviewer-agent owner, I attach `specs/security-baseline.md` to my Security Reviewer for repo
+  `acme/payments` and see that it adds ≈ 210 tokens to every run.
+- As a skill author, I attach `specs/public-api.md` to the `pr-quality-rubric` skill so that every
+  agent using the skill gets it.
+- As a user reading a finding, I open the run trace and read the exact text of each spec the agent saw.
+
+## Acceptance criteria (EARS)
+
+### Catalog (Project Context page)
+- **AC-1** (verify: test) WHEN `GET /repos/:id/context` is called for a repo with a local clone, the
+  endpoint shall return every file in the clone that matches the configured search glob (default
+  `**/{specs,docs,insights}/**/*.md`). Each entry has its path relative to the repo root, size in
+  bytes, token count and type. Files under `.git/`, `node_modules/` and `vendor/` are excluded. The
+  list is sorted by path, ascending.
+- **AC-2** (verify: test) The `type` of a listed document shall be the name of its nearest ancestor
+  folder that is `specs`, `docs` or `insights` (e.g. `server/specs/a.md` → `specs`,
+  `docs/specs/b.md` → `specs`, `docs/adr/c.md` → `docs`).
+- **AC-3** (verify: test) WHEN the user opens the Project Context page for the selected repo, the page
+  shall list the documents from AC-1, each with path, type badge, token count and the names of the
+  agents and skills it is attached to for this repo.
+- **AC-4** (verify: test) WHEN the user activates Preview on a document (on the Project Context page
+  or in a Context tab), the client shall show the document's full text rendered as markdown, with its
+  path and token count.
+- **AC-5** (verify: test) IF the repo has no local clone, or the clone cannot be read, THEN the
+  Project Context page and both Context tabs shall show an error state with a Retry action instead
+  of an empty list.
+
+### Attaching (agent and skill Context tabs)
+- **AC-6** (verify: test) WHEN the user ticks or unticks a document in the agent editor's Context tab,
+  the attachment set for (agent, selected repo) shall be saved, and it shall be returned unchanged after
+  a page reload.
+- **AC-7** (verify: test) WHEN the user ticks or unticks a document in the skill editor's Context tab,
+  the attachment set for (skill, selected repo) shall be saved, and it shall NOT create a new skill version.
+- **AC-8** (verify: test) WHEN the user reorders attached documents by drag or by keyboard (↑/↓ move
+  controls), the saved order shall be the order used in the prompt (AC-12).
+- **AC-9** (verify: test) WHILE a Context tab shows N attached of M documents, the header shall show
+  "N of M attached", and the footer shall show the sum of the attached documents' token counts as
+  "≈ T tokens".
+- **AC-10** (verify: test) WHERE the attached documents' total exceeds the workspace project-context
+  budget, the Context tab shall show a warning naming the budget and the documents that would be
+  dropped at run time under AC-13.
+- **AC-11** (verify: test) IF an attached path no longer exists in the clone, THEN the Context tab
+  shall show that attachment with a "missing" marker and a Remove action, and the attachment shall not
+  count towards the token total.
+
+### Injection at run time
+- **AC-12** (verify: test) WHEN a review run starts for a PR of repo R, the prompt's
+  `## Project context` block shall contain the full current text of the effective documents, in this
+  order: first the agent's attachments for R, in the agent's order, then the attachments for R of each
+  effective skill (link enabled AND skill enabled), in the agent's skill order. A path that appears
+  more than once is included only at its first position.
+- **AC-13** (verify: test) IF the effective documents' total exceeds the workspace budget (Settings,
+  default 8 000 tokens), THEN the run shall include documents in order while the running total fits,
+  and it shall drop each document that does not fit (reason `over_budget`).
+- **AC-14** (verify: test) IF an attached document is missing or unreadable when the run starts, THEN
+  the run shall continue without it (reason `missing`) and shall not fail.
+- **AC-15** (verify: test) Each injected document shall be wrapped as untrusted data with its repo
+  path as the label, behind the existing injection guard.
+- **AC-16** (verify: test) WHEN the workspace project-context budget is saved in Settings, it shall
+  accept whole numbers from 0 to 100 000 tokens. With 0, no document is injected (reason
+  `over_budget` for every document).
+
+### Trace (Prompt assembly)
+- **AC-17** (verify: test) WHEN a run included or dropped at least one project-context document, its
+  trace's Prompt assembly shall show a section titled "Project context — attached specs". The section
+  shall list every document with its path, its source (agent or skill name), its token count and its
+  status (`included` / `over_budget` / `missing`).
+- **AC-18** (verify: test) WHEN the user expands an included document in that section, the trace
+  shall show the full text exactly as it was injected into that run, and that text shall not change if
+  the repo file changes later.
+- **AC-19** (verify: test) WHEN a run had no attached documents, the Prompt assembly shall not show
+  the section, and the run's prompt shall contain no `## Project context` block.
+
+### End-to-end check
+- **AC-20** (verify: demonstration — model output is not deterministic) WHEN a document stating the
+  invariant "module `api/` does not import `db/` directly" is attached to a reviewer, and that reviewer
+  runs on a PR that adds such an import, at least one finding shall name that document's path as the
+  violated rule. Evidence: the finding plus the trace showing the document `included`.
+
+## Edge cases
+- Repo with no matching markdown files → Project Context page and Context tabs show an empty state
+  (message key `context.empty`, rewritten to "No documents in specs/, docs/ or insights/"). AC-1
+  returns `[]`.
+- `README.md` at the repo root or a `.md` outside the three folders → not listed (non-goal).
+- Many documents (> 200) → the list stays scrollable. The "Filter documents…" field narrows it by path
+  substring (case-insensitive). The filter changes only what is shown, never the attachments.
+- Single document larger than the budget → listed and attachable. AC-10 warns, and AC-13 drops it at run time.
+- Same path attached both to the agent and to one of its skills → counted once in the agent's
+  token total (AC-9 for the agent tab shows its own attachments; the effective total is in the AC-10 warning).
+- Agent with attachments only for repo A reviews a PR of repo B → no project context (AC-19).
+- Skill globally disabled or unticked for the agent → its documents are not injected (AC-12 effective set).
+- Clone resynced between attaching and running → the run uses the text at run start; the trace keeps
+  that snapshot (AC-18).
+- Symlinked `.md` pointing outside the clone → not listed and not readable (see Security).
+- Non-UTF-8 / binary content with `.md` extension → listed with token count 0 and status `missing` at
+  run time.
+- Context tab opened with no repo selected → prompt to select a repo, no list.
+- Old traces written before this feature → no section (field absent), no error.
+
+## Module interaction
+- client: Project Context page `/repos/[repoId]/context` (sidebar key `context` already routed);
+  new **Context** tab in the agent editor (next to Config / Skills / Stats) and in the skill editor
+  (next to Config / Preview / Versions); budget field in Settings; new section in the RunTraceDrawer
+  Prompt assembly.
+- server: new `context` module. The search glob is server configuration (constant/env), default
+  `**/{specs,docs,insights}/**/*.md`.
+  - `GET /repos/:id/context`: list. Reuses the pre-declared `SpecFile` contract, extended with `tokens`
+    and `type`.
+  - `GET /repos/:id/context/file?path=`: full text.
+  - Read and replace the attachment sets for an agent and for a skill, scoped to a repo.
+  - The run executor resolves the effective documents and passes their text to reviewer-core as
+    `specs`, and writes trace entries.
+- reviewer-core: no behaviour change. It already renders `specs` as delimiter-wrapped
+  `## Project context`. Only the label per document (path instead of `spec-<i>`) may change.
+- DB: new attachment storage (owner kind agent|skill, owner id, repo id, path, position) and a
+  workspace budget setting. Attachments store paths only, never document text. Deleting an agent,
+  skill or repo removes its attachments.
+- Trace contract: `specs_read` is filled with the included paths. `PromptAssembly` gains a per-document
+  metadata list (path, source, tokens, status), without the text. The full text shown by AC-18 comes
+  from the injected block that the trace already stores (`prompt_assembly.specs`), so it is not stored twice.
+- Dependencies down: clone missing → list returns an error (AC-5), the run continues with no context
+  (AC-14). Tokenizer unavailable → token counts fall back to the existing estimator that
+  `POST /tokens/count` uses.
+
+```mermaid
+flowchart LR
+  subgraph client
+    PC[Project Context page] --> L
+    AT[Agent / Skill Context tab] --> L
+    AT --> S
+    TR[Run trace · Prompt assembly]
+  end
+  L[GET /repos/:id/context] --> CM[context module]
+  S[PUT attachments] --> CM
+  CM --> CL[(local clone *.md)]
+  CM --> DB[(attachments + budget)]
+  EX[run executor] --> CM
+  EX --> RC[reviewer-core assemblePrompt<br/>## Project context]
+  EX --> T[(run_traces)]
+  T --> TR
+```
+
+## Non-functional
+- Performance: `GET /repos/:id/context` p95 ≤ 1 s for a repo with ≤ 500 markdown files totalling
+  ≤ 5 MB (analysis). Resolving context adds ≤ 300 ms to run start (analysis).
+- Cost: 0 extra LLM calls. Prompt input grows by at most the budget (default 8 000 tokens).
+- Security: paths are accepted only when they are in the AC-1 listing of that repo. Traversal (`..`,
+  absolute paths) and symlinks resolving outside the clone are rejected with 400 / not listed. Document
+  text is untrusted (AC-15).
+- Accessibility: checkboxes have the document path as their accessible name. Reordering is possible
+  by keyboard (AC-8). The Preview dialog traps focus and closes on Esc. The "N of M attached" and
+  token total updates are announced via a polite live region.
+- Observability: the run log records one line with included / dropped counts and the total injected
+  tokens. The trace's per-slot `prompt_tokens.specs` stays filled.
+- i18n: all new strings are message keys in `client/messages/en/context.json` / `runs.json`.
+
+## Inputs (provenance)
+- Markdown files of the repo → [deterministic: local clone file system]
+- Token counts → [deterministic: existing tokenizer behind `POST /tokens/count`]
+- Effective skill set and order for an agent → [reused: M2 skills effective set]
+- Budget → [deterministic: workspace setting, default 8 000]
+- No model output is used. [new: 0 LLM calls]
+
+## Untrusted inputs
+- Content of repo markdown files (any contributor can write them; a PR author can land text on the
+  default branch). It is injected only as delimiter-wrapped `<untrusted>` data under the existing
+  `INJECTION_GUARD`, and it can never change the system prompt, skills or output schema.
+- File paths from the repo, shown in the UI and the trace. They are rendered as text, never as HTML.
+
+## Design review
+- Source: `agent-context-tab.png`, `skill-context-tab.png`.
+- Design shows no repo selector in the tabs, while agents and skills are workspace-wide → attachments
+  are scoped to the repo selected in the shell repo switcher (AC-6, AC-7; decided with the user).
+- The skill tab's "Serializes as" shows a path list under `## Project specifications`, which differs
+  from the agent tab's "`## Project context` block" → unified. Full text goes into `## Project context`
+  (AC-12). The skill tab's serialize preview lists the paths that will be injected, in order.
+- Only the happy state is drawn: loading, empty, error, missing file and over-budget are added →
+  AC-5, AC-10, AC-11, Edge cases.
+- The drag handle alone is not accessible → keyboard reordering (AC-8).
+- The token total in the design (≈ 317) counts only the agent's own docs → kept (AC-9); the effective
+  total with inherited skill docs goes into the budget warning (AC-10).
+- The design shows the type badge only for `specs/ docs/ insights/` → only those folders are searched,
+  recursively, following the L05 lab (AC-1, AC-2; decided with the user, replacing the earlier
+  "all `*.md`" answer).
+- The design has no Project Context page → the page is a catalog with preview and "attached to"
+  information. Attaching stays in the Context tabs (decided with the user).
+- Rejected: the existing `context.json` "Drop your PRDs under `.devdigest/specs/`" copy and the
+  "edit / Save" editor keys. Documents are read-only and come from anywhere in the repo.
+
+## Verified facts
+| Fact | Evidence |
+|---|---|
+| reviewer-core already renders `specs` as delimiter-wrapped `## Project context` between repo skeleton and callers | `reviewer-core/src/prompt.ts:125-128`, `:149` |
+| Trace contract already has `prompt_assembly.specs`, slot `specs` in `PromptTokens` and `specs_read` | `server/src/vendor/shared/contracts/trace.ts:45`, `:66`, `:133` |
+| The executor injects no specs today (`specs_read: []`) | `server/src/modules/reviews/run-executor.ts:333` |
+| A `SpecFile` contract and client hooks for `GET /repos/:id/context` are pre-declared, but no server route or page exists | `server/src/vendor/shared/contracts/platform.ts:257`, `client/src/lib/hooks/core.ts:124`, `client/src/app/repos/[repoId]/` (only `conventions`, `pulls`) |
+| Skills reach the prompt only via the effective set (link AND skill enabled) | `server/src/modules/reviews/run-executor.ts:197`, server/INSIGHTS.md 2026-11-27 |
+| Trace UI already renders a `specs` block in Prompt assembly with tokens | `client/src/app/repos/[repoId]/pulls/[number]/_components/RunTraceDrawer/_components/TraceBody/TraceBody.tsx:107` |
+
+## [NEEDS CLARIFICATION]
+| # | Category | Question | Blocks |
+|---|---|---|---|
+| — | — | none open (repo scoping, page role, discovery scope and budget answered by the user 2026-12-09) | — |
+
+## Sources
+- L05 lab step 2: recursive reader over `specs/ docs/ insights/` with configurable roots and
+  default glob `**/{specs,docs,insights}/**/*.md`; manual attachment only; Context tab for agents
+  and "Project context to use" for skills; run-executor injects `## Project context` as untrusted
+  data; metadata stores paths, not text; trace shows `specs_read`, the documents and their tokens;
+  no extra LLM call; demo with the `api/` → `db/` invariant (AC-20).
