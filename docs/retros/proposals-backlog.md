@@ -32,15 +32,15 @@ Status per item: `proposed` → `applied (<commit>)` / `rejected (<reason>)`. Ed
 
 | # | Proposal | Target | Evidence | Status |
 |---|---|---|---|---|
-| 13 ★ | Add `workflow-retro` to `notReviewSkills` | `routing.json` | warning on every collect | applied (group C commit) |
-| 14 | Project overrides for recurring false positives: `s.*` style objects, AC-named tests beyond "1–3 per component", index in keys of static sorted lists | the two skill files or `.pr-self-review-ignore.json` (with reasons) | dozens of such majors in PR #13 / #14 bodies | applied (group C commit) |
-| 15 | Haiku reviewers get the per-skill file list and a short rule summary in the prompt, so each does not re-read all references cold | `SKILL.md` step 3 | typescript-expert 1.16 M, security 1.1 M per review | applied (group C commit) |
+| 13 ★ | Add `workflow-retro` to `notReviewSkills` | `routing.json` | warning on every collect | applied (736a93b) |
+| 14 | Project overrides for recurring false positives: `s.*` style objects, AC-named tests beyond "1–3 per component", index in keys of static sorted lists | the two skill files or `.pr-self-review-ignore.json` (with reasons) | dozens of such majors in PR #13 / #14 bodies | applied (736a93b) |
+| 15 | Haiku reviewers get the per-skill file list and a short rule summary in the prompt, so each does not re-read all references cold | `SKILL.md` step 3 | typescript-expert 1.16 M, security 1.1 M per review | applied (736a93b) |
 
 ## D. Scripts
 
 | # | Proposal | Target | Evidence | Status |
 |---|---|---|---|---|
-| 16 ★ | When file args are given and vitest matched 0 tests, fail instead of passing (`--passWithNoTests`) | `scripts/agent-check.sh` | SPEC-01: several empty "green" it-runs | proposed |
+| 16 ★ | When file args are given and vitest matched 0 tests, fail instead of passing (`--passWithNoTests`) | `scripts/agent-check.sh` | SPEC-01: several empty "green" it-runs | applied (group D commit) |
 
 ## How to work on it
 
