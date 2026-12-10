@@ -13,13 +13,16 @@ describe('FsProjectDocsSource', () => {
   beforeAll(async () => {
     base = await mkdtemp(join(tmpdir(), 'docs-source-'));
     clone = join(base, 'clone');
-    for (const d of ['server/specs', 'node_modules/x/docs', 'vendor/docs', '.git/docs', 'docs']) {
+    for (const d of ['server/specs', 'node_modules/x/docs', 'vendor/docs', '.git/docs', 'docs', 'dist/docs', 'client/build/specs', 'client/.next/docs']) {
       await mkdir(join(clone, d), { recursive: true });
     }
     await writeFile(join(clone, 'server/specs/a.md'), '# a');
     await writeFile(join(clone, 'node_modules/x/docs/b.md'), '# b');
     await writeFile(join(clone, 'vendor/docs/c.md'), '# c');
     await writeFile(join(clone, '.git/docs/d.md'), '# d');
+    await writeFile(join(clone, 'dist/docs/e.md'), '# e');
+    await writeFile(join(clone, 'client/build/specs/f.md'), '# f');
+    await writeFile(join(clone, 'client/.next/docs/g.md'), '# g');
     await writeFile(join(base, 'outside.md'), 'SECRET');
     await symlink('../../outside.md', join(clone, 'docs/evil.md'));
     await writeFile(join(clone, 'docs/bin.md'), Buffer.from([0x23, 0x00, 0xff, 0xfe, 0x41]));
@@ -31,7 +34,7 @@ describe('FsProjectDocsSource', () => {
     await rm(base, { recursive: true, force: true });
   });
 
-  it('AC-1: excludes .git, node_modules, vendor and symlinks; lists only regular .md files', async () => {
+  it('AC-1: excludes .git, node_modules, vendor, dist, build, .next and symlinks; lists only regular .md files', async () => {
     const paths = (await src.listMarkdown(clone)).map((f) => f.path).sort();
     expect(paths).toEqual(['docs/big.md', 'docs/bin.md', 'server/specs/a.md']);
   });

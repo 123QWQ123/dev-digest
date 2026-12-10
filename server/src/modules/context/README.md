@@ -27,7 +27,7 @@ is unique per (repo, owner).
 ## Document rules
 
 - A context document is a `.md` file with an ancestor folder named in `PROJECT_CONTEXT_ROOTS`
-  (default `specs,docs,insights`), outside `.git`, `node_modules`, `vendor`
+  (default `specs,docs,insights`), outside `.git`, `node_modules`, `vendor`, `dist`, `build`, `.next`
   (`domain.ts:13`, `ports.ts:25`).
 - `type` is the nearest ancestor that is a root; a custom root is typed `docs` (`domain.ts:21-29`).
 - Token counts are cached per (repo, path, size, mtime) in an LRU map of at most 20 000 entries
@@ -69,10 +69,12 @@ Details:
    total. A document that would exceed the budget is `over_budget` and skipped, and later (smaller)
    documents are still tried. Budget 0 drops every readable document. An unreadable or vanished
    document is `missing` and does not count (`domain.ts:67-78`).
-3. **Prompt.** The executor passes `specs: [{ label: path, content }]` only when at least one
-   document is included (`run-executor.ts:247-250`). `assemblePrompt` renders them as one
-   `<untrusted source="<path>">` block each under `## Project context`
-   (`reviewer-core/src/prompt.ts:133-135`, `:157`).
+3. **Prompt.** The executor passes `specs: [{ label: path, content, group: type }]` only when at
+   least one document is included (`run-executor.ts:247-250`). `assemblePrompt` renders them as one
+   `<untrusted source="<path>">` block each under `## Project context`, gathered under one
+   `### specs` / `### docs` / `### insights` sub-heading per type, groups in order of first
+   appearance (`renderProjectContext`, `reviewer-core/src/prompt.ts`). Budget and trace entries keep
+   the effective order; the trace UI matches texts to entries by label.
 4. **Trace.** `prompt_assembly.project_context` carries every entry with its status (omitted when
    there are no entries) and `specs_read` lists the included paths (`run-executor.ts:327`, `:359`).
    The run log gets one summary line, or a note when resolution failed (`run-executor.ts:215-225`).
