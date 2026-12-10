@@ -9,6 +9,8 @@
 
 ## What Doesn't Work
 - 2026-11-24 · Running `pnpm build` while `next dev` is up corrupts the dev server — both write `client/.next`, so pages die with `Cannot find module './vendor-chunks/<lib>.js'`. Fix: stop the dev stack, `rm -rf client/.next`, restart `./scripts/dev.sh`; to verify a build, stop `next dev` first (`client/.next`)
+- 2026-12-10 · Model-supplied strings used as keys into a plain-object map (`RISK_KIND_ICON[risk.kind]`) crashed the Overview for kind `constructor`/`toString`: the lookup hits `Object.prototype`, so `?? fallback` never runs. Use `Object.hasOwn` or a `Map` (`src/app/repos/[repoId]/pulls/[number]/_components/OverviewTab/_components/PrBrief/_components/RiskAreas/helpers.ts:16`)
+- 2026-12-10 · A `role="status"` region mounted together with its text is often not announced, and setting the same text again announces nothing. Keep the region always mounted and change its text (`…/PrBrief/_components/RiskAreas/RiskAreas.tsx:53`)
 
 ## Codebase Patterns
 - 2026-11-25 · `@devdigest/ui` has no Popover/Tooltip/HoverCard primitive — the hover popover is hand-rolled: a `position:relative` wrapper with mouse/focus handlers, an absolute panel that uses `paddingTop` (not `marginTop`) so the hover area has no gap, a ~120 ms close delay, and Esc to close. Reuse it rather than building another one (`src/app/repos/[repoId]/pulls/[number]/_components/RunHistory/SeverityCountPopover.tsx`)
@@ -36,6 +38,8 @@
 - 2026-12-07 · An SVG node with `<title>` and `<text>` holding the same label makes RTL `getByText` find two elements — query by role or use `getAllByText(...)[0]` (`.../BlastRadiusCard/_components/BlastGraph`)
 - 2026-12-09 · TanStack Query v5 mutations sharing a `scope.id` run serially, but a queued mutation's `onMutate` runs immediately and `isMutating({mutationKey})` already counts queued ones. Guard a stale `onSuccess` with `isMutating <= 1`; don't keep rollback snapshots in hook refs (repo switch / remount mixes keys) — on the final error refetch the owner's key instead (`src/lib/hooks/context.ts:56`)
 - 2026-12-09 · The vendor `Checkbox` (`<button role=checkbox>` inside a `<label>`) gets no accessible name in RTL, so `getByRole("checkbox", { name })` fails. When the name matters use a native `<input type="checkbox" aria-label>` (`src/components/project-context/ContextAttachTab/_components/AttachRow/AttachRow.tsx:89`)
+- 2026-12-10 · Page tests that `vi.mock("next/navigation")`: `useSearchParams` must be a `useSyncExternalStore` over a store that the mocked `router.replace` updates, else the page never re-renders after `replace` (`src/app/repos/[repoId]/pulls/[number]/pr-brief-navigation.test.tsx:46`)
+- 2026-12-10 · Diff file cards use `role="group"` + `aria-label`, not `region`: existing tests count `region` roles as the Smart Diff groups (`src/components/diff-viewer/FileCard/FileCard.tsx:126`)
 
 ## Recurring Errors & Fixes
 - 2026-11-25 · `MISSING_MESSAGE: Could not resolve prReview.x` right after adding a key to `messages/en/*.json` while `next dev` runs — not a code bug: `loadMessages` reads the JSON with `readFileSync`, outside the webpack graph, so HMR hot-swaps the component but the open tab keeps the old messages. Fix: full page reload; confirm with `curl -s 127.0.0.1:3000/ | grep <key>` (`src/i18n/request.ts:16`)
@@ -57,5 +61,6 @@
 - 2026-12-03 · M3 Smart Diff: Files changed grouped by role (`FileGroup`, sticky, docs/boilerplate collapsed, Smart/Original via `?order`), findings on the diff (group `● N`, file dot, line stripe + label, inline FindingCard, unanchored block), one comments toggle default shown (`specs/m3-smart-diff.md`)
 - 2026-12-04 · Smart Diff self-review fixes: `reviewRanFor` (findings.ts) and `diffSummary` (helpers.ts) pure helpers with tests, DiffToolbar `styles.ts`, FindingCard test on `userEvent`; MSW rewrite / 8 DiffTab props deferred
 - 2026-12-09 · SPEC-01 Project Context: `/repos/[repoId]/context` catalog (+ token-total footer), Context tabs in agent/skill editors (`components/project-context/`), Settings → Review budget, trace section "Project context — attached specs"
+- 2026-12-10 · SPEC-04 PR Brief: Overview PR Brief section (banner on `VerdictBanner` slots, Risk areas, Review focus), `usePrBrief`/`useGenerateBrief` (409 → poll, never resend), Files changed deep link `?file=&line=` matched against `pr.files`
 
 ## Open Questions
