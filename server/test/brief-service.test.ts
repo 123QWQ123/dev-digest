@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import type { BlastRadiusReport, PrBriefRecord, PrIntent } from '@devdigest/shared';
+import { TiktokenTokenizer } from '../src/adapters/tokenizer/index.js';
 import { MockLLMProvider } from '../src/adapters/mocks.js';
 import { AppError, ConfigError, NotFoundError } from '../src/platform/errors.js';
 import { BriefService, type BriefDeps, type BriefRepo } from '../src/modules/brief/service.js';
@@ -110,6 +111,26 @@ describe('BriefService', () => {
     expect(req.maxRetries).toBe(0);
     expect(req.signal).toBeInstanceOf(AbortSignal);
     expect(rec.trimmed_inputs).toEqual(expect.arrayContaining(['documents']));
+  });
+
+  it('AC-44: real cl100k tokenizer - oversized input trimmed to <= 8000 counted tokens', async () => {
+    const tok = new TiktokenTokenizer();
+    const sample = '日本語のテキスト 🚀🔥 ünïcödé';
+    expect(tok.count(sample)).not.toBe(Math.ceil(sample.length / 4)); // proves the real encoder, not the fallback
+    const files = Array.from({ length: 1500 }, (_, i) => ({ path: `src/ディレクトリ/файл-${i}-🚀.ts`, additions: 1, deletions: 0, patch: PATCH }));
+    const { svc, llm } = setup({
+      snap: snapshot({ title: `T ${sample}`, body: `${sample} `.repeat(3000), files, filesCount: 1500 }),
+      deps: {
+        countTokens: (t) => tok.count(t),
+        intent: { get: async () => ({ ...intent(), intent: `${sample} `.repeat(20) }) },
+        docs: async () => [{ path: 'docs/a.md', text: `${sample} lorem ipsum `.repeat(5000) }],
+      },
+    });
+    const rec = await svc.generate('w', 'pr1');
+    const req = calls(llm)[0]!.req as { messages: { content: string }[] };
+    const full = req.messages.reduce((n, m) => n + tok.count(m.content), 0);
+    expect(full).toBeLessThanOrEqual(8000);
+    expect(rec.trimmed_inputs.length).toBeGreaterThan(0);
   });
 
   it('R1-4: stored blast holds only the callers the model saw after a blast_callers trim', async () => {
