@@ -619,7 +619,7 @@ Scope: server/src/platform/jobs.ts, server/src/modules/context/{index,service}.t
 | Execution mode | multi-agent (2 groups: G1 server+shared, G2 client) |
 | Agent runs | implementer ×6 (2 groups + 4 fix rounds), architecture-reviewer ×3, /code-review ×4, plan-verifier ×1 |
 | Review rounds | 4 (limit 2, extended by the user twice; stopped once for no convergence on head_sha → reverted) |
-| Findings | 26 total: fixed 17 (incl. 4 pre-existing SPEC-04 items on user decision) · reverted 2 (R1-3, R2-4) + 2 closed by the revert (R3-2, R3-3) · not a bug 1 (R2-3) · deferred 4 (R2-6, R2-7, R3-7/R4-6, R4-5, R4-7) |
+| Findings | 27 total: fixed 16 net (incl. 4 pre-existing SPEC-04 items on user decision; +2 fixed then reverted: R1-3, R2-4) · closed by the revert 2 (R3-2, R3-3) · not a bug 1 (R2-3) · deferred 6 (R2-6, R2-7, R3-7, R4-5, R4-6, R4-7) |
 | Architecture | 0 findings in all 3 reviews; arch:check clean server + client |
 | AC coverage | 23/23 met (AC-11 removed in spec) — plan-verifier at c583e01; fix round 4 after it touched only jobs.ts / context service (checks green) |
 | Checks (final, ac297f8) | server ✅ typecheck · 482 tests · arch; context.it 26 ✅ · client ✅ typecheck · lint · 336 tests · arch · shared ✅ in sync |
