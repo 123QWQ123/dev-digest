@@ -189,6 +189,31 @@ describe('BriefService', () => {
     release();
   });
 
+  it('R3-2a: upsert fails after the model call -> exactly one failure line with the known tokens, no success line, no leak', async () => {
+    const { log, deps } = setup();
+    const repoFail = new BriefService(deps, {
+      prExists: async () => true,
+      readSnapshot: async () => snapshot(),
+      getRepo: async () => ({ id: 'repo1', owner: 'o', name: 'n' }),
+      getBrief: async () => undefined,
+      upsertBrief: async () => {
+        throw new Error('DB-RAW-LEAK');
+      },
+    });
+    const err = await repoFail.generate('w', 'pr1').catch((e) => e as AppError);
+    expect(err).toMatchObject({ code: 'brief_generation_failed', statusCode: 502, message: 'The brief model call failed' });
+    expect((err as AppError).details).toBeUndefined();
+    expect(JSON.stringify({ message: (err as Error).message, details: (err as AppError).details })).not.toContain('LEAK');
+    expect(log.info).not.toHaveBeenCalled();
+    expect(log.warn).toHaveBeenCalledTimes(1);
+    const [obj, msg] = log.warn.mock.calls[0]!;
+    expect(msg).toBe('brief: failed');
+    expect(obj).toMatchObject({ prId: 'pr1', provider: 'openai', errorClass: 'Error', costUsd: 0.001 });
+    expect(typeof obj.tokensIn).toBe('number');
+    expect(typeof obj.tokensOut).toBe('number');
+    expect(JSON.stringify(log.warn.mock.calls)).not.toContain('LEAK');
+  });
+
   it('AC-33: a 2nd generate while one runs -> 409 brief_in_progress, one model call; lock released after', async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));

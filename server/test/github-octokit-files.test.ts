@@ -121,4 +121,37 @@ describe('R2-1 / R2-2: per-page deadline and abort', () => {
     await vi.advanceTimersByTimeAsync(120_000);
     expect(paths).toHaveLength(seen); // no second pagination started, nothing keeps fetching
   });
+
+  it('R3-1: an overall deadline aborts the in-flight page and stops further pages', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const signals: AbortSignal[] = [];
+    const paths: string[] = [];
+    const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/files')) {
+        if (!init!.signal!.aborted) paths.push(url.search);
+        signals.push(init!.signal!);
+        // every page is healthy (20 s < per-page deadline) and always full, so pagination never ends on its own
+        return new Promise<Response>((resolve, reject) => {
+          const t = setTimeout(
+            () => resolve(json(Array.from({ length: 100 }, (_, i) => ({ filename: `f${i}.ts`, additions: 1, deletions: 0 })))),
+            20_000,
+          );
+          init!.signal!.addEventListener('abort', () => (clearTimeout(t), reject(new Error('aborted'))), { once: true });
+        });
+      }
+      return json(PR_HEADER);
+    }) as typeof globalThis.fetch;
+
+    const p = clientWithFetch(fetch).getPullRequest({ owner: 'o', name: 'r' }, 1);
+    const settled = expect(p).rejects.toThrow(/timed out/);
+    await vi.advanceTimersByTimeAsync(5_000); // let octokit's throttling plugin dispatch the requests
+    await vi.advanceTimersByTimeAsync(200_000);
+    await settled;
+    expect(paths.length).toBeGreaterThan(1);
+    expect(signals.at(-1)!.aborted).toBe(true);
+    const seen = paths.length;
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(paths).toHaveLength(seen);
+  });
 });

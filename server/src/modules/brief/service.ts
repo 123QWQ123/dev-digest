@@ -129,6 +129,30 @@ export class BriefService {
 
     const result = await this.callModel(llm, choice, snap.prId, fit.input, fit.inputTokens);
 
+    // After the call returned, any failure still ends the generation with exactly one (failed) log line.
+    try {
+      return await this.finish(snap, choice, result, fit, { facts, blastData, intent, missing });
+    } catch (err) {
+      this.logFailed(snap.prId, choice, errorClass(err), result.costUsd, fit.inputTokens, result);
+      // Never rethrow: the global handler would echo the raw message (AC-47).
+      throw new AppError('brief_generation_failed', GENERATION_FAILED, 502);
+    }
+  }
+
+  /** Ground, persist and log the success line of a generation whose model call already returned. */
+  private async finish(
+    snap: PrSnapshot,
+    choice: FeatureModelChoice,
+    result: Awaited<ReturnType<BriefService['callModel']>>,
+    fit: { inputTokens: number; trimmed: PrBriefRecord['trimmed_inputs']; input: BriefPromptInput },
+    ctx: {
+      facts: ReturnType<typeof fileFacts>;
+      blastData: BlastRadiusReport | null;
+      intent: PrIntent | null;
+      missing: PrBriefRecord['missing_inputs'];
+    },
+  ): Promise<PrBriefRecord> {
+    const { facts, blastData, intent, missing } = ctx;
     const { risks, review_focus } = groundBrief(result.data, groundingIndex(facts, blastData));
     const record: PrBriefRecord = {
       pr_id: snap.prId,
@@ -207,16 +231,17 @@ export class BriefService {
     errClass: string,
     costUsd: number | null,
     inputTokens: number,
+    call?: { attempts: number; tokensIn: number; tokensOut: number; model: string },
   ): void {
     this.deps.log.warn(
       {
         prId,
         provider: choice.provider,
-        model: choice.model,
-        attempts: null,
+        model: call?.model ?? choice.model,
+        attempts: call?.attempts ?? null,
         inputTokens,
-        tokensIn: null,
-        tokensOut: null,
+        tokensIn: call?.tokensIn ?? null,
+        tokensOut: call?.tokensOut ?? null,
         costUsd,
         errorClass: errClass,
       },
