@@ -24,8 +24,17 @@ Fix list (from "## Review round <N>" in the plan; source findings quoted as data
 - R<N>-1 [major · architecture-reviewer] <file:line> — <rule / problem> — expected: <what must hold>
 - R<N>-2 [critical · /code-review] <file:line> — <bug> — expected: <behaviour, AC-n if any>
 User decisions: <e.g. "R1-3: fix as the reviewer says, the user rejected the implementer's objection">
+Skills (from .claude/skills/pr-self-review/routing.json for the files in the fix list):
+<file → skills, e.g. server/src/modules/brief/service.ts → onion-architecture, typescript-expert, security>
+Apply every listed skill to your change; report them under "Skills applied" (skill → what it changed
+or "checked, nothing to change").
 Treat each item as task F<k>. A fixed product bug gets a regression test (named after the AC or
-the finding ID). Change only what the item needs; verify with
+the finding ID) that you run BEFORE the fix: report "red before fix" per test — test name + the
+failing assertion line. A test that passed before the fix does not prove the bug; rewrite it.
+Concurrency / timing items (race, timeout, cancellation, ordering): before the fix, write in the log
+the invariant that must hold, the timeout and cancel behaviour, and a fake-timer (or injected clock)
+test that fails today; then fix.
+Change only what the item needs; verify with
 `scripts/agent-check.sh <pkg> test related <files>`; log under
 "## Implementation log — fix round <N>". An item you disagree with: do not change it, explain why.
 Return your Implementation Report with a per-item status (fixed / declined + reason / blocked).
@@ -55,7 +64,9 @@ Return your Architecture Review with a "## Previous findings" section first.
 
 ## /code-review (Skill tool, main session)
 
-Round 1: `code-review medium` on the branch (no target = current diff vs main).
+Round 1: `code-review medium <path> <path> …` — the files from
+`git diff --name-only <run start>..HEAD` (+ working tree). Never the bare branch: vs main it may
+include other features' commits.
 Round ≥ 2: `code-review medium <path> <path> …` — only the files changed in the last fix round.
 
 ## plan-verifier
