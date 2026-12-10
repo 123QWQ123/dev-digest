@@ -41,6 +41,8 @@ export class JobRunner {
   private handlers = new Map<string, JobHandler>();
   private timeoutMs: number;
   private retries: number;
+  /** Queued/running jobs started through `enqueueOnce`, by dedupe key (this process only). */
+  private inflight = new Map<string, Promise<EnqueuedJob>>();
 
   constructor(
     private store: JobStore,
@@ -90,6 +92,29 @@ export class JobRunner {
     done.catch(() => {});
 
     return { id: jobId, done };
+  }
+
+  /**
+   * `enqueue`, unless a job with the same (workspace, kind, key) enqueued through here is still
+   * queued/running: then that job is returned (`joined`). The check and the claim are synchronous, so
+   * concurrent callers can never both enqueue. Single process only (the API is one instance per DB).
+   */
+  async enqueueOnce(
+    workspaceId: string,
+    kind: string,
+    payload: unknown,
+    key: string,
+  ): Promise<EnqueuedJob & { joined: boolean }> {
+    const slot = `${workspaceId}\u0000${kind}\u0000${key}`;
+    const existing = this.inflight.get(slot);
+    if (existing) return { ...(await existing), joined: true };
+    const started = this.enqueue(workspaceId, kind, payload);
+    this.inflight.set(slot, started);
+    const release = () => {
+      if (this.inflight.get(slot) === started) this.inflight.delete(slot);
+    };
+    started.then((job) => job.done.then(release, release), release);
+    return { ...(await started), joined: false };
   }
 
   /**

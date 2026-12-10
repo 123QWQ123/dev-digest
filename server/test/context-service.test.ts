@@ -132,11 +132,12 @@ describe('ContextService: R5-2 bounded run-time reads', () => {
 });
 
 describe('ContextService: reindex and sync state', () => {
-  function reindexSetup(opts: { active?: { id: string } | undefined; clonePath?: string | null; failEnqueue?: boolean } = {}) {
+  function reindexSetup(opts: { active?: { id: string } | undefined; clonePath?: string | null; failEnqueue?: boolean; joinOnEnqueue?: boolean } = {}) {
     let nowMs = 1_000_000;
     const enqueued: Array<[string, string]> = [];
     const infos: Array<Record<string, unknown>> = [];
     let activeJob = opts.active;
+    const docs = new CountingDocs({ 'specs/a.md': '# a' });
     const repo = {
       findRepo: async () => ({ ...repoRow, clonePath: opts.clonePath === undefined ? '/clone' : opts.clonePath }),
       activeJob: async () => activeJob,
@@ -145,7 +146,7 @@ describe('ContextService: reindex and sync state', () => {
     } as unknown as ContextRepository;
     const deps: ContextDeps = {
       roots: ['specs'],
-      docs: new CountingDocs({ 'specs/a.md': '# a' }),
+      docs,
       tokenizer: { count: (text: string) => text.length },
       readBudget: async () => 1000,
       enabledAgentIds: async () => [],
@@ -157,7 +158,7 @@ describe('ContextService: reindex and sync state', () => {
           enqueued.push([w, r]);
           if (opts.failEnqueue) throw new Error('no handler');
           await Promise.resolve();
-          return { id: `job-${enqueued.length}`, done: Promise.resolve() };
+          return { id: `job-${enqueued.length}`, done: Promise.resolve(), joined: opts.joinOnEnqueue };
         },
         now: () => nowMs,
         starts: new Map(),
@@ -169,6 +170,7 @@ describe('ContextService: reindex and sync state', () => {
       svc: new ContextService(deps, repo),
       enqueued,
       infos,
+      docs,
       advance: (ms: number) => {
         nowMs += ms;
       },
@@ -197,6 +199,26 @@ describe('ContextService: reindex and sync state', () => {
     expect(enqueued).toHaveLength(1);
     expect(a).toEqual({ job_id: 'job-1', joined: false });
     expect(b).toEqual({ job_id: 'job-1', joined: true });
+  });
+
+  it('R2-2: a repo-intel resync that claimed the slot first is joined, not started twice', async () => {
+    const { svc, infos } = reindexSetup({ joinOnEnqueue: true });
+    await expect(svc.reindex('w1', 'r1')).resolves.toEqual({ job_id: 'job-1', joined: true });
+    expect(infos.some((i) => i.outcome === 'joined' && i.jobId === 'job-1')).toBe(true);
+    expect(infos.some((i) => i.outcome === 'started')).toBe(false);
+  });
+
+  it('R2-5: the job is enqueued before the clone walk (doc count) resolves', async () => {
+    let releaseWalk!: () => void;
+    const walk = new Promise<void>((r) => (releaseWalk = r));
+    const { svc, enqueued, docs } = reindexSetup();
+    docs.listMarkdown = async () => {
+      await walk;
+      return [];
+    };
+    await expect(svc.reindex('w1', 'r1')).resolves.toEqual({ job_id: 'job-1', joined: false });
+    expect(enqueued).toHaveLength(1);
+    releaseWalk();
   });
 
   it('AC-23: a second start 10 s after the first (no running job) is 429 with the 20 s left', async () => {

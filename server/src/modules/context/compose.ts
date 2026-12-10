@@ -30,7 +30,7 @@ export function createContextService(
         jobKind: RESYNC_JOB_KIND,
         enqueue: async (workspaceId, repoId) => {
           if (!jobs) throw new Error('reindex needs the job runner');
-          return jobs.enqueue(workspaceId, RESYNC_JOB_KIND, { repoId });
+          return jobs.enqueueOnce(workspaceId, RESYNC_JOB_KIND, { repoId }, repoId);
         },
         now: () => Date.now(),
         starts: new Map(),

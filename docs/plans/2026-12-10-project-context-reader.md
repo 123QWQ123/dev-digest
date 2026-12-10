@@ -495,8 +495,9 @@ T1 → T8; T9 independent → T10 → T11 → T12 → T13
 - Commit policy: per group and fix round
 - Base: 768fdbc5972a0f8361489bae9399509ded3b3b8c
 - Phase: fix
+- Round 2 start: d62d3aa
 - Round 1 start: cd6bec7
-- Round: 1 (max 2)
+- Round: 2 (max 2)
 - Groups: G1 ✅ 22c9df1 · G2 ✅ cd6bec7
 
 ## Implementation log
@@ -519,12 +520,12 @@ T1 → T8; T9 independent → T10 → T11 → T12 → T13
 Sources: architecture-reviewer (0 findings, arch:check clean server + client) · /code-review medium (branch vs main — also covers the SPEC-04 PR Brief commits already on this branch).
 | ID | Source | Severity | Location | New? | Finding (short) | Decision | Status |
 |---|---|---|---|---|---|---|---|
-| R1-1 | /code-review | minor | server/src/modules/repo-intel/service.ts:196 | new (behaviour) | resync job now fails on any git sync error; POST /repos/:id/resync does not join an active job, so two concurrent resyncs can collide on .git/index.lock and the Context page shows a resync error | fix (user) | open |
-| R1-2 | /code-review | minor | server/src/modules/repo-intel/service.ts:177 | new | recordSync runs even when the index pass returns failed/degraded; comment says "finished its index pass" (AC-22 literal text is met: the job completes) | fix (user: comment only) | open |
-| R1-3 | /code-review | major | client/src/app/repos/[repoId]/pulls/[number]/page.tsx:167 | pre-existing (SPEC-04) | brief built right after a push shows as stale: list head_sha lags detail_head_sha | fix (user) | open |
-| R1-4 | /code-review | minor | server/src/adapters/docs/index.ts:24 | pre-existing (6492ebf/earlier) | FS concurrency limiter can briefly exceed FS_CONCURRENCY | fix (user) | open |
-| R1-5 | /code-review | minor | client/src/components/run-cost/helpers.ts:24 | pre-existing (SPEC-04) | formatTokensCompact(999_600) → "1000K" instead of "1M" | fix (user) | open |
-| R1-6 | /code-review | minor | server/src/modules/brief/domain/budget.ts:43 | pre-existing (SPEC-04) | no total cap on attached docs read for a brief; fitBudget re-renders multi-MB docs per probe | fix (user) | open |
+| R1-1 | /code-review | minor | server/src/modules/repo-intel/service.ts:196 | new (behaviour) | resync job now fails on any git sync error; POST /repos/:id/resync does not join an active job, so two concurrent resyncs can collide on .git/index.lock and the Context page shows a resync error | fix (user) | closed (F1, d62d3aa) |
+| R1-2 | /code-review | minor | server/src/modules/repo-intel/service.ts:177 | new | recordSync runs even when the index pass returns failed/degraded; comment says "finished its index pass" (AC-22 literal text is met: the job completes) | fix (user: comment only) | closed (F2, d62d3aa) |
+| R1-3 | /code-review | major | client/src/app/repos/[repoId]/pulls/[number]/page.tsx:167 | pre-existing (SPEC-04) | brief built right after a push shows as stale: list head_sha lags detail_head_sha | fix (user) | closed (F3, d62d3aa) |
+| R1-4 | /code-review | minor | server/src/adapters/docs/index.ts:24 | pre-existing (6492ebf/earlier) | FS concurrency limiter can briefly exceed FS_CONCURRENCY | fix (user) | closed (F4, d62d3aa) |
+| R1-5 | /code-review | minor | client/src/components/run-cost/helpers.ts:24 | pre-existing (SPEC-04) | formatTokensCompact(999_600) → "1000K" instead of "1M" | fix (user) | closed (F5, d62d3aa) |
+| R1-6 | /code-review | minor | server/src/modules/brief/domain/budget.ts:43 | pre-existing (SPEC-04) | no total cap on attached docs read for a brief; fitBudget re-renders multi-MB docs per probe | fix (user) | closed (F6, d62d3aa) |
 
 
 ## Implementation log — fix round 1
@@ -535,3 +536,23 @@ Sources: architecture-reviewer (0 findings, arch:check clean server + client) ·
 - F5 (R1-5) ✅ 2026-12-10 — client run-cost/helpers.ts unit picked after rounding; helpers.test.ts "R1-5"; verify: pass
 - F6 (R1-6) ✅ 2026-12-10 — context/{constants,service}.ts `BRIEF_DOCS_MAX_CHARS` (256k) caps docs read by `resolveForBrief`; test/context-service.test.ts "R1-6"; verify: pass
 - Final: agent-check server → typecheck, 472 passed, arch; client → typecheck, lint, 336 passed, arch
+
+## Review round 2
+Scope: files changed in fix round 1 (cd6bec7..d62d3aa). Sources: architecture-reviewer re-review (0 findings, arch:check clean) · /code-review medium (8 files).
+| ID | Source | Severity | Location | New? | Finding (short) | Decision | Status |
+|---|---|---|---|---|---|---|---|
+| R2-1 | /code-review | minor | server/src/modules/repo-intel/service.ts:178 | new | clone moved but index pass throws → last sync not recorded. Orchestrator: the job then ends failed, and AC-22 records only on a successful job, so current behaviour follows the spec; only the R1-2 comment wording is loose | fix (user: comment only) | open |
+| R2-2 | /code-review | major | server/src/modules/repo-intel/service.ts:186 | new (R1-1, T5) | join check is not atomic: two near-simultaneous POST /repos/:id/resync, or a context reindex racing a repo-intel resync, both see no active job and both enqueue → two git syncs on one clone | fix | open |
+| R2-3 | /code-review | major | server/src/modules/repo-intel/service.ts:213 | new (T3) | claim: resync_no_clone / resync_sync_failed are retried by withRetry. Orchestrator verified false: handler throws a plain Error, defaultIsRetryable (platform/resilience.ts) retries only status 429/5xx or ECONNRESET/ETIMEDOUT/ENOTFOUND | not a bug (verified) | closed |
+| R2-4 | /code-review | major | server/src/modules/pulls/repository.ts:205 (+ list upsert :82) | new (R1-3) | list-sync upsert still writes excluded.head_sha unconditionally; a list payload fetched before a detail refresh can move head_sha back (B → A) | fix | open |
+| R2-5 | /code-review | minor | server/src/modules/context/service.ts:171 | new (T5) | reindex POST walks the clone (countDocs) before recording `starts` and enqueuing: slow POST on a big clone, throttle window opens only after the walk | fix (user) | open |
+| R2-6 | /code-review | minor | server/src/adapters/docs/index.ts:112 | pre-existing | O_NOFOLLOW guards only the last path component; a directory swapped for a symlink between stat and open is followed | defer | follow-up |
+| R2-7 | /code-review | minor | client/src/components/run-cost/helpers.ts:26 | pre-existing | formatTokensCompact prints negative values in full ("-12000") | defer | follow-up |
+
+
+## Implementation log — fix round 2
+- F1 (R2-1) ✅ 2026-12-10 — repo-intel/service.ts: comment only (last sync recorded when the resync job completes; failed/degraded IndexResult counts, a throwing index pass does not)
+- F2 (R2-2) ✅ 2026-12-10 — platform/jobs.ts `JobRunner.enqueueOnce` (synchronous in-process claim per workspace+kind+key, released when the job settles); repo-intel `enqueueResync` and context compose `reindex.enqueue` both go through it (key = repoId); context reports `joined` when the slot was already claimed; tests "R2-2" in jobs-runner / context-service / repo-intel-resync (R1-1 mock updated); verify: test related → pass
+- F3 (R2-4) ✅ 2026-12-10 — pulls/repository.ts list upsert keeps head_sha when detail_head_sha differs and excluded.updated_at <= stored updated_at (detail write does not touch updated_at; a real push bumps it, so a newer list head still moves); test "R2-4" in pulls-replace-detail.test.ts (asserts the SQL, no DB); verify: pass
+- F4 (R2-5) ✅ 2026-12-10 — context/service.ts: countDocs started un-awaited, `starts` recorded and job enqueued first, "before" awaited inside the fire-and-forget chain; test "R2-5"; verify: pass; context.it.test.ts 26 passed
+- Final: agent-check server → typecheck, 478 passed, arch

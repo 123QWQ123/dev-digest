@@ -28,7 +28,7 @@ export interface ContextLogger {
 export interface ReindexDeps {
   /** Job kind of the repo-intel resync job (what `POST /repos/:id/resync` enqueues). */
   jobKind: string;
-  enqueue: (workspaceId: string, repoId: string) => Promise<{ id: string; done: Promise<void> }>;
+  enqueue: (workspaceId: string, repoId: string) => Promise<{ id: string; done: Promise<void>; joined?: boolean }>;
   now: () => number;
   /** When this instance last started a reindex, per repo (ms). */
   starts: Map<string, number>;
@@ -168,19 +168,26 @@ export class ContextService {
         });
       }
       const startedMs = r.now();
-      const before = await this.countDocs(repo);
+      // Not awaited: the walk of the clone must not delay the throttle window or the 202.
+      const beforeP = this.countDocs(repo);
       r.starts.set(repoId, startedMs);
-      let job: { id: string; done: Promise<void> };
+      let job: { id: string; done: Promise<void>; joined?: boolean };
       try {
         job = await r.enqueue(workspaceId, repoId);
       } catch {
         r.starts.delete(repoId);
         throw new AppError('reindex_unavailable', 'The resync could not be started', 503);
       }
+      if (job.joined) {
+        // A repo-intel resync claimed the slot between the lookup and the enqueue.
+        log.info({ repoId, outcome: 'joined', jobId: job.id }, 'context reindex');
+        return { job_id: job.id, joined: true };
+      }
       log.info({ repoId, outcome: 'started', jobId: job.id }, 'context reindex');
       // Fire-and-forget: every branch of this chain ends in a handler (a rejected job is on its row).
       job.done
         .then(async () => {
+          const before = await beforeP;
           const after = await this.countDocs(repo);
           log.info({ repoId, jobId: job.id, durationMs: r.now() - startedMs, docsBefore: before, docsAfter: after }, 'context reindex finished');
         })

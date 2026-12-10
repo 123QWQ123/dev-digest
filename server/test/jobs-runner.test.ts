@@ -73,3 +73,61 @@ describe('JobRunner', () => {
     expect(events).toEqual(['failOrphaned']);
   });
 });
+
+describe('JobRunner.enqueueOnce', () => {
+  it('R2-2: concurrent calls with one key start a single job; the others join it', async () => {
+    let created = 0;
+    const { store } = memoryStore();
+    store.create = async () => `job-${++created}`;
+    const runner = new JobRunner(store, { retries: 0 });
+    let runs = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    runner.register('resync', async () => {
+      runs++;
+      await gate;
+    });
+    const [a, b, c] = await Promise.all([
+      runner.enqueueOnce('ws', 'resync', { repoId: 'r1' }, 'r1'),
+      runner.enqueueOnce('ws', 'resync', { repoId: 'r1' }, 'r1'),
+      runner.enqueueOnce('ws', 'resync', { repoId: 'r1' }, 'r1'),
+    ]);
+    expect([a.id, b.id, c.id]).toEqual(['job-1', 'job-1', 'job-1']);
+    expect([a.joined, b.joined, c.joined]).toEqual([false, true, true]);
+    release();
+    await a.done;
+    expect(runs).toBe(1);
+    expect(created).toBe(1);
+  });
+
+  it('R2-2: a different key, and the same key after the job finished, enqueue again', async () => {
+    let created = 0;
+    const { store } = memoryStore();
+    store.create = async () => `job-${++created}`;
+    const runner = new JobRunner(store, { retries: 0 });
+    runner.register('resync', async () => undefined);
+    const first = await runner.enqueueOnce('ws', 'resync', {}, 'r1');
+    const other = await runner.enqueueOnce('ws', 'resync', {}, 'r2');
+    expect(other.joined).toBe(false);
+    await first.done;
+    await other.done;
+    await Promise.resolve();
+    const again = await runner.enqueueOnce('ws', 'resync', {}, 'r1');
+    expect(again).toMatchObject({ id: 'job-3', joined: false });
+  });
+
+  it('R2-2: a failed job releases the slot', async () => {
+    let created = 0;
+    const { store } = memoryStore();
+    store.create = async () => `job-${++created}`;
+    const runner = new JobRunner(store, { retries: 0 });
+    runner.register('resync', async () => {
+      throw new Error('boom');
+    });
+    const first = await runner.enqueueOnce('ws', 'resync', {}, 'r1');
+    await first.done.catch(() => undefined);
+    await Promise.resolve();
+    expect((await runner.enqueueOnce('ws', 'resync', {}, 'r1')).joined).toBe(false);
+  });
+});
+

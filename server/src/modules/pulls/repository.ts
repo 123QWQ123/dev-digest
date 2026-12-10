@@ -79,7 +79,15 @@ export class PullsRepository {
         target: [t.pullRequests.repoId, t.pullRequests.number],
         set: {
           title: sql`excluded.title`,
-          headSha: sql`excluded.head_sha`,
+          // Never move the head back over a newer detail-written one: a list page fetched before
+          // a detail refresh carries the older head AND an updated_at not newer than the stored one
+          // (a push bumps GitHub's updated_at; the detail write leaves it alone).
+          headSha: sql`CASE WHEN ${t.pullRequests.detailHeadSha} IS NOT NULL
+            AND ${t.pullRequests.detailHeadSha} <> excluded.head_sha
+            AND excluded.updated_at IS NOT NULL
+            AND ${t.pullRequests.updatedAt} IS NOT NULL
+            AND excluded.updated_at <= ${t.pullRequests.updatedAt}
+            THEN ${t.pullRequests.headSha} ELSE excluded.head_sha END`,
           status: sql`excluded.status`,
           updatedAt: sql`excluded.updated_at`,
         },

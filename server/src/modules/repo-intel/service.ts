@@ -172,21 +172,23 @@ export class RepoIntelService implements RepoIntel {
       state && state.status !== 'full'
         ? await runFullIndex(this.container, this.repo, { repoId })
         : await runIncremental(this.container, this.repo, { repoId });
-    // Only a sync that moved the clone counts as the repo's last sync (Project
-    // Context footer, AC-22). The index pass may still end failed/degraded: the
-    // footer reports the files on disk, not the index.
+    // The last sync is recorded only when the resync job completes (AC-22): the clone moved
+    // and the index pass returned without throwing. A failed/degraded IndexResult still
+    // counts as completed; if the index pass throws, the job ends failed and nothing is recorded.
     await this.repo.recordSync(repoId, head, new Date());
     return result;
   }
 
   /**
    * Enqueue a resync, or join the queued/running one of the same repo so two
-   * concurrent resyncs never `git sync` the same clone at once.
+   * concurrent resyncs never `git sync` the same clone at once. The in-process slot in
+   * `jobs.enqueueOnce` (shared with the Project Context reindex) closes the window between
+   * the lookup and the enqueue.
    */
   async enqueueResync(workspaceId: string, repoId: string): Promise<string> {
     const active = await this.repo.activeJobId(workspaceId, repoId, RESYNC_JOB_KIND);
     if (active) return active;
-    const job = await this.container.jobs.enqueue(workspaceId, RESYNC_JOB_KIND, { repoId });
+    const job = await this.container.jobs.enqueueOnce(workspaceId, RESYNC_JOB_KIND, { repoId }, repoId);
     return job.id;
   }
 
