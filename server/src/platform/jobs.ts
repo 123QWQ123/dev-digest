@@ -36,6 +36,8 @@ export interface EnqueuedJob {
   done: Promise<void>;
 }
 
+const noop = () => undefined;
+
 export class JobRunner {
   private queue: PQueue;
   private handlers = new Map<string, JobHandler>();
@@ -43,6 +45,8 @@ export class JobRunner {
   private retries: number;
   /** Queued/running jobs started through `enqueueOnce`, by dedupe key (this process only). */
   private inflight = new Map<string, Promise<EnqueuedJob>>();
+  /** Per job: resolves once the job AND every handler attempt it started have settled; see `enqueueOnce`. */
+  private handlerRuns = new Map<string, Promise<void>>();
 
   constructor(
     private store: JobStore,
@@ -63,14 +67,20 @@ export class JobRunner {
 
     const jobId = await this.store.create(workspaceId, kind, payload);
 
+    const runs: Promise<void>[] = [];
     const done = this.queue.add(async () => {
       await this.store.markRunning(jobId);
       try {
         await withRetry(
-          () =>
-            withTimeout(handler(payload, { jobId }), this.timeoutMs).then(async () => {
+          () => {
+            const running = handler(payload, { jobId });
+            // A timeout only rejects the race below; the handler keeps running. Track it so
+            // `enqueueOnce` can hold its slot until the handler itself settles.
+            runs.push(running.then(noop, noop));
+            return withTimeout(running, this.timeoutMs).then(async () => {
               await this.store.setAttempts(jobId, 1);
-            }),
+            });
+          },
           {
             retries: this.retries,
             onRetry: async (attempt) => {
@@ -90,6 +100,13 @@ export class JobRunner {
     // repo that doesn't exist — is an unhandled rejection and kills the API.
     // Callers that await `done` still see the rejection.
     done.catch(() => {});
+    const settled = done
+      .then(noop, noop)
+      .then(() => Promise.all(runs))
+      .then(() => {
+        this.handlerRuns.delete(jobId);
+      });
+    this.handlerRuns.set(jobId, settled);
 
     return { id: jobId, done };
   }
@@ -98,6 +115,9 @@ export class JobRunner {
    * `enqueue`, unless a job with the same (workspace, kind, key) enqueued through here is still
    * queued/running: then that job is returned (`joined`). The check and the claim are synchronous, so
    * concurrent callers can never both enqueue. Single process only (the API is one instance per DB).
+   * The slot is held until the handler's own promise settles, not just the job: a timeout marks the
+   * row `failed` but the handler keeps running, so a joiner then gets that (failed-row) job id —
+   * the work it joined is still running in the background.
    */
   async enqueueOnce(
     workspaceId: string,
@@ -113,7 +133,10 @@ export class JobRunner {
     const release = () => {
       if (this.inflight.get(slot) === started) this.inflight.delete(slot);
     };
-    started.then((job) => job.done.then(release, release), release);
+    started.then(
+      (job) => (this.handlerRuns.get(job.id) ?? job.done.then(noop, noop)).then(release),
+      release,
+    );
     return { ...(await started), joined: false };
   }
 

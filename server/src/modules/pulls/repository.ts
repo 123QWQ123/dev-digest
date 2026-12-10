@@ -79,15 +79,7 @@ export class PullsRepository {
         target: [t.pullRequests.repoId, t.pullRequests.number],
         set: {
           title: sql`excluded.title`,
-          // Never move the head back over a newer detail-written one: a list page fetched before
-          // a detail refresh carries the older head AND an updated_at not newer than the stored one
-          // (a push bumps GitHub's updated_at; the detail write leaves it alone).
-          headSha: sql`CASE WHEN ${t.pullRequests.detailHeadSha} IS NOT NULL
-            AND ${t.pullRequests.detailHeadSha} <> excluded.head_sha
-            AND excluded.updated_at IS NOT NULL
-            AND ${t.pullRequests.updatedAt} IS NOT NULL
-            AND excluded.updated_at <= ${t.pullRequests.updatedAt}
-            THEN ${t.pullRequests.headSha} ELSE excluded.head_sha END`,
+          headSha: sql`excluded.head_sha`,
           status: sql`excluded.status`,
           updatedAt: sql`excluded.updated_at`,
         },
@@ -208,9 +200,6 @@ export class PullsRepository {
           filesCount: detail.files_count,
           // The files above belong to this SHA; the list sync moves `head_sha` alone.
           detailHeadSha: detail.head_sha,
-          // The detail was just read from GitHub, so it is the newest known head: move the
-          // current head with it, or a brief built for it reads as stale until the next list poll.
-          headSha: detail.head_sha,
         })
         .where(eq(t.pullRequests.id, prId));
     });

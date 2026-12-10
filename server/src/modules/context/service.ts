@@ -168,8 +168,6 @@ export class ContextService {
         });
       }
       const startedMs = r.now();
-      // Not awaited: the walk of the clone must not delay the throttle window or the 202.
-      const beforeP = this.countDocs(repo);
       r.starts.set(repoId, startedMs);
       let job: { id: string; done: Promise<void>; joined?: boolean };
       try {
@@ -179,7 +177,8 @@ export class ContextService {
         throw new AppError('reindex_unavailable', 'The resync could not be started', 503);
       }
       if (job.joined) {
-        // A repo-intel resync claimed the slot between the lookup and the enqueue.
+        // A repo-intel resync claimed the slot between the lookup and the enqueue: no start happened.
+        r.starts.delete(repoId);
         log.info({ repoId, outcome: 'joined', jobId: job.id }, 'context reindex');
         return { job_id: job.id, joined: true };
       }
@@ -187,9 +186,8 @@ export class ContextService {
       // Fire-and-forget: every branch of this chain ends in a handler (a rejected job is on its row).
       job.done
         .then(async () => {
-          const before = await beforeP;
           const after = await this.countDocs(repo);
-          log.info({ repoId, jobId: job.id, durationMs: r.now() - startedMs, docsBefore: before, docsAfter: after }, 'context reindex finished');
+          log.info({ repoId, jobId: job.id, durationMs: r.now() - startedMs, docsAfter: after }, 'context reindex finished');
         })
         .catch((err: unknown) => {
           log.warn({ repoId, jobId: job.id, err: err instanceof Error ? err.message : String(err) }, 'context reindex job failed');

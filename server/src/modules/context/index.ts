@@ -17,7 +17,7 @@ export function createProjectContextResolver(
   container: Pick<Container, 'db' | 'config' | 'docs' | 'tokenizer' | 'agentsRepo'>,
   log: { warn: (obj: object, msg: string) => void } = { warn: () => {} },
 ): ProjectContextResolver {
-  const service = createContextService(container, { info: () => {}, warn: log.warn });
+  const service = createContextService(container, { info: () => {}, warn: (obj, msg) => log.warn(obj, msg) });
   return (workspaceId, repoId, agentId, skills) => service.resolveForRun(workspaceId, repoId, agentId, skills);
 }
 
@@ -28,6 +28,6 @@ export function createBriefDocsResolver(
   container: Pick<Container, 'db' | 'config' | 'docs' | 'tokenizer' | 'agentsRepo'>,
   log: { warn: (obj: object, msg: string) => void } = { warn: () => {} },
 ): BriefDocsResolver {
-  const service = createContextService(container, { info: () => {}, warn: log.warn });
+  const service = createContextService(container, { info: () => {}, warn: (obj, msg) => log.warn(obj, msg) });
   return (workspaceId, repoId) => service.resolveForBrief(workspaceId, repoId);
 }

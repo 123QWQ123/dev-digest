@@ -208,6 +208,12 @@ describe('ContextService: reindex and sync state', () => {
     expect(infos.some((i) => i.outcome === 'started')).toBe(false);
   });
 
+  it('R3-5: a call that only joins records no throttle start (the next call is not 429)', async () => {
+    const { svc } = reindexSetup({ joinOnEnqueue: true });
+    await expect(svc.reindex('w1', 'r1')).resolves.toEqual({ job_id: 'job-1', joined: true });
+    await expect(svc.reindex('w1', 'r1')).resolves.toMatchObject({ joined: true });
+  });
+
   it('R2-5: the job is enqueued before the clone walk (doc count) resolves', async () => {
     let releaseWalk!: () => void;
     const walk = new Promise<void>((r) => (releaseWalk = r));
@@ -218,6 +224,7 @@ describe('ContextService: reindex and sync state', () => {
     };
     await expect(svc.reindex('w1', 'r1')).resolves.toEqual({ job_id: 'job-1', joined: false });
     expect(enqueued).toHaveLength(1);
+    expect(docs.walks).toBe(0);
     releaseWalk();
   });
 

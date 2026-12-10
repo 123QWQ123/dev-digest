@@ -494,10 +494,11 @@ T1 → T8; T9 independent → T10 → T11 → T12 → T13
 ## Run state
 - Commit policy: per group and fix round
 - Base: 768fdbc5972a0f8361489bae9399509ded3b3b8c
-- Phase: fix
+- Phase: fix (round 3, extra — user chose: revert head_sha changes, fix R3-1/R3-4/R3-5/R3-6)
+- Round 3 start: 6a15a12
 - Round 2 start: d62d3aa
 - Round 1 start: cd6bec7
-- Round: 2 (max 2)
+- Round: 3 (max 3, extended by user)
 - Groups: G1 ✅ 22c9df1 · G2 ✅ cd6bec7
 
 ## Implementation log
@@ -541,11 +542,11 @@ Sources: architecture-reviewer (0 findings, arch:check clean server + client) ·
 Scope: files changed in fix round 1 (cd6bec7..d62d3aa). Sources: architecture-reviewer re-review (0 findings, arch:check clean) · /code-review medium (8 files).
 | ID | Source | Severity | Location | New? | Finding (short) | Decision | Status |
 |---|---|---|---|---|---|---|---|
-| R2-1 | /code-review | minor | server/src/modules/repo-intel/service.ts:178 | new | clone moved but index pass throws → last sync not recorded. Orchestrator: the job then ends failed, and AC-22 records only on a successful job, so current behaviour follows the spec; only the R1-2 comment wording is loose | fix (user: comment only) | open |
-| R2-2 | /code-review | major | server/src/modules/repo-intel/service.ts:186 | new (R1-1, T5) | join check is not atomic: two near-simultaneous POST /repos/:id/resync, or a context reindex racing a repo-intel resync, both see no active job and both enqueue → two git syncs on one clone | fix | open |
+| R2-1 | /code-review | minor | server/src/modules/repo-intel/service.ts:178 | new | clone moved but index pass throws → last sync not recorded. Orchestrator: the job then ends failed, and AC-22 records only on a successful job, so current behaviour follows the spec; only the R1-2 comment wording is loose | fix (user: comment only) | closed (F1, 6a15a12) |
+| R2-2 | /code-review | major | server/src/modules/repo-intel/service.ts:186 | new (R1-1, T5) | join check is not atomic: two near-simultaneous POST /repos/:id/resync, or a context reindex racing a repo-intel resync, both see no active job and both enqueue → two git syncs on one clone | fix | closed (F2, 6a15a12) |
 | R2-3 | /code-review | major | server/src/modules/repo-intel/service.ts:213 | new (T3) | claim: resync_no_clone / resync_sync_failed are retried by withRetry. Orchestrator verified false: handler throws a plain Error, defaultIsRetryable (platform/resilience.ts) retries only status 429/5xx or ECONNRESET/ETIMEDOUT/ENOTFOUND | not a bug (verified) | closed |
-| R2-4 | /code-review | major | server/src/modules/pulls/repository.ts:205 (+ list upsert :82) | new (R1-3) | list-sync upsert still writes excluded.head_sha unconditionally; a list payload fetched before a detail refresh can move head_sha back (B → A) | fix | open |
-| R2-5 | /code-review | minor | server/src/modules/context/service.ts:171 | new (T5) | reindex POST walks the clone (countDocs) before recording `starts` and enqueuing: slow POST on a big clone, throttle window opens only after the walk | fix (user) | open |
+| R2-4 | /code-review | major | server/src/modules/pulls/repository.ts:205 (+ list upsert :82) | new (R1-3) | list-sync upsert still writes excluded.head_sha unconditionally; a list payload fetched before a detail refresh can move head_sha back (B → A) | fix | closed (F3, 6a15a12) |
+| R2-5 | /code-review | minor | server/src/modules/context/service.ts:171 | new (T5) | reindex POST walks the clone (countDocs) before recording `starts` and enqueuing: slow POST on a big clone, throttle window opens only after the walk | fix (user) | closed (F4, 6a15a12) |
 | R2-6 | /code-review | minor | server/src/adapters/docs/index.ts:112 | pre-existing | O_NOFOLLOW guards only the last path component; a directory swapped for a symlink between stat and open is followed | defer | follow-up |
 | R2-7 | /code-review | minor | client/src/components/run-cost/helpers.ts:26 | pre-existing | formatTokensCompact prints negative values in full ("-12000") | defer | follow-up |
 
@@ -556,3 +557,26 @@ Scope: files changed in fix round 1 (cd6bec7..d62d3aa). Sources: architecture-re
 - F3 (R2-4) ✅ 2026-12-10 — pulls/repository.ts list upsert keeps head_sha when detail_head_sha differs and excluded.updated_at <= stored updated_at (detail write does not touch updated_at; a real push bumps it, so a newer list head still moves); test "R2-4" in pulls-replace-detail.test.ts (asserts the SQL, no DB); verify: pass
 - F4 (R2-5) ✅ 2026-12-10 — context/service.ts: countDocs started un-awaited, `starts` recorded and job enqueued first, "before" awaited inside the fire-and-forget chain; test "R2-5"; verify: pass; context.it.test.ts 26 passed
 - Final: agent-check server → typecheck, 478 passed, arch
+
+## Review round 3
+Scope: files changed in fix round 2 (d62d3aa..6a15a12). Sources: architecture-reviewer re-review (0 findings) · /code-review medium (5 files).
+| ID | Source | Severity | Location | New? | Finding (short) | Decision | Status |
+|---|---|---|---|---|---|---|---|
+| R3-1 | /code-review | major | server/src/modules/context/index.ts:20,31 | new (G1, 22c9df1) | `warn: log.warn` passed unbound; pino needs `this` → the never-throw catch in resolveForRun / resolveForBrief throws TypeError → review run / brief 500 on a docs failure (orchestrator verified the unbound reference) | fix (user) | open |
+| R3-2 | /code-review | major | server/src/modules/pulls/repository.ts:211 | new (R1-3) | replaceDetail writes head_sha unconditionally; a slow detail fetch can store an older head over a newer polled head, and the R2-4 guard then keeps it | revert R1-3/R2-4 (user) | open |
+| R3-3 | /code-review | major | server/src/modules/pulls/repository.ts:85 | new (R2-4) | R2-4 CASE guards only when detail_head_sha differs; a stale list page equal to the old detail head still moves head back; updated_at/title/status also regress | revert R1-3/R2-4 (user) | open |
+| R3-4 | /code-review | major | server/src/platform/jobs.ts (enqueueOnce) | new (R2-2) | slot freed when `done` settles, but a JobRunner timeout (120 s) only rejects the race — the resync handler keeps syncing/indexing; next Resync starts a second git sync on the same clone | fix (user) | open |
+| R3-5 | /code-review | minor | server/src/modules/context/service.ts:228 | new (R2-2) | `starts` is recorded even when enqueueOnce only joins → a later reindex can get 429 for a start that never happened | fix (user) | open |
+| R3-6 | /code-review | minor | server/src/modules/context/service.ts:227 | new (R2-5) | un-awaited before-count can overlap git reset → docsBefore in the finish log is wrong (observability only) | fix (user) | open |
+| R3-7 | /code-review | minor | server/src/platform/jobs.ts failOrphaned / app.ts | new (T6) | a second API process on the same DB reaps the first one's live jobs (single-instance assumption, plan T6 risk) | defer | follow-up |
+Stop — no convergence (SKILL R5): the head_sha race (R1-3 → R2-4 → R3-2/R3-3) reopened a second time, and the extended round limit (3) is reached.
+
+
+
+## Implementation log — fix round 3
+- F1 (R3-2/R3-3) ✅ 2026-12-10 — reverted: pulls/repository.ts restored to cd6bec7; deleted test/pulls-replace-detail.test.ts; head_sha fix is a follow-up
+- F2 (R3-1) ✅ 2026-12-10 — context/index.ts: `warn: (obj, msg) => log.warn(obj, msg)` in both resolvers; new test/context-resolver-log.test.ts "R3-1"
+- F3 (R3-4) ✅ 2026-12-10 — platform/jobs.ts: per-job promise of all handler attempts; `enqueueOnce` releases the slot only after the job and its handlers settled (a joiner after a timeout gets the failed row's id, work still running); test "R3-4"; two R2-2 tests now poll with vi.waitFor (release takes more ticks)
+- F4 (R3-5) ✅ 2026-12-10 — context/service.ts: joined enqueue clears `starts`; test "R3-5"
+- F5 (R3-6) ✅ 2026-12-10 — context/service.ts: docsBefore dropped from the finish log; R2-5 test also asserts no walk before enqueue
+- Final: agent-check server → typecheck, 479 passed, arch; context.it.test.ts 26 passed

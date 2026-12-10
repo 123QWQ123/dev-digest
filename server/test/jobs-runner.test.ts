@@ -2,7 +2,7 @@
  * JobRunner (platform/jobs.ts) against an in-memory JobStore — the queue/state
  * machine is testable without Postgres now that persistence sits behind a port.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { JobRunner, type JobStore } from '../src/platform/jobs.js';
 
 function memoryStore() {
@@ -111,9 +111,10 @@ describe('JobRunner.enqueueOnce', () => {
     expect(other.joined).toBe(false);
     await first.done;
     await other.done;
-    await Promise.resolve();
-    const again = await runner.enqueueOnce('ws', 'resync', {}, 'r1');
-    expect(again).toMatchObject({ id: 'job-3', joined: false });
+    await vi.waitFor(async () => {
+      const again = await runner.enqueueOnce('ws', 'resync', {}, 'r1');
+      expect(again).toMatchObject({ id: 'job-3', joined: false });
+    });
   });
 
   it('R2-2: a failed job releases the slot', async () => {
@@ -126,8 +127,34 @@ describe('JobRunner.enqueueOnce', () => {
     });
     const first = await runner.enqueueOnce('ws', 'resync', {}, 'r1');
     await first.done.catch(() => undefined);
-    await Promise.resolve();
-    expect((await runner.enqueueOnce('ws', 'resync', {}, 'r1')).joined).toBe(false);
+    await vi.waitFor(async () => {
+      expect((await runner.enqueueOnce('ws', 'resync', {}, 'r1')).joined).toBe(false);
+    });
+  });
+
+  it('R3-4: a handler that outlives the timeout keeps the slot: a second call joins, none starts until it settles', async () => {
+    let created = 0;
+    const { store } = memoryStore();
+    store.create = async () => `job-${++created}`;
+    const runner = new JobRunner(store, { retries: 0, timeoutMs: 20 });
+    let runs = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    runner.register('resync', async () => {
+      runs++;
+      await gate;
+    });
+    const first = await runner.enqueueOnce('ws', 'resync', {}, 'r1');
+    await expect(first.done).rejects.toThrow(/timed out/);
+    // The row is failed, the handler still runs: the joiner gets the running job's id.
+    const during = await runner.enqueueOnce('ws', 'resync', {}, 'r1');
+    expect(during).toMatchObject({ id: 'job-1', joined: true });
+    expect(runs).toBe(1);
+    release();
+    await vi.waitFor(async () => {
+      const after = await runner.enqueueOnce('ws', 'resync', {}, 'r1');
+      expect(after.joined).toBe(false);
+    });
+    expect(runs).toBe(2);
   });
 });
-
