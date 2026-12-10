@@ -30,30 +30,30 @@ met and verified (AC-11 is removed in the spec).
 ## 1a. Traceability (AC → task → test → commit)
 | AC-ID | Tasks | Test(s) that verify it | Commit |
 |---|---|---|---|
-| AC-1 | T10 | `ContextReader.test.tsx` — "AC-1: left panel lists every document (path, type, tokens) flat in path order next to a reading pane" | <!-- filled after implementation --> |
-| AC-2 | T10, T11 | `ContextReader.test.tsx` — "AC-2: click / Enter / Space on a panel item shows its full text as markdown" | |
-| AC-3 | T10 | `DocPanel.test.tsx` — "AC-3: the shown document's item has aria-current=true and a non-colour marker" | |
-| AC-4 | T10 | `ContextReader.test.tsx` — "AC-4: ?path= selects the document; without it the first is shown and written with router.replace" | |
-| AC-5 | T10 | `ContextReader.test.tsx` — "AC-5: unknown ?path= shows context.reader.notFound, panel stays usable" | |
-| AC-6 | T11 | `ReadingPane.test.tsx` — "AC-6: while the text loads a line-shaped skeleton is shown" | |
-| AC-7 | T11 | `ReadingPane.test.tsx` — "AC-7: 422 → context.preview.loadError, other errors → context.reader.loadFailed, Retry refetches; panel + footer stay" | |
-| AC-8 | T10 | `ContextReader.test.tsx` — "AC-8: filtering out the shown document keeps it in the reading pane" | |
-| AC-9 | T11 | `ReadingPane.test.tsx` — "AC-9: toolbar shows path, type badge, tokens and attached agents/skills or Not attached" | |
-| AC-10 | T11 | `ReaderTabs.test.tsx` / `ReadingPane.test.tsx` — "AC-10: Preview (default) and Edit tabs, arrow keys move between them" | |
+| AC-1 | T10 | `ContextReader.test.tsx` — "AC-1: left panel lists every document (path, type, tokens) flat in path order next to a reading pane" | cd6bec7 |
+| AC-2 | T10, T11 | `ContextReader.test.tsx` — "AC-2: click / Enter / Space on a panel item shows its full text as markdown" | cd6bec7 |
+| AC-3 | T10 | `DocPanel.test.tsx` — "AC-3: the shown document's item has aria-current=true and a non-colour marker" | cd6bec7 |
+| AC-4 | T10 | `ContextReader.test.tsx` — "AC-4: ?path= selects the document; without it the first is shown and written with router.replace" | cd6bec7 |
+| AC-5 | T10 | `ContextReader.test.tsx` — "AC-5: unknown ?path= shows context.reader.notFound, panel stays usable" | cd6bec7 |
+| AC-6 | T11 | `ReadingPane.test.tsx` — "AC-6: while the text loads a line-shaped skeleton is shown" | cd6bec7 |
+| AC-7 | T11 | `ReadingPane.test.tsx` — "AC-7: 422 → context.preview.loadError, other errors → context.reader.loadFailed, Retry refetches; panel + footer stay" | cd6bec7 |
+| AC-8 | T10 | `ContextReader.test.tsx` — "AC-8: filtering out the shown document keeps it in the reading pane" | cd6bec7 |
+| AC-9 | T11 | `ReadingPane.test.tsx` — "AC-9: toolbar shows path, type badge, tokens and attached agents/skills or Not attached" | cd6bec7 |
+| AC-10 | T11 | `ReaderTabs.test.tsx` / `ReadingPane.test.tsx` — "AC-10: Preview (default) and Edit tabs, arrow keys move between them" | cd6bec7 |
 | ~~AC-11~~ | — (removed in spec rev 2) | — | — |
-| AC-12 | T1, T2, T5, T8, T10 | `ReaderFooter.test.tsx` — "AC-12: footer shows N files · ≈ T tokens, then Refreshed <relative> · <sha7>, absolute time on hover and focus; refreshedUnknown when null"; `server/test/context.it.test.ts` — "AC-12: GET /repos/:id/context/sync returns last_synced_at / last_synced_sha" | |
-| AC-13 | T1, T5 | `server/test/context.it.test.ts` — "AC-13: POST /repos/:id/context/reindex enqueues the resync job and answers 202 { job_id }"; `context-service.test.ts` — "AC-13: reindex enqueues RESYNC_JOB_KIND with { repoId }" | |
-| AC-14 | T8, T10 | `DocPanel.test.tsx` — "AC-14: while a resync job runs the Resync button is disabled, labelled Resyncing…, announced in a polite live region" | |
-| AC-15 | T8, T10 | `context.test.tsx` (hooks) — "AC-15: when the watched job turns done the list, the file texts and the sync state are invalidated"; `ContextReader.test.tsx` — "AC-15: a document added by the sync appears without a reload" | |
-| AC-16 | T3, T5, T8, T10 | `context.test.tsx` — "AC-16: reindex error / job failed → phase error"; `ContextReader.test.tsx` — "AC-16: role=alert context.reader.resyncError, list and selection stay"; `repo-intel-resync.test.ts` — "AC-16: the resync job handler fails the job when there is no clone or git sync fails"; `context.it.test.ts` — "AC-16: reindex on an uncloned repo → 422 repo_not_cloned" | |
-| AC-17 | T4, T5, (T6) | `context-service.test.ts` — "AC-17: a queued/running resync job (any route) is joined: 202 with its id, no enqueue"; "AC-17: two concurrent reindex calls start one job"; `context.it.test.ts` — "AC-17: reindex while a /resync job is running returns that job id" | |
-| AC-18 | T11, T9 | `ReadingPane.test.tsx` — "AC-18: Edit shows a labelled textarea pre-filled with the text and the draft notice as its description" | |
-| AC-19 | T11 | `ReadingPane.test.tsx` — "AC-19: a changed draft renders in Preview with the Unsaved draft badge; Discard draft restores; toolbar tokens unchanged" | |
-| AC-20 | T12 | `ContextReader.test.tsx` / `useDraftGuard.test.tsx` — "AC-20: with a dirty draft, selecting another doc / Resync / an in-app link asks discardConfirm; Keep editing cancels, Discard proceeds; beforeunload is armed" | |
-| AC-21 | T11, T12 | `ReadingPane.test.tsx` — "AC-21: typing a draft sends no request carrying the draft and writes nothing to local/sessionStorage" | |
-| AC-22 | T2, T3 | `repo-intel-resync.test.ts` — "AC-22: a successful resync records time + HEAD sha; a failed one records nothing"; `repos-clone-sync.test.ts` — "AC-22: a successful clone job records time + currentHead"; `context.it.test.ts` — "AC-22: after the reindex job completes, GET …/context/sync shows the new sync" | |
-| AC-23 | T4, T5, T8, T10 | `context-domain.test.ts` — "AC-23: decideReindex → throttled with seconds left inside 30 s, join wins over throttle"; `context.it.test.ts` — "AC-23: a second reindex within 30 s after the job ended → 429 reindex_throttled { retry_after_s }"; `DocPanel.test.tsx` — "AC-23: 429 shows context.reader.resyncThrottled with seconds" | |
-| AC-24 | T5, (T6), T8, T10 | `context.test.tsx` — "AC-24: opening with a queued/running job starts in the running phase and polls until it ends"; `context.it.test.ts` — "AC-24: GET …/context/sync reports the queued/running job" | |
+| AC-12 | T1, T2, T5, T8, T10 | `ReaderFooter.test.tsx` — "AC-12: footer shows N files · ≈ T tokens, then Refreshed <relative> · <sha7>, absolute time on hover and focus; refreshedUnknown when null"; `server/test/context.it.test.ts` — "AC-12: GET /repos/:id/context/sync returns last_synced_at / last_synced_sha" | 22c9df1, cd6bec7 |
+| AC-13 | T1, T5 | `server/test/context.it.test.ts` — "AC-13: POST /repos/:id/context/reindex enqueues the resync job and answers 202 { job_id }"; `context-service.test.ts` — "AC-13: reindex enqueues RESYNC_JOB_KIND with { repoId }" | 22c9df1 |
+| AC-14 | T8, T10 | `DocPanel.test.tsx` — "AC-14: while a resync job runs the Resync button is disabled, labelled Resyncing…, announced in a polite live region" | cd6bec7 |
+| AC-15 | T8, T10 | `context.test.tsx` (hooks) — "AC-15: when the watched job turns done the list, the file texts and the sync state are invalidated"; `ContextReader.test.tsx` — "AC-15: a document added by the sync appears without a reload" | cd6bec7 |
+| AC-16 | T3, T5, T8, T10 | `context.test.tsx` — "AC-16: reindex error / job failed → phase error"; `ContextReader.test.tsx` — "AC-16: role=alert context.reader.resyncError, list and selection stay"; `repo-intel-resync.test.ts` — "AC-16: the resync job handler fails the job when there is no clone or git sync fails"; `context.it.test.ts` — "AC-16: reindex on an uncloned repo → 422 repo_not_cloned" | 22c9df1, cd6bec7 |
+| AC-17 | T4, T5, (T6) | `context-service.test.ts` — "AC-17: a queued/running resync job (any route) is joined: 202 with its id, no enqueue"; "AC-17: two concurrent reindex calls start one job"; `context.it.test.ts` — "AC-17: reindex while a /resync job is running returns that job id" | 22c9df1 |
+| AC-18 | T11, T9 | `ReadingPane.test.tsx` — "AC-18: Edit shows a labelled textarea pre-filled with the text and the draft notice as its description" | cd6bec7 |
+| AC-19 | T11 | `ReadingPane.test.tsx` — "AC-19: a changed draft renders in Preview with the Unsaved draft badge; Discard draft restores; toolbar tokens unchanged" | cd6bec7 |
+| AC-20 | T12 | `ContextReader.test.tsx` / `useDraftGuard.test.tsx` — "AC-20: with a dirty draft, selecting another doc / Resync / an in-app link asks discardConfirm; Keep editing cancels, Discard proceeds; beforeunload is armed" | cd6bec7 |
+| AC-21 | T11, T12 | `ReadingPane.test.tsx` — "AC-21: typing a draft sends no request carrying the draft and writes nothing to local/sessionStorage" | cd6bec7 |
+| AC-22 | T2, T3 | `repo-intel-resync.test.ts` — "AC-22: a successful resync records time + HEAD sha; a failed one records nothing"; `repos-clone-sync.test.ts` — "AC-22: a successful clone job records time + currentHead"; `context.it.test.ts` — "AC-22: after the reindex job completes, GET …/context/sync shows the new sync" | 22c9df1 |
+| AC-23 | T4, T5, T8, T10 | `context-domain.test.ts` — "AC-23: decideReindex → throttled with seconds left inside 30 s, join wins over throttle"; `context.it.test.ts` — "AC-23: a second reindex within 30 s after the job ended → 429 reindex_throttled { retry_after_s }"; `DocPanel.test.tsx` — "AC-23: 429 shows context.reader.resyncThrottled with seconds" | 22c9df1, cd6bec7 |
+| AC-24 | T5, (T6), T8, T10 | `context.test.tsx` — "AC-24: opening with a queued/running job starts in the running phase and polls until it ends"; `context.it.test.ts` — "AC-24: GET …/context/sync reports the queued/running job" | 22c9df1, cd6bec7 |
 
 ## 2. Scope
 - In scope: the AC list above; contract + migration for the last sync; the reindex and sync-state
@@ -494,7 +494,7 @@ T1 → T8; T9 independent → T10 → T11 → T12 → T13
 ## Run state
 - Commit policy: per group and fix round
 - Base: 768fdbc5972a0f8361489bae9399509ded3b3b8c
-- Phase: fix (round 4, small, user-approved; no review round after it)
+- Phase: done
 - Verify: plan-verifier 23/23 AC met at c583e01; spec stays approved (user)
 - Round 4 start: c583e01
 - Round 3 start: 6a15a12
@@ -601,3 +601,28 @@ Scope: server/src/platform/jobs.ts, server/src/modules/context/{index,service}.t
 - F2 (R4-2) ✅ 2026-12-10 — files: server/src/platform/jobs.ts, server/test/jobs-runner.test.ts; handler wrapped in Promise.resolve().then; verify: pass
 - F3 (R4-3) ✅ 2026-12-10 — files: server/src/modules/context/service.ts, server/test/context-service.test.ts; r.starts cleared on failed job (only if still this start); verify: pass
 - F4 (R4-4) ✅ 2026-12-10 — files: server/src/modules/context/service.ts, server/test/context-service.test.ts; crossing doc truncated to remaining budget; verify: pass; context.it.test.ts 26 passed; agent-check server: typecheck, 482 tests, arch green
+
+## Follow-ups
+- R1-3 / R2-4 (reverted) — `pull_requests.head_sha` lags `detail_head_sha` after a push, so a fresh brief can show stale; two in-place fixes opened new races. Needs its own design (compare-and-set on the head seen at fetch start). Pre-existing SPEC-04.
+- R2-6 pre-existing — `O_NOFOLLOW` guards only the last path component in the docs adapter; a directory swapped for a symlink between stat and open is followed (`server/src/adapters/docs/index.ts:112`).
+- R2-7 pre-existing — `formatTokensCompact` prints negative values in full (`client/src/components/run-cost/helpers.ts`).
+- R3-7 / R4-6 — boot reaper `failOrphaned` assumes one API process per DB; a second process reaps the first one's live jobs.
+- R4-5 pre-existing — `resolveForRun` keeps full text of over-budget docs in memory.
+- R4-7 pre-existing — clone/refresh jobs bypass the per-repo `enqueueOnce` slot, so two job kinds can run git on one clone.
+- Fix round 4 note — the `enqueueOnce` grace (2 × timeoutMs) is shorter than a job with retries ((retries+1) × timeoutMs); a retried transient git error can outlive the slot. Real fix: cancellable handlers (AbortSignal).
+- R4-4 note — the doc batch (≤ 16) in which `BRIEF_DOCS_MAX_CHARS` is hit is still read in full; only the returned text is capped.
+- Spec SPEC-05 left `approved` by the user (all 23 ACs verified met).
+
+## Run summary
+| Item | Value |
+|---|---|
+| Execution mode | multi-agent (2 groups: G1 server+shared, G2 client) |
+| Agent runs | implementer ×6 (2 groups + 4 fix rounds), architecture-reviewer ×3, /code-review ×4, plan-verifier ×1 |
+| Review rounds | 4 (limit 2, extended by the user twice; stopped once for no convergence on head_sha → reverted) |
+| Findings | 26 total: fixed 17 (incl. 4 pre-existing SPEC-04 items on user decision) · reverted 2 (R1-3, R2-4) + 2 closed by the revert (R3-2, R3-3) · not a bug 1 (R2-3) · deferred 4 (R2-6, R2-7, R3-7/R4-6, R4-5, R4-7) |
+| Architecture | 0 findings in all 3 reviews; arch:check clean server + client |
+| AC coverage | 23/23 met (AC-11 removed in spec) — plan-verifier at c583e01; fix round 4 after it touched only jobs.ts / context service (checks green) |
+| Checks (final, ac297f8) | server ✅ typecheck · 482 tests · arch; context.it 26 ✅ · client ✅ typecheck · lint · 336 tests · arch · shared ✅ in sync |
+| Commits | 22c9df1 (G1) · cd6bec7 (G2) · d62d3aa (R1) · 6a15a12 (R2) · c583e01 (R3 + revert) · ac297f8 (R4) |
+| Lesson for the workflow | /code-review on the whole branch pulled SPEC-04 fixes into this run; fixing pre-existing concurrency code in-run churned 3 rounds. Next time: review only `<run start>..HEAD`, and send pre-existing race fixes to their own spec. |
+

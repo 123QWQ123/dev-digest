@@ -41,6 +41,8 @@
 - 2026-12-09 · The vendor `Checkbox` (`<button role=checkbox>` inside a `<label>`) gets no accessible name in RTL, so `getByRole("checkbox", { name })` fails. When the name matters use a native `<input type="checkbox" aria-label>` (`src/components/project-context/ContextAttachTab/_components/AttachRow/AttachRow.tsx:89`)
 - 2026-12-10 · Page tests that `vi.mock("next/navigation")`: `useSearchParams` must be a `useSyncExternalStore` over a store that the mocked `router.replace` updates, else the page never re-renders after `replace` (`src/app/repos/[repoId]/pulls/[number]/pr-brief-navigation.test.tsx:46`)
 - 2026-12-10 · Diff file cards use `role="group"` + `aria-label`, not `region`: existing tests count `region` roles as the Smart Diff groups (`src/components/diff-viewer/FileCard/FileCard.tsx:126`)
+- 2026-12-10 · `@next/next/no-html-link-for-pages` also lints test files: an `<a href="/repos/r1/pulls">` in a link-interception test fails lint because the href matches a real page. Use an href that matches no route (`src/app/repos/[repoId]/context/_components/ContextReader/useDraftGuard.test.tsx`)
+- 2026-12-10 · A hook test whose mocked `get` always returns a `running` job never ends the resync: the refetch after `done` re-reads the mock. Switch the mock to `done` before moving the cache (`src/lib/hooks/context.test.tsx`)
 
 ## Recurring Errors & Fixes
 - 2026-11-25 · `MISSING_MESSAGE: Could not resolve prReview.x` right after adding a key to `messages/en/*.json` while `next dev` runs — not a code bug: `loadMessages` reads the JSON with `readFileSync`, outside the webpack graph, so HMR hot-swaps the component but the open tab keeps the old messages. Fix: full page reload; confirm with `curl -s 127.0.0.1:3000/ | grep <key>` (`src/i18n/request.ts:16`)
