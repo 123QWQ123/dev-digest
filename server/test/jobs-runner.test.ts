@@ -157,4 +157,38 @@ describe('JobRunner.enqueueOnce', () => {
     });
     expect(runs).toBe(2);
   });
+
+  it('R4-1: a handler that never settles releases the slot after timeout × 2; before that it is still held', async () => {
+    vi.useFakeTimers();
+    try {
+      let created = 0;
+      const { store } = memoryStore();
+      store.create = async () => `job-${++created}`;
+      const runner = new JobRunner(store, { retries: 0, timeoutMs: 100 });
+      let runs = 0;
+      runner.register('resync', async () => {
+        runs++;
+        await new Promise<void>(() => undefined);
+      });
+      const first = await runner.enqueueOnce('ws', 'resync', {}, 'r1');
+      first.done.catch(() => undefined);
+      await vi.advanceTimersByTimeAsync(150);
+      expect((await runner.enqueueOnce('ws', 'resync', {}, 'r1')).joined).toBe(true);
+      await vi.advanceTimersByTimeAsync(100);
+      const after = await runner.enqueueOnce('ws', 'resync', {}, 'r1');
+      expect(after.joined).toBe(false);
+      expect(runs).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('R4-2: a handler returning undefined completes the job as done', async () => {
+    const { store, events } = memoryStore();
+    const runner = new JobRunner(store, { retries: 0 });
+    runner.register('sync', vi.fn() as never);
+    const job = await runner.enqueue('ws', 'sync', {});
+    await expect(job.done).resolves.toBeUndefined();
+    expect(events.at(-1)).toBe('done:job-1');
+  });
 });

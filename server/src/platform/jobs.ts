@@ -38,6 +38,9 @@ export interface EnqueuedJob {
 
 const noop = () => undefined;
 
+/** `enqueueOnce` holds a slot at most `timeoutMs × this` after the job started, even if its handler never settles. */
+export const HANDLER_GRACE_FACTOR = 2;
+
 export class JobRunner {
   private queue: PQueue;
   private handlers = new Map<string, JobHandler>();
@@ -68,12 +71,16 @@ export class JobRunner {
     const jobId = await this.store.create(workspaceId, kind, payload);
 
     const runs: Promise<void>[] = [];
+    let markStarted: () => void = noop;
+    const started = new Promise<void>((resolve) => (markStarted = resolve));
     const done = this.queue.add(async () => {
+      markStarted();
       await this.store.markRunning(jobId);
       try {
         await withRetry(
           () => {
-            const running = handler(payload, { jobId });
+            // `Promise.resolve().then` also turns a synchronous throw or a non-Promise return into a settled promise.
+            const running = Promise.resolve().then(() => handler(payload, { jobId }));
             // A timeout only rejects the race below; the handler keeps running. Track it so
             // `enqueueOnce` can hold its slot until the handler itself settles.
             runs.push(running.then(noop, noop));
@@ -100,12 +107,21 @@ export class JobRunner {
     // repo that doesn't exist — is an unhandled rejection and kills the API.
     // Callers that await `done` still see the rejection.
     done.catch(() => {});
-    const settled = done
-      .then(noop, noop)
-      .then(() => Promise.all(runs))
-      .then(() => {
-        this.handlerRuns.delete(jobId);
-      });
+    // The hold ends when the job and its handler attempts settle, or `HANDLER_GRACE_FACTOR × timeoutMs`
+    // after the job started, whichever is first (a hung handler must not block the key forever).
+    let graceTimer: NodeJS.Timeout | undefined;
+    const graceExpired = started.then(
+      () =>
+        new Promise<void>((resolve) => {
+          graceTimer = setTimeout(resolve, this.timeoutMs * HANDLER_GRACE_FACTOR);
+          graceTimer.unref();
+        }),
+    );
+    const natural = done.then(noop, noop).then(() => Promise.all(runs)).then(noop);
+    const settled = Promise.race([natural, graceExpired]).then(() => {
+      clearTimeout(graceTimer);
+      this.handlerRuns.delete(jobId);
+    });
     this.handlerRuns.set(jobId, settled);
 
     return { id: jobId, done };
@@ -117,7 +133,8 @@ export class JobRunner {
    * concurrent callers can never both enqueue. Single process only (the API is one instance per DB).
    * The slot is held until the handler's own promise settles, not just the job: a timeout marks the
    * row `failed` but the handler keeps running, so a joiner then gets that (failed-row) job id —
-   * the work it joined is still running in the background.
+   * the work it joined is still running in the background. The hold is bounded: at the latest
+   * `HANDLER_GRACE_FACTOR × timeoutMs` after the job started the slot is released.
    */
   async enqueueOnce(
     workspaceId: string,

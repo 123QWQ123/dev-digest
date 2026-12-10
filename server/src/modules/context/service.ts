@@ -190,6 +190,8 @@ export class ContextService {
           log.info({ repoId, jobId: job.id, durationMs: r.now() - startedMs, docsAfter: after }, 'context reindex finished');
         })
         .catch((err: unknown) => {
+          // A failed start does not count against the throttle window (only if it is still this start's).
+          if (r.starts.get(repoId) === startedMs) r.starts.delete(repoId);
           log.warn({ repoId, jobId: job.id, err: err instanceof Error ? err.message : String(err) }, 'context reindex job failed');
         });
       return { job_id: job.id, joined: false };
@@ -334,9 +336,12 @@ export class ContextService {
         );
         for (const d of batch) {
           if (d.text === null) continue;
-          if (chars >= BRIEF_DOCS_MAX_CHARS) break;
-          out.push({ path: d.path, text: d.text });
-          chars += d.text.length;
+          const remaining = BRIEF_DOCS_MAX_CHARS - chars;
+          if (remaining <= 0) break;
+          // The doc that crosses the cap is cut to the remaining budget: the total never exceeds it.
+          const text = d.text.length > remaining ? d.text.slice(0, remaining) : d.text;
+          out.push({ path: d.path, text });
+          chars += text.length;
         }
       }
       return out;

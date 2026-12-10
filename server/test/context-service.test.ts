@@ -132,7 +132,7 @@ describe('ContextService: R5-2 bounded run-time reads', () => {
 });
 
 describe('ContextService: reindex and sync state', () => {
-  function reindexSetup(opts: { active?: { id: string } | undefined; clonePath?: string | null; failEnqueue?: boolean; joinOnEnqueue?: boolean } = {}) {
+  function reindexSetup(opts: { active?: { id: string } | undefined; clonePath?: string | null; failEnqueue?: boolean; joinOnEnqueue?: boolean; failJob?: boolean } = {}) {
     let nowMs = 1_000_000;
     const enqueued: Array<[string, string]> = [];
     const infos: Array<Record<string, unknown>> = [];
@@ -158,7 +158,11 @@ describe('ContextService: reindex and sync state', () => {
           enqueued.push([w, r]);
           if (opts.failEnqueue) throw new Error('no handler');
           await Promise.resolve();
-          return { id: `job-${enqueued.length}`, done: Promise.resolve(), joined: opts.joinOnEnqueue };
+          return {
+            id: `job-${enqueued.length}`,
+            done: opts.failJob ? Promise.reject(new Error('git fetch failed')) : Promise.resolve(),
+            joined: opts.joinOnEnqueue,
+          };
         },
         now: () => nowMs,
         starts: new Map(),
@@ -242,6 +246,21 @@ describe('ContextService: reindex and sync state', () => {
     await expect(svc.reindex('w1', 'r1')).resolves.toMatchObject({ joined: false });
   });
 
+  it('R4-3: a job that failed does not throttle the next start; a done job still does (AC-23)', async () => {
+    const failing = reindexSetup({ failJob: true });
+    await failing.svc.reindex('w1', 'r1');
+    await new Promise((r) => setTimeout(r, 0));
+    failing.advance(1_000);
+    await expect(failing.svc.reindex('w1', 'r1')).resolves.toMatchObject({ joined: false });
+    expect(failing.enqueued).toHaveLength(2);
+
+    const ok = reindexSetup();
+    await ok.svc.reindex('w1', 'r1');
+    await new Promise((r) => setTimeout(r, 0));
+    ok.advance(1_000);
+    await expect(ok.svc.reindex('w1', 'r1')).rejects.toMatchObject({ code: 'reindex_throttled' });
+  });
+
   it('AC-16: an uncloned repo is 422 repo_not_cloned; a failed enqueue is 503 reindex_unavailable', async () => {
     await expect(reindexSetup({ clonePath: null }).svc.reindex('w1', 'r1')).rejects.toMatchObject({
       code: 'repo_not_cloned',
@@ -265,7 +284,7 @@ describe('ContextService: reindex and sync state', () => {
 });
 
 describe('ContextService.resolveForBrief', () => {
-  it('R1-6: stops reading attached docs once the cumulative size passes the cap (crossing doc kept)', async () => {
+  it('R1-6 / R4-4: stops reading once the cap is reached; the crossing doc is cut so the total never exceeds it', async () => {
     const big = 'x'.repeat(100_000);
     const files: Record<string, string> = {};
     const paths: string[] = [];
@@ -284,8 +303,10 @@ describe('ContextService.resolveForBrief', () => {
 
     const out = await svc.resolveForBrief('w1', 'r1');
 
-    // 256_000 chars cap: 3 docs of 100k reach it; a batch of 16 is read, but at most 3 are kept.
+    // 256_000 chars cap: 100k + 100k + 56k (cut); the next batch is never read.
     expect(out.map((d) => d.path)).toEqual(['specs/d00.md', 'specs/d01.md', 'specs/d02.md']);
+    expect(out.map((d) => d.text.length)).toEqual([100_000, 100_000, 56_000]);
+    expect(out.reduce((n, d) => n + d.text.length, 0)).toBe(256_000);
     expect(reads.length).toBeLessThanOrEqual(16);
   });
 });
