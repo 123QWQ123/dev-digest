@@ -164,7 +164,7 @@ describe("OverviewTab — PR Brief section", () => {
     h.gen.isGenerating = true;
     renderTab();
     expect(screen.getByRole("button", { name: "Regenerate" })).toBeDisabled();
-    expect(screen.getByRole("status")).toHaveTextContent("Generating brief…");
+    expect(screen.getAllByRole("status").map((e) => e.textContent)).toContain("Generating brief…");
   });
 
   it("AC-31: generating with no brief → skeleton and a disabled Generate control", () => {
@@ -172,7 +172,7 @@ describe("OverviewTab — PR Brief section", () => {
     renderTab();
     expect(screen.getByTestId("brief-skeleton")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Generate brief" })).toBeDisabled();
-    expect(screen.getByRole("status")).toHaveTextContent("Generating brief…");
+    expect(screen.getAllByRole("status").map((e) => e.textContent)).toContain("Generating brief…");
   });
 
   it("AC-25: Regenerate requests a new brief", async () => {

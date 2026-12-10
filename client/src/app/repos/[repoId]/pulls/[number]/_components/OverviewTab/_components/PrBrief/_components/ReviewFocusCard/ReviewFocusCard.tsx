@@ -23,15 +23,17 @@ export function ReviewFocusCard({
   onOpenFile: (target: OpenFileTarget) => void;
 }) {
   const t = useTranslations("brief");
-  const [notInDiff, setNotInDiff] = React.useState(false);
+  // The note belongs to the items it was raised on: a regenerated brief (new array) drops it.
+  const [noteFor, setNoteFor] = React.useState<BriefFocusItem[] | null>(null);
+  const notInDiff = noteFor === items;
   const shown = items.slice(0, MAX_FOCUS);
 
   const open = (item: BriefFocusItem) => {
     if (isChangedFile(item.file, changedFiles)) {
-      setNotInDiff(false);
+      setNoteFor(null);
       onOpenFile({ file: item.file, line: item.line });
     } else {
-      setNotInDiff(true);
+      setNoteFor(items);
     }
   };
 
@@ -56,11 +58,9 @@ export function ReviewFocusCard({
           ))}
         </ul>
       )}
-      {notInDiff && (
-        <div style={s.notice} role="status">
-          {t("notInDiff")}
-        </div>
-      )}
+      <div style={notInDiff ? s.notice : undefined} role="status">
+        {notInDiff ? t("notInDiff") : null}
+      </div>
     </section>
   );
 }

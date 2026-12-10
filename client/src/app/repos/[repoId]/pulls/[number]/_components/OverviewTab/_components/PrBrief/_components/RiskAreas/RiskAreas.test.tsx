@@ -2,6 +2,8 @@ import React from "react";
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { screen, cleanup, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { NextIntlClientProvider } from "next-intl";
+import brief from "@/../messages/en/brief.json";
 import type { BriefRisk } from "@devdigest/shared";
 import { RiskAreas } from "./RiskAreas";
 import { renderWithBrief } from "../../test-utils";
@@ -105,5 +107,43 @@ describe("RiskAreas", () => {
     expect(screen.getByText("Proto")).toBeInTheDocument();
     expect(screen.getByText("Proto2")).toBeInTheDocument();
     expect(screen.getAllByRole("img").length).toBe(2);
+  });
+
+  it("R2-6: the not-in-diff note lives in an always-mounted status region and resets for a regenerated brief", async () => {
+    const user = userEvent.setup();
+    const blastRisk = (title: string) =>
+      risk(title, "high", { refs: [{ file: "src/caller.ts", start_line: 3, end_line: 3 }] });
+    const first = [blastRisk("Old")];
+    const view = renderWithBrief(<RiskAreas risks={first} changedFiles={CHANGED} onOpenFile={vi.fn()} />);
+    const region = screen.getByRole("status");
+    expect(region).toBeEmptyDOMElement();
+    await user.click(screen.getByText("src/caller.ts:3"));
+    expect(screen.getByRole("status")).toBe(region);
+    expect(region).toHaveTextContent("File not in this PR's diff");
+
+    view.rerender(
+      <NextIntlClientProvider locale="en" messages={{ brief }}>
+        <RiskAreas risks={[blastRisk("New")]} changedFiles={CHANGED} onOpenFile={vi.fn()} />
+      </NextIntlClientProvider>,
+    );
+    expect(screen.getByRole("status")).toBe(region);
+    expect(region).toBeEmptyDOMElement();
+  });
+
+  it("R2-7: expanded state does not carry over to a different risk after regeneration", async () => {
+    const user = userEvent.setup();
+    const view = renderWithBrief(
+      <RiskAreas risks={[risk("Same title", "high", { explanation: "first reason" })]} changedFiles={CHANGED} onOpenFile={vi.fn()} />,
+    );
+    await user.click(screen.getByRole("button", { name: "Show details" }));
+    expect(screen.getByText("first reason")).toBeInTheDocument();
+
+    view.rerender(
+      <NextIntlClientProvider locale="en" messages={{ brief }}>
+        <RiskAreas risks={[risk("Same title", "high", { explanation: "second reason" })]} changedFiles={CHANGED} onOpenFile={vi.fn()} />
+      </NextIntlClientProvider>,
+    );
+    expect(screen.queryByText("second reason")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Show details" })).toHaveAttribute("aria-expanded", "false");
   });
 });

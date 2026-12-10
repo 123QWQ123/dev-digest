@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { Octokit } from 'octokit';
 import { OctokitGitHubClient } from '../src/adapters/github/octokit.js';
 
@@ -59,5 +59,66 @@ describe('R1-5: stats backfill uses a header-only fetch', () => {
     const stats = await clientWithFetch(fetch).getPullRequestStats({ owner: 'o', name: 'r' }, 1);
     expect(stats).toEqual({ additions: 5, deletions: 2, files_count: 3 });
     expect(calls).toEqual(['/repos/o/r/pulls/1']);
+  });
+});
+
+const PR_HEADER = {
+  number: 1, title: 't', user: { login: 'u' }, head: { ref: 'h', sha: 'abc' }, base: { ref: 'main' },
+  additions: 1, deletions: 0, changed_files: 1, state: 'open', merged_at: null,
+  created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', body: null,
+};
+
+describe('R2-1 / R2-2: per-page deadline and abort', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('R2-1: a large PR whose total fetch time exceeds 30 s still imports (deadline is per page)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const fetch = (async (input: string | URL | Request) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/files')) {
+        await new Promise((r) => setTimeout(r, 20_000)); // each page is healthy, the sum is 60 s
+        const page = Number(url.searchParams.get('page') ?? '1');
+        const items = Array.from({ length: page < 3 ? 100 : 5 }, (_, i) => ({
+          filename: `f${page}-${i}.ts`, additions: 1, deletions: 0,
+        }));
+        return json(items);
+      }
+      if (url.pathname.endsWith('/commits')) return json([]);
+      return json(PR_HEADER);
+    }) as typeof globalThis.fetch;
+
+    const p = clientWithFetch(fetch).getPullRequest({ owner: 'o', name: 'r' }, 1);
+    await vi.advanceTimersByTimeAsync(70_000);
+    const detail = await p;
+    expect(detail.files).toHaveLength(205);
+  });
+
+  it('R2-2: a timed-out request is aborted and nothing further is requested', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const signals: AbortSignal[] = [];
+    const paths: string[] = [];
+    const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(String(input));
+      if (!init!.signal!.aborted) paths.push(url.pathname); // requests that would really hit the network
+      if (url.pathname.endsWith('/files')) {
+        signals.push(init!.signal!);
+        return new Promise<Response>((_, reject) => {
+          if (init!.signal!.aborted) return reject(new Error('aborted'));
+          init!.signal!.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+        });
+      }
+      return json(PR_HEADER);
+    }) as typeof globalThis.fetch;
+
+    const p = clientWithFetch(fetch).getPullRequest({ owner: 'o', name: 'r' }, 1);
+    const settled = expect(p).rejects.toThrow(/timed out/);
+    await vi.advanceTimersByTimeAsync(5_000); // let octokit's throttling plugin dispatch the requests
+    await vi.advanceTimersByTimeAsync(31_000);
+    await settled;
+    expect(signals.length).toBeGreaterThan(0);
+    expect(signals.every((sig) => sig.aborted)).toBe(true);
+    const seen = paths.length;
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(paths).toHaveLength(seen); // no second pagination started, nothing keeps fetching
   });
 });

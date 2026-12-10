@@ -2,6 +2,8 @@ import React from "react";
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { screen, cleanup } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { NextIntlClientProvider } from "next-intl";
+import brief from "@/../messages/en/brief.json";
 import type { BriefFocusItem } from "@devdigest/shared";
 import { ReviewFocusCard } from "./ReviewFocusCard";
 import { renderWithBrief } from "../../test-utils";
@@ -52,5 +54,24 @@ describe("ReviewFocusCard", () => {
     await user.click(screen.getByRole("button", { name: "src/caller.ts:5 — only blast" }));
     expect(onOpenFile).toHaveBeenCalledTimes(3);
     expect(screen.getByRole("status")).toHaveTextContent("File not in this PR's diff");
+  });
+
+  it("R2-6: the note sits in an always-mounted status region and resets when the focus items change", async () => {
+    const user = userEvent.setup();
+    const view = renderWithBrief(
+      <ReviewFocusCard items={[item("src/caller.ts", 5, "only blast")]} changedFiles={CHANGED} onOpenFile={vi.fn()} />,
+    );
+    const region = screen.getByRole("status");
+    expect(region).toBeEmptyDOMElement();
+    await user.click(screen.getByRole("button", { name: "src/caller.ts:5 — only blast" }));
+    expect(region).toHaveTextContent("File not in this PR's diff");
+
+    view.rerender(
+      <NextIntlClientProvider locale="en" messages={{ brief }}>
+        <ReviewFocusCard items={[item("src/caller.ts", 6, "other")]} changedFiles={CHANGED} onOpenFile={vi.fn()} />
+      </NextIntlClientProvider>,
+    );
+    expect(screen.getByRole("status")).toBe(region);
+    expect(region).toBeEmptyDOMElement();
   });
 });

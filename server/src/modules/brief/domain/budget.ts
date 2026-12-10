@@ -5,7 +5,6 @@ export type BudgetResult =
   | { ok: true; input: BriefPromptInput; trimmed: BriefTrimmedInput[]; inputTokens: number }
   | { ok: false; trimmed: BriefTrimmedInput[] };
 
-/** Largest `n` in [lo, hi] with `fits(n)`; `lo` when none fits (monotone predicate, binary search). */
 /** First `n` UTF-16 units of `text`, never ending in an unpaired high surrogate. */
 function clip(text: string, n: number): string {
   const head = text.slice(0, n);
@@ -13,6 +12,7 @@ function clip(text: string, n: number): string {
   return last >= 0xd800 && last <= 0xdbff ? head.slice(0, -1) : head;
 }
 
+/** Largest `n` in [lo, hi] with `fits(n)`; `lo` when none fits (monotone predicate, binary search). */
 function largest(lo: number, hi: number, fits: (n: number) => boolean): number {
   let a = lo;
   let b = hi;

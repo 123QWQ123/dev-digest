@@ -129,7 +129,7 @@ export class BriefService {
 
     const result = await this.callModel(llm, choice, snap.prId, fit.input, fit.inputTokens);
 
-    const { risks, review_focus } = groundBrief(result.data, groundingIndex(facts, blast === 'error' ? null : blast));
+    const { risks, review_focus } = groundBrief(result.data, groundingIndex(facts, blastData));
     const record: PrBriefRecord = {
       pr_id: snap.prId,
       head_sha: snap.snapshotSha,

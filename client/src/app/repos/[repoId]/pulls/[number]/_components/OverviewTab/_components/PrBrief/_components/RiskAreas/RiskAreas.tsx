@@ -24,15 +24,17 @@ export function RiskAreas({
   onOpenFile: (target: OpenFileTarget) => void;
 }) {
   const t = useTranslations("brief");
-  const [notInDiff, setNotInDiff] = React.useState(false);
+  // The note belongs to the risks it was raised on: a regenerated brief (new array) drops it.
+  const [noteFor, setNoteFor] = React.useState<BriefRisk[] | null>(null);
+  const notInDiff = noteFor === risks;
   const rows = React.useMemo(() => sortRisks(risks), [risks]);
 
   const openRef = (ref: BriefFileRef) => {
     if (isChangedFile(ref.file, changedFiles)) {
-      setNotInDiff(false);
+      setNoteFor(null);
       onOpenFile({ file: ref.file, line: ref.start_line });
     } else {
-      setNotInDiff(true);
+      setNoteFor(risks);
     }
   };
 
@@ -44,15 +46,13 @@ export function RiskAreas({
       ) : (
         <ul style={s.list}>
           {rows.map((risk, i) => (
-            <RiskRow key={`${i}-${risk.title}`} risk={risk} onOpenRef={openRef} />
+            <RiskRow key={`${i}-${risk.kind}-${risk.title}-${risk.explanation}`} risk={risk} onOpenRef={openRef} />
           ))}
         </ul>
       )}
-      {notInDiff && (
-        <div style={s.notice} role="status">
-          {t("notInDiff")}
-        </div>
-      )}
+      <div style={notInDiff ? s.notice : undefined} role="status">
+        {notInDiff ? t("notInDiff") : null}
+      </div>
     </div>
   );
 }

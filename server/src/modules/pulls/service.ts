@@ -78,8 +78,8 @@ export class PullsService {
 
   /**
    * Diff stats aren't on GitHub's PR-list payload, so freshly-imported PRs land
-   * with zeroed size/diff. Backfill them from the detail endpoint, capped per
-   * request (each is a detail fetch) — the periodic refetch chips away at the rest.
+   * with zeroed size/diff. Backfill them with the header-only `getPullRequestStats`
+   * (a single pulls.get, no files/commits), capped per request — the periodic refetch chips away at the rest.
    * Mutates `rows` so the current response already shows the real numbers.
    */
   private async backfillDiffStats(gh: GitHubClient, repo: RepoRow, rows: PullRow[]): Promise<void> {

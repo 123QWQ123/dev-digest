@@ -74,6 +74,21 @@ function abortable<T>(p: Promise<T>, signal?: AbortSignal): Promise<T> {
   });
 }
 
+/** Resolves after `ms`; an abort clears the timer and rejects with the abort reason. */
+function delay(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
 export class MockLLMProvider implements LLMProvider {
   readonly id: 'openai' | 'anthropic';
   public calls: { method: string; req: unknown }[] = [];
@@ -109,10 +124,9 @@ export class MockLLMProvider implements LLMProvider {
     this.calls.push({ method: 'completeStructured', req });
     req.signal?.throwIfAborted();
     if (this.opts.gate || this.opts.delayMs) {
-      await abortable(
-        this.opts.gate ?? new Promise<void>((r) => setTimeout(r, this.opts.delayMs)),
-        req.signal,
-      );
+      await (this.opts.gate
+        ? abortable(this.opts.gate, req.signal)
+        : delay(this.opts.delayMs!, req.signal));
     }
     const fixture = this.opts.structuredBySchema?.[req.schemaName] ?? this.opts.structured ?? {};
     const parsed = (req.schema as z.ZodType<T>).safeParse(fixture);
