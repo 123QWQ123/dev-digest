@@ -40,3 +40,41 @@ describe('OpenRouterProvider.completeStructured requireParameters', () => {
     expect(bodies[0]).not.toHaveProperty('provider');
   });
 });
+
+describe('OpenRouterProvider.completeStructured signal', () => {
+  it('AC-44: passes signal and per-request timeout as request options', async () => {
+    const p = new OpenRouterProvider('k');
+    const seen: unknown[] = [];
+    const client = (p as unknown as { client: { chat: { completions: { create: (b: unknown, o: unknown) => Promise<unknown> } } } }).client;
+    client.chat.completions.create = async (_b, o) => {
+      seen.push(o);
+      return { choices: [{ message: { content: '{"ok":true}' } }], usage: { prompt_tokens: 1, completion_tokens: 1 } };
+    };
+    const ac = new AbortController();
+    await p.completeStructured({ ...base, signal: ac.signal, timeoutMs: 1234 });
+    expect(seen[0]).toEqual({ signal: ac.signal, timeout: 1234 });
+  });
+
+  it('AC-44: an aborted signal rejects before any request', async () => {
+    const p = new OpenRouterProvider('k');
+    const { bodies } = stubCreate(p);
+    const ac = new AbortController();
+    ac.abort();
+    await expect(p.completeStructured({ ...base, signal: ac.signal })).rejects.toBeDefined();
+    expect(bodies).toHaveLength(0);
+  });
+
+  it('AC-44: abort during an invalid first answer starts no schema-repair request', async () => {
+    const p = new OpenRouterProvider('k');
+    const ac = new AbortController();
+    let calls = 0;
+    const client = (p as unknown as { client: { chat: { completions: { create: CreateFn } } } }).client;
+    client.chat.completions.create = async () => {
+      calls++;
+      ac.abort();
+      return { choices: [{ message: { content: 'not json' } }], usage: { prompt_tokens: 1, completion_tokens: 1 } };
+    };
+    await expect(p.completeStructured({ ...base, signal: ac.signal, maxRetries: 2 })).rejects.toBeDefined();
+    expect(calls).toBe(1);
+  });
+});
