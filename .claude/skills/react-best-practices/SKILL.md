@@ -173,3 +173,12 @@ New arrays, objects, and functions created inline in JSX props break `React.memo
 ### File Quality
 - Order: imports, constants, helpers, component, exports
 - Reuse existing types and constants over creating new ones
+
+## Project overrides (DevDigest)
+
+Recurring false positives in this repo — not findings:
+- `style={s.foo}` / `style={s.row(hover, last)}` where `s` is the co-located `styles.ts` export: the
+  objects are module-level, and a factory result passed to a DOM element (not a `React.memo` child)
+  breaks nothing. Flag only when it is passed to a memoized component.
+- Index as `key` in a static list (a module-level constant or a list sorted once and never reordered,
+  filtered or edited by the user). The "Key Prop Patterns" rule targets lists that change order.

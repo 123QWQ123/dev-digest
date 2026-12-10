@@ -18,9 +18,9 @@ Prompts: [references/prompts.md](references/prompts.md). Review-round format and
 [references/review-rounds.md](references/review-rounds.md).
 
 **Cost.** `/code-review` runs on this session's model: run `/run-plan` in a Sonnet session
-(`/model sonnet`); orchestration does not need Opus. Agents use their own models (implementer,
-architecture-reviewer, plan-verifier: Sonnet). `test-writer` is not used here for now; the
-implementer writes the AC tests spec-first.
+(`/model sonnet`); orchestration does not need Opus — R0 step 0 asks before a run starts on Opus.
+Agents use their own models (implementer, architecture-reviewer, plan-verifier: Sonnet).
+`test-writer` is not used here for now; the implementer writes the AC tests spec-first.
 
 ## Arguments
 
@@ -31,11 +31,15 @@ package; `/pr-self-review` still checks the architecture skills on the diff) ·
 
 ## R0 — Preflight
 
+0. **Model.** If this session runs on Opus → AskUserQuestion before anything else: *Switch:
+   run `/model sonnet`, then `/run-plan` again (Recommended — orchestration and `/code-review`
+   do not need Opus; Opus runs cost 19–27 M tokens)* · *Continue on Opus*. Sonnet/Haiku → no question.
 1. The plan exists, `Status` is `APPROVED` (fresh run) or `IN PROGRESS` / `DONE` (resume), and
    `Execution mode` is set. Not approved → stop: "approve the plan first". No mode → ask the user.
 2. The spec it references exists and is `approved`.
 3. Branch: not `main` (else propose `feat/<slug>`; create it only on yes). Note the base:
-   `git merge-base origin/main HEAD` → `<base>`.
+   `git merge-base origin/main HEAD` → `<base>`. Record `git rev-parse HEAD` as `Run start` in
+   `## Run state` (fresh run only; a resume keeps the recorded one).
 4. Uncommitted changes outside this feature → show them and ask before starting.
 5. **Commit policy — ask once** (AskUserQuestion): *Commit after each group and each fix round
    (Recommended — fills the traceability commit column)* · *No commits, I commit myself*. Record it
@@ -48,7 +52,9 @@ package; `/pr-self-review` still checks the architecture skills on the diff) ·
 - Set plan `Status: IN PROGRESS`, `Run state → phase: implement`.
 - **multi-agent:** one `implementer` per group in section 0 (prompt "implementer — group"). Groups
   in different packages with no `Depends on` between them → start in the same message (parallel).
-  Same package or a dependency → sequential.
+  Same package or a dependency → sequential. A `Depends on` that names tasks, not a whole group
+  (e.g. "G2 after T1"): run those tasks first as their own implementer (commit them if allowed),
+  then start the dependent group in parallel with the rest of the prerequisite group.
 - **single-agent:** one `implementer` with the whole plan.
 - After each report:
   - `BLOCKED` / `PARTIAL` → show the blockers; ask: re-plan (manual implementation-planner) /
@@ -67,7 +73,9 @@ package; `/pr-self-review` still checks the architecture skills on the diff) ·
   tree, plan section 9, the implementers' "Notes for reviewers". Round ≥ 2: re-review mode — only
   the files changed in the last fix round + the open findings to confirm closed.
 - **`/code-review`** in the main session (Skill tool, `code-review medium`; never max/ultra unless
-  the user asked) — round 1 the branch; round ≥ 2 only the files changed in the last fix round.
+  the user asked) — round 1 only the files this run changed (`git diff --name-only <run start>..HEAD`
+  plus the working tree), never the branch vs main (it may hold other features' commits);
+  round ≥ 2 only the files changed in the last fix round.
 
 Wait for both.
 
@@ -75,7 +83,10 @@ Wait for both.
 
 Merge the findings into `## Review round N` in the plan (format and rules in review-rounds.md).
 Per finding: **fix** (new critical/major — automatic) · **ask** (new minor — one multiSelect
-AskUserQuestion: fix all / defer all / pick) · **defer** (pre-existing → Follow-ups) · **spec**
+AskUserQuestion: fix all / defer all / pick; a security-tagged minor is asked separately with
+*fix* recommended and never falls under "defer all") · **defer** (pre-existing, or a
+concurrency/consistency fix that no plan AC requires → Follow-ups or its own spec, never a fix
+round) · **spec**
 (changes WHAT the feature does → pause the run; the user updates the spec with spec-creator and
 re-plans with implementation-planner, then `/run-plan --resume`) · **dispute** (low confidence →
 show the user). Nothing to fix → R6.
@@ -83,8 +94,11 @@ show the user). Nothing to fix → R6.
 ## R4 — Fix round N
 
 Record `git rev-parse HEAD` as `round N start`. Start `implementer` (prompt "implementer — fix
-round") with the fix list and the plan path. Items it declined → show the user with its reason
-(accept the decline / insist → next round with the user's decision). A fixed product bug gets a
+round") with the fix list, the plan path and, per file in the fix list, the skills that
+`.claude/skills/pr-self-review/routing.json` routes to it; its report must show "Skills applied"
+and "red before fix" for every regression test (missing → resume it once to add them).
+Items it declined → show the user with its reason (accept the decline / insist → next round with
+the user's decision). A fixed product bug gets a
 regression test from the implementer (named after the AC or the finding ID). Commit if allowed:
 `fix(<scope>): review round N (R1-1, R1-4)`.
 
@@ -94,8 +108,9 @@ regression test from the implementer (named after the AC or the finding ID). Com
 - **Stop — success:** no open `fix` item with severity critical/major.
 - **Stop — limit:** `--max-fix-rounds` reached → AskUserQuestion: one more round / accept the rest
   as known issues (Follow-ups + PR body) / stop and re-plan.
-- **Stop — no convergence:** the same finding reopens a second time, or a fix round introduces a new
-  critical → stop at once and show it: usually a plan or spec problem, not a code one.
+- **Stop — no convergence:** the same finding reopens a second time, a fix round introduces a new
+  critical, or a second regression caused by a fix appears in the same area (file / function) →
+  stop at once and show it: usually a plan or spec problem, not a code one.
 
 ## R6 — Verify (always last)
 

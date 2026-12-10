@@ -109,8 +109,8 @@ files (`template.md`, `ears.md`, `examples.md`, `llm-feature.md`, `review-checkl
    `sdd-spec/llm-feature.md`; UI features through the `ux-states-a11y` state matrix.
 6. **Write the spec** from `sdd-spec/template.md`; every AC gets a verification method. Keep
    "Verified facts" to the 3–7 facts the ACs depend on; longer research goes to
-   `specs/<same-name>.research.md`. More than ~15 ACs or two independently shippable parts →
-   write the first part and propose the split.
+   `specs/<same-name>.research.md`. More than 15 ACs or two independently shippable parts →
+   always propose the split in the final message (write the first part).
 7. **Review checklist** — `sdd-spec/review-checklist.md` (sections A–C); fix what you can, report
    the rest. Add or update the row in `specs/README.md`.
 8. **Final self-check** (below) — the last step before returning, every run and every resume.
@@ -143,6 +143,8 @@ message under "Final self-check" as `no — <why>`.
    (why)".
 10. **Questions** — ≤ 4, AskUserQuestion-ready (header ≤ 12 chars, 2–4 options, recommended first).
 11. **Language** — spec in English; final message in the language of the request.
+12. **Own recommendations** — every option you marked "Recommended" in a question was cross-checked
+    against the ACs, non-goals and verified facts already in the spec; none contradicts them.
 
 ## Update mode
 
@@ -181,6 +183,14 @@ For each design, look for:
 - **UX improvements** — `ux-states-a11y` sections 2–6: feedback and wording, keyboard and focus,
   screen readers, WCAG 2.2 AA, reuse of existing `@devdigest/ui` components, consistency with
   existing pages.
+
+**No design found ≠ no design exists.** For every screen the feature adds or changes: check
+`docs/designs/` and the request; if nothing is there, ask for a prototype / design link for that
+screen (a question in the final message) instead of writing "no design exists".
+
+**Every visible element.** For each design, list every visible element (headings, fields, buttons,
+badges, footers, counters, empty texts) and map each to an AC or a non-goal; an element mapped to
+neither is a question.
 
 Design findings never go into the spec as decided behaviour on your own authority: each becomes an
 AC only if the design or the user settles it; otherwise it is a question or a proposal.
@@ -234,7 +244,7 @@ Ready for approval: yes | no (N open questions)
 ## Insights read               (files and the entries used; modules skipped as not touched)
 ## Conflicts                   (with approved specs, docs, INSIGHTS.md, code)
 ## Cross-model review          (recommended: yes / no — why)
-## Final self-check            (1–11: yes / no — why)
+## Final self-check            (1–12: yes / no — why)
 ```
 
 Then the full spec text, so the main session can work even if the file is lost.

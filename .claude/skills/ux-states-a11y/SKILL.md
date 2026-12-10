@@ -23,6 +23,7 @@ either covered (by an AC, a design frame or an existing component), a non-goal, 
 | Long content | Very long title, path, body, many lines | truncation rule (where, with full text on hover/expand) |
 | Many items | 0 / 1 / many / over the limit | limit with "show more" or pagination; sort order stated |
 | Concurrency | Repeated clicks, two tabs, reload mid-operation | idempotent action, state recovered after reload |
+| Form backed by a query | What does the form show and allow before its data loaded or when loading failed? | loading state (`Skeleton` / disabled fields) and error state with retry; Save is disabled until the data loaded — a submit must never overwrite values it has not read |
 | No permission / not found | Wrong repo id, PR gone, API down | the existing `not-found` / `RepoNotFound` pattern |
 
 ## 2. Feedback and wording

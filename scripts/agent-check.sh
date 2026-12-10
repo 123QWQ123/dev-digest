@@ -16,7 +16,8 @@
 #   <pkg>: server | client | reviewer-core | mcp-server
 #   Env: AGENT_CHECK_LINES (default 40) — lines shown per failing step.
 # Server unit lane excludes *.it.test.ts (TESTING.md); `test` keeps that exclusion unless
-# an argument names an .it.test file. Exit code: 0 all green, 1 a step failed, 2 bad usage.
+# an argument names an .it.test file. `test` with any argument fails when 0 tests ran (a filter
+# that matched nothing is not a green run). Exit code: 0 all green, 1 a step failed, 2 bad usage.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 2
 ROOT="$(pwd)"
@@ -68,6 +69,7 @@ excerpt() {
 }
 
 failed=0
+need_tests=0 # set by run_tests when the caller filtered: 0 tests run → the step fails
 step() { # step <name> <kind> <command...>
   local name="$1" kind="$2"; shift 2
   local log="$LOGDIR/$pkg-$name.log" t0=$SECONDS rc summary=""
@@ -75,6 +77,12 @@ step() { # step <name> <kind> <command...>
   local dt=$((SECONDS - t0))
   if [[ "$kind" == test ]]; then
     summary="$(grep -E '^ *Tests ' "$log" | tail -1 | sed -E 's/^ *Tests +//; s/ +\(.*//')"
+  fi
+  if [[ $rc -eq 0 && "$kind" == test && $need_tests -eq 1 ]] && ! grep -qE '[1-9][0-9]* (passed|failed)' <<<"$summary"; then
+    failed=1
+    echo "❌ $pkg $name  0 tests matched${summary:+ ($summary)} · ${dt}s  (full log: $log)"
+    echo "   the given files / filter selected no test — name a test file, or add the test"
+    return
   fi
   if [[ $rc -eq 0 ]]; then
     echo "✅ $pkg $name  ${summary:+$summary · }${dt}s"
@@ -94,6 +102,7 @@ vitest_args() { # unit-lane exclusion for server unless an .it.test file is name
 run_tests() { # run_tests [--full] [vitest args...]
   local full=0 ex
   [[ "${1:-}" == "--full" ]] && { full=1; shift; }
+  [[ $# -gt 0 ]] && need_tests=1
   if [[ $full -eq 1 ]]; then ex=""; else ex="$(vitest_args "$@")"; fi
   local base=(node_modules/.bin/vitest)
   if [[ "${1:-}" == "related" ]]; then
