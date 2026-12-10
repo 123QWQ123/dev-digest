@@ -56,6 +56,29 @@ export function wrapUntrusted(label: string, content: string): string {
 export interface ProjectContextDoc {
   label: string;
   content: string;
+  /** Document type (`specs` / `docs` / `insights`): rendered as a `### <group>` sub-heading. */
+  group?: string;
+}
+
+/**
+ * The body of `## Project context`. Documents with a `group` are gathered under one
+ * `### <group>` sub-heading per group, groups in order of first appearance and documents
+ * keeping their given order inside a group; documents without a group render flat, as before.
+ */
+export function renderProjectContext(docs: readonly ProjectContextDoc[]): string {
+  const groups = new Map<string, ProjectContextDoc[]>();
+  for (const d of docs) {
+    const key = d.group ?? '';
+    const list = groups.get(key) ?? [];
+    list.push(d);
+    groups.set(key, list);
+  }
+  return [...groups]
+    .map(([group, list]) => {
+      const body = list.map((d) => wrapUntrusted(d.label, d.content)).join('\n\n');
+      return group ? `### ${group.replace(/[\r\n]/g, ' ')}\n${body}` : body;
+    })
+    .join('\n\n');
 }
 
 /** Cap the PR description so a huge author body can't blow the token budget. */
@@ -132,7 +155,7 @@ export function assemblePrompt(parts: PromptParts): AssembledPrompt {
       : undefined;
   const specsBlock =
     parts.specs && parts.specs.length > 0
-      ? parts.specs.map((d) => wrapUntrusted(d.label, d.content)).join('\n\n')
+      ? renderProjectContext(parts.specs)
       : undefined;
 
   const prDescription =

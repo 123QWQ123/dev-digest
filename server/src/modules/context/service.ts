@@ -179,7 +179,9 @@ export class ContextService {
       );
       const included = entries.flatMap((e, i) => {
         const content = loaded[i]!.content;
-        return e.status === 'included' && content !== null ? [{ path: e.path, content }] : [];
+        return e.status === 'included' && content !== null
+          ? [{ path: e.path, content, type: docTypeFor(e.path, this.deps.roots) ?? 'docs' }]
+          : [];
       });
       return { included, entries, totalTokens: entries.reduce((n, e) => (e.status === 'included' ? n + e.tokens : n), 0) };
     } catch (err) {

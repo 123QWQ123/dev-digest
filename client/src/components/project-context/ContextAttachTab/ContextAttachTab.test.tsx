@@ -188,4 +188,13 @@ describe("ContextAttachTab", () => {
     const block = screen.getByText(/## Project context/);
     expect(within(block.parentElement as HTMLElement).getByText(/specs\/a\.md/, { selector: "pre" })).toBeInTheDocument();
   });
+
+  it("AC-23: the skill variant groups the serialized paths under ### <type> sub-headings", async () => {
+    serve(setOf({ items: [item("docs/b.md", 200, "docs"), item("specs/a.md", 100, "specs")], total_tokens: 300 }));
+    renderTab("skill");
+
+    await screen.findByText("Serializes as");
+    const pre = screen.getByText(/## Project context/, { selector: "pre" });
+    expect(pre.textContent).toBe("## Project context\n### docs\ndocs/b.md\n### specs\nspecs/a.md");
+  });
 });

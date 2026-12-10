@@ -67,6 +67,21 @@ describe("ProjectContextSection", () => {
     expect(screen.queryByRole("button", { name: /insights\/c\.md/ })).not.toBeInTheDocument();
   });
 
+  it("AC-23: a block grouped by type (order differs from the entries) still gives each document its own text", async () => {
+    const user = userEvent.setup();
+    const grouped = [
+      '### docs\n<untrusted source="docs/d.md">\ntext of d\n</untrusted>',
+      '### specs\n<untrusted source="specs/a.md">\n# Rule A\nno db imports\n</untrusted>',
+    ].join("\n\n");
+    wrap(<ProjectContextSection entries={ENTRIES} specs={grouped} />);
+
+    await user.click(screen.getByRole("button", { name: "Show injected text of specs/a.md" }));
+    expect(screen.getByText(/no db imports/)).toHaveTextContent("# Rule A");
+    await user.click(screen.getByRole("button", { name: "Show injected text of docs/d.md" }));
+    expect(screen.getByText("text of d")).toBeInTheDocument();
+    expect(screen.queryByText(/### /)).not.toBeInTheDocument();
+  });
+
   it("AC-18: paths and text render as plain text, never as HTML", async () => {
     const user = userEvent.setup();
     const entries: ProjectContextEntry[] = [

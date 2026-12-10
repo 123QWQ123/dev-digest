@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { ContextAttachment, SpecFile } from "@/lib/types";
-import { buildRows, droppedPaths, matchesFilter, move, sumTokens, toggle, splitPath } from "./helpers";
+import { buildRows, droppedPaths, matchesFilter, move, serializedPreview, sumTokens, toggle, splitPath } from "./helpers";
 
 const file = (path: string, tokens: number): SpecFile => ({ path, tokens, type: "docs" });
 const item = (path: string, tokens: number, missing = false): ContextAttachment => ({ path, tokens, missing, type: "docs" });
@@ -47,5 +47,26 @@ describe("ContextAttachTab helpers", () => {
     ).toEqual(["b"]);
     expect(splitPath("docs/adr/c.md")).toEqual({ dir: "docs/adr/", name: "c.md" });
     expect(splitPath("c.md")).toEqual({ dir: "", name: "c.md" });
+  });
+
+  it("AC-23: serializedPreview groups attached present docs by type, first appearance first, order kept inside", () => {
+    const row = (path: string, type: "specs" | "docs" | "insights" | null, attached = true, missing = false) => ({
+      path,
+      type,
+      attached,
+      missing,
+      tokens: 1,
+    });
+    const rows = [
+      row("docs/a.md", "docs"),
+      row("specs/b.md", "specs"),
+      row("gone.md", null, true, true),
+      row("docs/c.md", "docs"),
+      row("insights/d.md", "insights"),
+      row("specs/x.md", "specs", false),
+    ];
+    expect(serializedPreview(rows, "## Project context")).toBe(
+      ["## Project context", "### docs", "docs/a.md", "docs/c.md", "### specs", "specs/b.md", "### insights", "insights/d.md"].join("\n"),
+    );
   });
 });

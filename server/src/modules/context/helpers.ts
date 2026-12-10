@@ -1,4 +1,4 @@
-import type { ContextOwnerRef, ContextAttachment, ProjectContextEntry } from '@devdigest/shared';
+import type { ContextDocType, ContextOwnerRef, ContextAttachment, ProjectContextEntry } from '@devdigest/shared';
 import type { AttachedToRow, AttachmentRow } from './repository.js';
 import type { OwnerDocs } from './domain.js';
 
@@ -33,7 +33,7 @@ export function skillsWithPaths(
 }
 
 export interface RunContextResult {
-  included: { path: string; content: string }[];
+  included: { path: string; content: string; type: ContextDocType }[];
   entries: ProjectContextEntry[];
   totalTokens: number;
   /** Set when resolution failed and the run continues without context (logged by the caller). */

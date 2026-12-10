@@ -244,9 +244,9 @@ export class ReviewRunExecutor {
         ...(skills.length > 0
           ? { skills: skills.map((l) => formatSkill(l.skill.name, l.skill.body)) }
           : {}),
-        // Attached project documents (untrusted, one block per path); omitted when none made it in.
+        // Attached project documents (untrusted, one block per path, grouped by type); omitted when none made it in.
         ...(projectContext.included.length > 0
-          ? { specs: projectContext.included.map((d) => ({ label: d.path, content: d.content })) }
+          ? { specs: projectContext.included.map((d) => ({ label: d.path, content: d.content, group: d.type })) }
           : {}),
         // PR author's description/body — untrusted; assemblePrompt wraps +
         // truncates it. Omitted when the PR has no body.

@@ -44,7 +44,7 @@ delimiter-wrapped (`prompt.ts:104-122`):
 ## Skills / rules        (enabled linked skills, in link order: "### <name>" + body — M2)
 ## Relevant memory       (curated memory items)
 ## Repo skeleton         (untrusted, repo-derived)
-## Project context       (untrusted spec chunks)
+## Project context       (untrusted attached docs: "### specs|docs|insights" + one block per path)
 ## Callers of changed symbols  (untrusted, repo-derived)
 ## Diff to review        (untrusted)
 ```
