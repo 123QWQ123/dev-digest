@@ -88,7 +88,7 @@ export class PullsService {
       .slice(0, DIFF_STATS_BACKFILL_LIMIT);
     for (const r of needStats) {
       try {
-        const detail = await gh.getPullRequest({ owner: repo.owner, name: repo.name }, r.number);
+        const detail = await gh.getPullRequestStats({ owner: repo.owner, name: repo.name }, r.number);
         const stats = { additions: detail.additions, deletions: detail.deletions, filesCount: detail.files_count };
         await this.deps.repo.updateDiffStats(r.id, stats);
         Object.assign(r, stats);

@@ -48,3 +48,16 @@ describe('AC-46: PR files are paginated beyond 100', () => {
     expect(calls.filter((c) => c.includes('/files'))).toHaveLength(3);
   });
 });
+
+describe('R1-5: stats backfill uses a header-only fetch', () => {
+  it('R1-5: getPullRequestStats makes a single pulls.get request (no files / commits)', async () => {
+    const calls: string[] = [];
+    const fetch = (async (input: string | URL | Request) => {
+      calls.push(new URL(String(input)).pathname);
+      return json({ additions: 5, deletions: 2, changed_files: 3 });
+    }) as typeof globalThis.fetch;
+    const stats = await clientWithFetch(fetch).getPullRequestStats({ owner: 'o', name: 'r' }, 1);
+    expect(stats).toEqual({ additions: 5, deletions: 2, files_count: 3 });
+    expect(calls).toEqual(['/repos/o/r/pulls/1']);
+  });
+});

@@ -195,6 +195,14 @@ export class MockGitHubClient implements GitHubClient {
     );
   }
 
+  async getPullRequestStats(
+    repo: RepoRef,
+    n: number,
+  ): Promise<Pick<PrDetail, 'additions' | 'deletions' | 'files_count'>> {
+    const { additions, deletions, files_count } = await this.getPullRequest(repo, n);
+    return { additions, deletions, files_count };
+  }
+
   async getPullRequest(_repo: RepoRef, n: number): Promise<PrDetail> {
     const base: PrDetail = {
       number: n,

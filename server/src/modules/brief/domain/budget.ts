@@ -6,6 +6,13 @@ export type BudgetResult =
   | { ok: false; trimmed: BriefTrimmedInput[] };
 
 /** Largest `n` in [lo, hi] with `fits(n)`; `lo` when none fits (monotone predicate, binary search). */
+/** First `n` UTF-16 units of `text`, never ending in an unpaired high surrogate. */
+function clip(text: string, n: number): string {
+  const head = text.slice(0, n);
+  const last = head.charCodeAt(head.length - 1);
+  return last >= 0xd800 && last <= 0xdbff ? head.slice(0, -1) : head;
+}
+
 function largest(lo: number, hi: number, fits: (n: number) => boolean): number {
   let a = lo;
   let b = hi;
@@ -75,15 +82,15 @@ export function fitBudget(input: BriefPromptInput, count: (text: string) => numb
     // 3. linked issue text
     if (!fits(cand) && cand.issue?.text) {
       const issue = cand.issue;
-      const keep = largest(0, issue.text.length, (n) => fits({ ...cand, issue: { ...issue, text: issue.text.slice(0, n) } }));
-      cand = { ...cand, issue: { ...issue, text: issue.text.slice(0, keep) } };
+      const keep = largest(0, issue.text.length, (n) => fits({ ...cand, issue: { ...issue, text: clip(issue.text, n) } }));
+      cand = { ...cand, issue: { ...issue, text: clip(issue.text, keep) } };
       note('issue');
     }
     // 4. PR description
     if (!fits(cand) && cand.description) {
       const text = cand.description;
-      const keep = largest(0, text.length, (n) => fits({ ...cand, description: text.slice(0, n) }));
-      cand = { ...cand, description: text.slice(0, keep) };
+      const keep = largest(0, text.length, (n) => fits({ ...cand, description: clip(text, n) }));
+      cand = { ...cand, description: clip(text, keep) };
       note('description');
     }
     // 5. per-file stats: the files with the most changed lines (at least one)

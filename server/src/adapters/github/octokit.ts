@@ -70,6 +70,21 @@ export class OctokitGitHubClient implements GitHubClient {
     );
   }
 
+  async getPullRequestStats(
+    repo: RepoRef,
+    n: number,
+  ): Promise<Pick<PrDetail, 'additions' | 'deletions' | 'files_count'>> {
+    return withRetry(() =>
+      withTimeout(
+        (async () => {
+          const { data: pr } = await this.octokit.rest.pulls.get({ owner: repo.owner, repo: repo.name, pull_number: n });
+          return { additions: pr.additions, deletions: pr.deletions, files_count: pr.changed_files };
+        })(),
+        TIMEOUT,
+      ),
+    );
+  }
+
   async getPullRequest(repo: RepoRef, n: number): Promise<PrDetail> {
     return withRetry(() =>
       withTimeout(

@@ -99,4 +99,11 @@ describe("RiskAreas", () => {
     await user.click(lined!);
     expect(onOpenFile.mock.calls).toEqual([[{ file: "a:12", line: null }], [{ file: "a", line: 12 }]]);
   });
+
+  it("R1-1: a prototype-member kind (constructor / toString) renders the fallback icon instead of crashing", () => {
+    renderRisks([risk("Proto", "high", { kind: "constructor" }), risk("Proto2", "low", { kind: "toString" })]);
+    expect(screen.getByText("Proto")).toBeInTheDocument();
+    expect(screen.getByText("Proto2")).toBeInTheDocument();
+    expect(screen.getAllByRole("img").length).toBe(2);
+  });
 });

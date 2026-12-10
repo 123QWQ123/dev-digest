@@ -9,8 +9,8 @@ import { useTranslations } from "next-intl";
 import { Icon, SectionLabel } from "@devdigest/ui";
 import type { BriefFileRef, BriefRisk } from "@devdigest/shared";
 import { formatRef, isChangedFile, type OpenFileTarget } from "../../helpers";
-import { RISK_FALLBACK_ICON, RISK_KIND_ICON, RISK_SEVERITY_META } from "./constants";
-import { sortRisks } from "./helpers";
+import { RISK_SEVERITY_META } from "./constants";
+import { riskKindIcon, sortRisks } from "./helpers";
 import { s } from "./styles";
 
 export function RiskAreas({
@@ -61,7 +61,7 @@ function RiskRow({ risk, onOpenRef }: { risk: BriefRisk; onOpenRef: (ref: BriefF
   const t = useTranslations("brief");
   const [open, setOpen] = React.useState(false);
   const bodyId = React.useId();
-  const KindIcon = Icon[RISK_KIND_ICON[risk.kind] ?? RISK_FALLBACK_ICON];
+  const KindIcon = Icon[riskKindIcon(risk.kind)];
   const first = risk.refs[0];
   return (
     <li style={s.row}>

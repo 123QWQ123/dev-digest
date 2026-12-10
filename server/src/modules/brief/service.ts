@@ -135,7 +135,7 @@ export class BriefService {
       head_sha: snap.snapshotSha,
       generated_at: new Date().toISOString(),
       intent: intent ? toIntent(intent) : null,
-      blast: blastData ? toBlastRadius(blastData) : null,
+      blast: blastData ? toBlastRadius(keepCallers(blastData, fit.input.blast?.callers.length)) : null,
       risks: { risks },
       history: { history: [] },
       summary: result.data.summary,
@@ -256,6 +256,20 @@ export class BriefService {
 }
 
 const toIntent = (i: PrIntent): Intent => ({ intent: i.intent, in_scope: i.in_scope, out_of_scope: i.out_of_scope });
+
+/** The report as the model saw it: only the first `keep` callers (prompt order) survive a `blast_callers` trim. */
+function keepCallers(report: BlastRadiusReport, keep: number | undefined): BlastRadiusReport {
+  if (keep === undefined) return report;
+  let left = keep;
+  return {
+    ...report,
+    downstream: report.downstream.map((d) => {
+      const callers = d.callers.slice(0, left);
+      left -= callers.length;
+      return { ...d, callers };
+    }),
+  };
+}
 
 const toBlastRadius = (b: BlastRadiusReport): BlastRadius => ({
   changed_symbols: b.changed_symbols,

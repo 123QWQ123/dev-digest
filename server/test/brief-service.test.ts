@@ -112,6 +112,24 @@ describe('BriefService', () => {
     expect(rec.trimmed_inputs).toEqual(expect.arrayContaining(['documents']));
   });
 
+  it('R1-4: stored blast holds only the callers the model saw after a blast_callers trim', async () => {
+    const callers = Array.from({ length: 3000 }, (_, i) => ({ name: `caller${i}`, file: `lib/f${i}.ts`, line: i + 1 }));
+    const big: BlastRadiusReport = {
+      ...blastOk,
+      downstream: [{ ...blastOk.downstream[0]!, callers }],
+    };
+    const { svc, llm } = setup({ deps: { blast: async () => big, docs: async () => [] } });
+    const rec = await svc.generate('w', 'pr1');
+    expect(rec.trimmed_inputs).toContain('blast_callers');
+    const req = calls(llm)[0]!.req as { messages: { content: string }[] };
+    const text = req.messages.map((m) => m.content).join('\n');
+    const stored = rec.blast!.downstream.flatMap((d) => d.callers);
+    expect(stored.length).toBeLessThan(3000);
+    expect(stored.length).toBeGreaterThan(0);
+    for (const c of stored) expect(text).toContain(c.file);
+    expect(text).not.toContain(`lib/f${stored.length}.ts`);
+  });
+
   it('AC-43: still too large -> 422 brief_input_too_large, no model call, nothing stored', async () => {
     const { svc, llm, upserts } = setup({ deps: { countTokens: (t) => t.length * 10 } });
     await expect(svc.generate('w', 'pr1')).rejects.toMatchObject({ code: 'brief_input_too_large', statusCode: 422 });

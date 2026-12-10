@@ -245,3 +245,24 @@ describe('AC-21 / AC-22: sort and caps (server side)', () => {
     expect(blastForPrompt(blast).callers[0]).toEqual({ symbol: 'f', name: 'g', file: 'lib/caller.ts', line: 7 });
   });
 });
+
+describe('R1-3: text trim never leaves a lone surrogate', () => {
+  it('R1-3: trimmed issue / description text does not end in an unpaired high surrogate', () => {
+    const full: BriefPromptInput = {
+      title: 'T',
+      description: '😀'.repeat(300),
+      issue: { ref: '#1', text: '😀'.repeat(300) },
+      files: [{ path: 'a.ts', role: 'core', additions: 1, deletions: 0, ranges: [], has_patch: true }],
+    };
+    const lone = (t: string) => /[\ud800-\udbff]$/.test(t);
+    let trimmedSeen = 0;
+    for (let max = size(full); max >= 60; max -= 5) {
+      const r = fitBudget(full, count, max);
+      if (!r.ok) continue;
+      if (r.trimmed.includes('issue') || r.trimmed.includes('description')) trimmedSeen++;
+      expect(lone(r.input.issue?.text ?? '')).toBe(false);
+      expect(lone(r.input.description ?? '')).toBe(false);
+    }
+    expect(trimmedSeen).toBeGreaterThan(0);
+  });
+});
