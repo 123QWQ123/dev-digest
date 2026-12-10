@@ -28,7 +28,9 @@ import {
 import { useActiveRepo, useRepoNotFound } from "@/lib/repo-context";
 import { ApiError } from "@/lib/api-error";
 import { githubPrUrl } from "@/lib/github-urls";
+import { diffTargetFrom } from "./helpers";
 import type { FindingRecord } from "@devdigest/shared";
+import type { OpenFileTarget } from "./_components/OverviewTab/_components/PrBrief";
 
 export default function PRDetailPage() {
   const params = useParams<{ repoId: string; number: string }>();
@@ -40,8 +42,13 @@ export default function PRDetailPage() {
   // The route is keyed by PR number, but every PR API is keyed by the row's
   // uuid — resolve number → uuid via the (cached) pulls list before fetching.
   const { data: pulls, isLoading: pullsLoading } = usePulls(repoId);
-  const prId = pulls?.find((p) => p.number === Number(number))?.id ?? null;
-  const { data: pr, isLoading: detailLoading, isError, error, refetch } = usePullDetail(prId);
+  const listRow = pulls?.find((p) => p.number === Number(number));
+  const prId = listRow?.id ?? null;
+  // The polled list row knows the live head SHA: a differing detail is refetched (stale brief marker).
+  const listHeadSha = listRow?.head_sha ?? null;
+  const { data: pr, isLoading: detailLoading, isError, error, refetch } = usePullDetail(prId, {
+    expectedHeadSha: listHeadSha,
+  });
 
   const isLoading = pullsLoading || (prId != null && detailLoading);
   const { data: reviews } = usePrReviews(prId);
@@ -63,13 +70,26 @@ export default function PRDetailPage() {
   const tab = search.get("tab") ?? "overview";
   const traceRunId = search.get("trace");
   const order = search.get("order") === "original" ? "original" : "smart";
-  const setParam = (key: string, val: string | null) => {
+  // Several keys change in ONE replace (a file link sets tab + file + line together).
+  const setParams = (patch: Record<string, string | null>) => {
     const sp = new URLSearchParams(search.toString());
-    if (val == null) sp.delete(key);
-    else sp.set(key, val);
+    for (const [key, val] of Object.entries(patch)) {
+      if (val == null) sp.delete(key);
+      else sp.set(key, val);
+    }
     router.replace(`/repos/${repoId}/pulls/${number}${sp.toString() ? `?${sp.toString()}` : ""}`);
   };
-  const setTab = (t: string) => setParam("tab", t);
+  const setParam = (key: string, val: string | null) => setParams({ [key]: val });
+  // Leaving a tab also drops the Files changed target.
+  const setTab = (t: string) => setParams({ tab: t, file: null, line: null });
+  const openFile = ({ file, line }: OpenFileTarget) =>
+    setParams({ tab: "diff", file, line: line == null ? null : String(line) });
+  const dismissTarget = () => setParams({ file: null, line: null });
+  const diffTarget = React.useMemo(
+    () => diffTargetFrom(search.get("file"), search.get("line"), pr?.files),
+    [search, pr?.files],
+  );
+  const changedFiles = React.useMemo(() => new Set((pr?.files ?? []).map((f) => f.path)), [pr?.files]);
 
   // Reviews come newest-first; each is its own run (grouped into accordions).
   const runs = reviews ?? [];
@@ -138,7 +158,18 @@ export default function PRDetailPage() {
       />
 
       <div style={{ padding: "24px 32px 44px", display: "flex", flexDirection: "column", gap: 24, maxWidth: 1080, margin: "0 auto" }}>
-        {tab === "overview" && <OverviewTab prId={prId} repoId={repoId} repoFullName={repoFullName} headSha={pr.head_sha} />}
+        {tab === "overview" && (
+          <OverviewTab
+            prId={prId}
+            repoId={repoId}
+            repoFullName={repoFullName}
+            headSha={pr.head_sha}
+            currentHeadSha={listHeadSha ?? pr.head_sha}
+            newestReview={runs[0] ?? null}
+            changedFiles={changedFiles}
+            onOpenFile={openFile}
+          />
+        )}
 
         {tab === "findings" && (
           <FindingsTab
@@ -178,6 +209,8 @@ export default function PRDetailPage() {
             onOrderChange={(o) => setParam("order", o === "original" ? "original" : null)}
             repoFullName={repoFullName}
             headSha={pr.head_sha}
+            target={diffTarget}
+            onTargetDismiss={dismissTarget}
           />
         )}
       </div>

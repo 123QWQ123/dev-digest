@@ -8,7 +8,7 @@ import { Icon, SEV } from "@devdigest/ui";
 import type { FindingRecord } from "@devdigest/shared";
 import type { PrFile } from "@/lib/types";
 import { AUTO_EXPAND_MAX_LINES } from "../constants";
-import { parsePatch, type Line } from "../helpers";
+import { lineInHunks, parsePatch, targetKey, type DiffTarget, type Line } from "../helpers";
 import {
   buildThreads,
   keysForLine,
@@ -17,7 +17,7 @@ import {
   type DiffCommentApi,
 } from "../comments";
 import { findingsByPath, partitionFindings, topSeverity, type DiffFindingsApi } from "../findings";
-import { s, fs, chevronFor } from "../styles";
+import { s, fs, chevronFor, targetCardStyle } from "../styles";
 import { CodeLine } from "../CodeLine";
 import { OutdatedComments } from "../OutdatedComments";
 import { UnanchoredFindings } from "../UnanchoredFindings";
@@ -44,18 +44,33 @@ export function FileCard({
   commenting,
   findings,
   openCommand,
+  target = null,
+  onTargetDismiss,
 }: {
   file: PrFile;
   commenting?: DiffCommentApi;
   findings?: DiffFindingsApi;
   /** Group-level "collapse/expand all files"; each new `nonce` applies `open` once. */
   openCommand?: { open: boolean; nonce: number } | null;
+  /** Set by a PR Brief link; this card is the target when `target.file` is its path. */
+  target?: DiffTarget | null;
+  /** The user activated something other than the target: clear the target. */
+  onTargetDismiss?: () => void;
 }) {
   const t = useTranslations("shell");
   const tp = useTranslations("prReview");
+  const isTarget = target?.file === file.path;
+  const tKey = isTarget ? targetKey(target) : null;
   const [open, setOpen] = React.useState(
-    (file.additions ?? 0) + (file.deletions ?? 0) <= AUTO_EXPAND_MAX_LINES
+    isTarget || (file.additions ?? 0) + (file.deletions ?? 0) <= AUTO_EXPAND_MAX_LINES
   );
+  // A card that becomes the target while mounted opens (render-time adjust, no effect).
+  const [seenTarget, setSeenTarget] = React.useState(tKey);
+  if (tKey !== seenTarget) {
+    setSeenTarget(tKey);
+    if (tKey) setOpen(true);
+  }
+  const cardRef = React.useRef<HTMLDivElement | null>(null);
   // Apply a group command once per nonce (render-time adjust, no effect).
   const [seenNonce, setSeenNonce] = React.useState(openCommand?.nonce ?? 0);
   if (openCommand && openCommand.nonce !== seenNonce) {
@@ -63,6 +78,14 @@ export function FileCard({
     setOpen(openCommand.open);
   }
   const lines = React.useMemo(() => parsePatch(file.patch), [file.patch]);
+  // The target line is scrolled to by its CodeLine; without a shown line the card header is.
+  const targetLineShown = isTarget && lineInHunks(lines, target?.line ?? null);
+  // Runs on mount too, so a card remounted by the Smart Diff list swap takes focus again (AC-38).
+  React.useEffect(() => {
+    if (!tKey) return;
+    if (!targetLineShown) cardRef.current?.scrollIntoView?.({ block: "start" });
+    cardRef.current?.focus({ preventScroll: true });
+  }, [tKey, targetLineShown]);
 
   // Keys of the lines actually rendered; comments/findings anchor on these.
   const renderedKeys = React.useMemo(() => {
@@ -98,8 +121,21 @@ export function FileCard({
     : 0;
 
   return (
-    <div style={s.fileCard}>
-      <div onClick={() => setOpen((o) => !o)} style={s.fileHeader}>
+    <div
+      ref={cardRef}
+      role="group"
+      aria-label={file.path}
+      aria-current={isTarget ? "location" : undefined}
+      tabIndex={isTarget ? -1 : undefined}
+      style={isTarget ? { ...s.fileCard, ...targetCardStyle } : s.fileCard}
+    >
+      <div
+        onClick={() => {
+          if (!isTarget) onTargetDismiss?.();
+          setOpen((o) => !o);
+        }}
+        style={s.fileHeader}
+      >
         <Icon.ChevronRight size={13} style={chevronFor(open)} />
         <Icon.FileText size={14} style={s.fileIcon} />
         <span className="mono" style={s.filePath}>
@@ -139,6 +175,7 @@ export function FileCard({
                 commenting={commenting}
                 lineFindings={findingsForLine(ln, byKey)}
                 findings={findings}
+                isTarget={targetLineShown && ln.kind !== "hunk" && ln.kind !== "del" && ln.newNo === target?.line}
               />
             ))
           )}

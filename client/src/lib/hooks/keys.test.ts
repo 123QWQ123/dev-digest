@@ -25,6 +25,7 @@ describe("queryKeys", () => {
     expect(queryKeys.prBlast("p1")).toEqual(["pr-blast", "p1"]);
     expect(queryKeys.prHistory("p1")).toEqual(["pr-history", "p1"]);
     expect(queryKeys.prSmartDiff("p1")).toEqual(["pr-smart-diff", "p1"]);
+    expect(queryKeys.prBrief("p1")).toEqual(["pr-brief", "p1"]);
   });
 
   it("pins the project-context keys; the attachments prefix matches every owner", () => {

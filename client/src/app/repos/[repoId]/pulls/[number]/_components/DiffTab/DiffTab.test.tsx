@@ -180,4 +180,18 @@ describe("DiffTab", () => {
     renderTab();
     expect(screen.queryAllByRole("region")).toHaveLength(0);
   });
+
+  it("AC-39: a toolbar control dismisses the target; AC-23: the target file's card is opened in Original order too", async () => {
+    const user = userEvent.setup();
+    Element.prototype.scrollIntoView = vi.fn();
+    const onTargetDismiss = vi.fn();
+    renderTab({ order: "original", target: { file: "src/a.ts", line: 11 }, onTargetDismiss });
+    expect(screen.getByRole("group", { name: "src/a.ts" })).toHaveAttribute("aria-current", "location");
+    expect(onTargetDismiss).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Hide comments (2)" }));
+    expect(onTargetDismiss).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole("button", { name: "Smart order" }));
+    expect(onTargetDismiss).toHaveBeenCalledTimes(2);
+  });
 });

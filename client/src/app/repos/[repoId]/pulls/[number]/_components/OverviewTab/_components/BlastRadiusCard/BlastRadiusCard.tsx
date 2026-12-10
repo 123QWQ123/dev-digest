@@ -22,9 +22,11 @@ interface BlastRadiusCardProps {
   repoId: string;
   repoFullName: string | null;
   headSha: string;
+  /** Rendered at the top of the card body in every loaded / failed state (PR Brief notes). */
+  children?: React.ReactNode;
 }
 
-export function BlastRadiusCard({ prId, repoId, repoFullName, headSha }: BlastRadiusCardProps) {
+export function BlastRadiusCard({ prId, repoId, repoFullName, headSha, children }: BlastRadiusCardProps) {
   const t = useTranslations("blast");
   const { data: report, isLoading, isError, refetch } = usePrBlast(prId);
   const [view, setView] = useState<BlastView>("tree");
@@ -43,6 +45,7 @@ export function BlastRadiusCard({ prId, repoId, repoFullName, headSha }: BlastRa
       <section>
         <SectionLabel icon="Workflow">{t("title")}</SectionLabel>
         <div style={s.card}>
+          {children}
           <div style={s.error} role="alert">
             {t("loadFailed")}
           </div>
@@ -74,6 +77,7 @@ export function BlastRadiusCard({ prId, repoId, repoFullName, headSha }: BlastRa
         {t("title")}
       </SectionLabel>
       <div style={s.card}>
+        {children}
         {hasSymbols && <StatRow stats={report.stats} />}
         {!hasSymbols && <div style={s.message}>{t("noSymbols")}</div>}
         {hasSymbols && !hasDownstream && (

@@ -4,6 +4,7 @@
    and are re-exported alongside these from hooks/index.ts. */
 "use client";
 
+import React from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import type {
@@ -111,12 +112,28 @@ export function usePulls(repoId: string | null | undefined) {
   });
 }
 
-export function usePullDetail(prId: string | number | null | undefined) {
-  return useQuery({
+/**
+ * The PR detail. `expectedHeadSha` is the head SHA the (polled) PR list reports: when it differs
+ * from the detail's SHA the detail is refetched once per expected SHA, so a stored brief's stale
+ * marker follows a push without a page reload. The effect deliberately does not depend on the
+ * query's update time — a detail that never catches up must not refetch in a loop.
+ */
+export function usePullDetail(
+  prId: string | number | null | undefined,
+  opts: { expectedHeadSha?: string | null } = {},
+) {
+  const query = useQuery({
     queryKey: queryKeys.pull(prId),
     queryFn: () => api.get<PrDetail>(`/pulls/${prId}`),
     enabled: prId != null,
   });
+  const { expectedHeadSha } = opts;
+  const detailSha = query.data?.head_sha;
+  const { refetch } = query;
+  React.useEffect(() => {
+    if (expectedHeadSha && detailSha && detailSha !== expectedHeadSha) void refetch();
+  }, [expectedHeadSha, detailSha, refetch]);
+  return query;
 }
 
 // ---- Project Context (list/file/attachment hooks live in ./context) ----

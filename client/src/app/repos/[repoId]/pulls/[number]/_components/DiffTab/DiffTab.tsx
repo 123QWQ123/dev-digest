@@ -9,7 +9,7 @@ import {
   reviewRanFor,
   roundFindings,
 } from "@/components/diff-viewer";
-import type { DiffCommentApi, DiffFindingsApi } from "@/components/diff-viewer";
+import type { DiffCommentApi, DiffFindingsApi, DiffTarget } from "@/components/diff-viewer";
 import { usePrComments, useCreatePrComment, usePrReviews, useFindingAction } from "@/lib/hooks/reviews";
 import { useSmartDiff } from "@/lib/hooks/smart-diff";
 import { notify } from "@/lib/toast";
@@ -28,6 +28,10 @@ interface DiffTabProps {
   /** For github.com links on finding cards ("owner/repo" + head sha); null = no link. */
   repoFullName?: string | null;
   headSha?: string | null;
+  /** Open at this file/line (PR Brief link); matched against `files` by the caller. */
+  target?: DiffTarget | null;
+  /** The user activated a card, group or toolbar control other than the target. */
+  onTargetDismiss?: () => void;
 }
 
 export function DiffTab({
@@ -39,6 +43,8 @@ export function DiffTab({
   onOrderChange,
   repoFullName = null,
   headSha = null,
+  target = null,
+  onTargetDismiss,
 }: DiffTabProps) {
   const { data: comments } = usePrComments(prId);
   const create = useCreatePrComment(prId);
@@ -95,12 +101,22 @@ export function DiffTab({
       <DiffToolbar
         filesCount={filesCount}
         order={order}
-        onOrderChange={(o) => onOrderChange?.(o)}
+        onOrderChange={(o) => {
+          onTargetDismiss?.();
+          onOrderChange?.(o);
+        }}
         summary={diffSummary(files)}
         reviewRan={reviewRan}
         toggle={
           toggleCount > 0
-            ? { shown: showComments, count: toggleCount, onToggle: () => setShowComments((v) => !v) }
+            ? {
+                shown: showComments,
+                count: toggleCount,
+                onToggle: () => {
+                  onTargetDismiss?.();
+                  setShowComments((v) => !v);
+                },
+              }
             : null
         }
       />
@@ -110,6 +126,8 @@ export function DiffTab({
         groups={groups}
         findings={findingsApi}
         reviewRan={reviewRan}
+        target={target}
+        onTargetDismiss={onTargetDismiss}
       />
     </section>
   );

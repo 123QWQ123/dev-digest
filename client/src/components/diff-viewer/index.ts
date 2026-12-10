@@ -7,5 +7,6 @@ export type { DiffCommentApi } from "./comments";
 export type { DiffFindingsApi } from "./findings";
 export { roundFindings, reviewRanFor } from "./findings";
 export { diffSummary } from "./helpers";
+export type { DiffTarget } from "./helpers";
 export { alignGroups, fileFindingLines } from "./smart-diff";
 export type { AlignedGroup } from "./smart-diff";

@@ -12,7 +12,14 @@ import { ApiError } from "@/lib/api-error";
 import { CONFIDENCE_LABEL_KEY, SOURCE_LABEL_KEY, SOURCE_STATUS_KEY, confidenceColors, missingKeyProvider, sourceRef } from "./helpers";
 import { s } from "./styles";
 
-export function IntentCard({ prId }: { prId: string | null }) {
+export function IntentCard({
+  prId,
+  children,
+}: {
+  prId: string | null;
+  /** Rendered at the bottom of the card in every state (the PR Brief puts its Risk areas here). */
+  children?: React.ReactNode;
+}) {
   const t = useTranslations("prReview");
   const { data: intent, isLoading, isError, refetch } = usePrIntent(prId);
   const derive = useDeriveIntent(prId);
@@ -34,6 +41,7 @@ export function IntentCard({ prId }: { prId: string | null }) {
       <section aria-busy="true">
         <SectionLabel icon="Target">{t("intent.title")}</SectionLabel>
         <Skeleton height={120} />
+        {children}
       </section>
     );
   }
@@ -51,6 +59,7 @@ export function IntentCard({ prId }: { prId: string | null }) {
               {t("intent.retry")}
             </Button>
           </div>
+          {children}
         </div>
       </section>
     );
@@ -78,6 +87,7 @@ export function IntentCard({ prId }: { prId: string | null }) {
             </Button>
           </div>
           <IntentError error={derive.error} />
+          {children}
         </div>
       </section>
     );
@@ -137,6 +147,7 @@ export function IntentCard({ prId }: { prId: string | null }) {
 
         <div style={s.meta}>{t("intent.modelInfo", { provider: intent.provider, model: intent.model })}</div>
         <IntentError error={derive.error} />
+        {children}
       </div>
     </section>
   );

@@ -11,6 +11,7 @@ import { useTranslations } from "next-intl";
 import type { PrFile } from "@/lib/types";
 import { type DiffCommentApi } from "../comments";
 import type { DiffFindingsApi } from "../findings";
+import type { DiffTarget } from "../helpers";
 import { filesWithFindings, type AlignedGroup } from "../smart-diff";
 import { s } from "../styles";
 import { FileCard } from "../FileCard";
@@ -22,6 +23,8 @@ export function DiffViewer({
   groups,
   findings,
   reviewRan = false,
+  target = null,
+  onTargetDismiss,
 }: {
   files: PrFile[];
   commenting?: DiffCommentApi;
@@ -30,6 +33,10 @@ export function DiffViewer({
   findings?: DiffFindingsApi;
   /** A review has run: group headers show `● N`. */
   reviewRan?: boolean;
+  /** Open at this file/line (PR Brief link): its card opens, is outlined, focused and scrolled to. */
+  target?: DiffTarget | null;
+  /** Another card, group or toolbar control was activated — the owner clears the target. */
+  onTargetDismiss?: () => void;
 }) {
   const t = useTranslations("shell");
   if (!files || files.length === 0) {
@@ -48,6 +55,8 @@ export function DiffViewer({
             reviewRan={reviewRan}
             commenting={commenting}
             findings={findings}
+            target={target}
+            onTargetDismiss={onTargetDismiss}
           />
         ))}
       </div>
@@ -56,7 +65,14 @@ export function DiffViewer({
   return (
     <div style={s.list}>
       {files.map((f) => (
-        <FileCard key={f.path} file={f} commenting={commenting} findings={findings} />
+        <FileCard
+          key={f.path}
+          file={f}
+          commenting={commenting}
+          findings={findings}
+          target={target}
+          onTargetDismiss={onTargetDismiss}
+        />
       ))}
     </div>
   );
