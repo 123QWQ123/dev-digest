@@ -1,9 +1,16 @@
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { ContextAttachmentSet, ContextOwnerKind, SetContextAttachmentsInput, SpecFile } from '@devdigest/shared';
+import {
+  ContextAttachmentSet,
+  ContextOwnerKind,
+  ContextReindexResponse,
+  ContextSyncState, SetContextAttachmentsInput,
+  SpecFile,
+} from '@devdigest/shared';
 import { getContext } from '../_shared/context.js';
 import { IdParams } from '../_shared/schemas.js';
+import { AppError } from '../../platform/errors.js';
 import { createContextService } from './compose.js';
 
 const OwnerParams = z.object({ id: z.string().uuid(), kind: ContextOwnerKind, ownerId: z.string().uuid() });
@@ -15,10 +22,13 @@ const FileQuery = z.object({ path: z.string().min(1).max(1024) });
  *   GET /repos/:id/context/file?path=                   → one document with its full text
  *   GET /repos/:id/context/attachments/:kind/:ownerId   → the owner's attachment set + budget view
  *   PUT /repos/:id/context/attachments/:kind/:ownerId   → replace the set (array order = order)
+ *   POST /repos/:id/context/reindex                     → start or join the resync job (202 { job_id, joined });
+ *                                                         429 reindex_throttled, 422 repo_not_cloned, 503 reindex_unavailable
+ *   GET /repos/:id/context/sync                         → last clone sync (time + sha) and the newest resync job
  */
 export default async function contextRoutes(appBase: FastifyInstance) {
   const app = appBase.withTypeProvider<ZodTypeProvider>();
-  const service = createContextService(app.container, app.log);
+  const service = createContextService(app.container, app.log, app.container.jobs);
 
   app.get(
     '/repos/:id/context',
@@ -53,6 +63,35 @@ export default async function contextRoutes(appBase: FastifyInstance) {
     async (req) => {
       const { workspaceId } = await getContext(app.container, req);
       return service.setAttachments(workspaceId, req.params.id, req.params.kind, req.params.ownerId, req.body.paths);
+    },
+  );
+
+  // No body schema: a body-less POST reaches the validator as null (422).
+  app.post(
+    '/repos/:id/context/reindex',
+    { schema: { params: IdParams, response: { 202: ContextReindexResponse } } },
+    async (req, reply) => {
+      const { workspaceId } = await getContext(app.container, req);
+      try {
+        const res = await service.reindex(workspaceId, req.params.id);
+        reply.code(202);
+        return res;
+      } catch (err) {
+        if (err instanceof AppError && err.code === 'reindex_throttled') {
+          const secs = (err.details as { retry_after_s?: number } | undefined)?.retry_after_s;
+          if (secs) reply.header('Retry-After', String(secs));
+        }
+        throw err;
+      }
+    },
+  );
+
+  app.get(
+    '/repos/:id/context/sync',
+    { schema: { params: IdParams, response: { 200: ContextSyncState } } },
+    async (req) => {
+      const { workspaceId } = await getContext(app.container, req);
+      return service.syncState(workspaceId, req.params.id);
     },
   );
 }

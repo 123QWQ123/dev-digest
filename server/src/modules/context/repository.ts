@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import type { ContextOwnerKind } from '@devdigest/shared';
 import type { Db } from '../../db/client.js';
 import * as t from '../../db/schema.js';
@@ -29,6 +29,13 @@ export interface AttachedToRow {
   kind: ContextOwnerKind;
   id: string;
   name: string;
+}
+
+/** A job row reduced to what the Project Context page needs (never the error text). */
+export interface JobInfo {
+  id: string;
+  status: 'queued' | 'running' | 'done' | 'failed';
+  finishedAt: Date | null;
 }
 
 /**
@@ -183,5 +190,49 @@ export class ContextRepository {
       ...agentRows.map((r) => ({ ...r, kind: 'agent' as const })),
       ...skillRows.map((r) => ({ ...r, kind: 'skill' as const })),
     ];
+  }
+
+  /** Newest queued/running job of `kind` for the repo (matched on `payload.repoId`). */
+  async activeJob(workspaceId: string, repoId: string, kind: string): Promise<JobInfo | undefined> {
+    const [row] = await this.db
+      .select({ id: t.jobs.id, status: t.jobs.status, finishedAt: t.jobs.finishedAt })
+      .from(t.jobs)
+      .where(
+        and(
+          eq(t.jobs.workspaceId, workspaceId),
+          eq(t.jobs.kind, kind),
+          inArray(t.jobs.status, ['queued', 'running']),
+          sql`${t.jobs.payload}->>'repoId' = ${repoId}`,
+        ),
+      )
+      .orderBy(desc(t.jobs.scheduledAt))
+      .limit(1);
+    return row;
+  }
+
+  /** Newest job of `kind` for the repo in any status. */
+  async latestJob(workspaceId: string, repoId: string, kind: string): Promise<JobInfo | undefined> {
+    const [row] = await this.db
+      .select({ id: t.jobs.id, status: t.jobs.status, finishedAt: t.jobs.finishedAt })
+      .from(t.jobs)
+      .where(
+        and(
+          eq(t.jobs.workspaceId, workspaceId),
+          eq(t.jobs.kind, kind),
+          sql`${t.jobs.payload}->>'repoId' = ${repoId}`,
+        ),
+      )
+      .orderBy(desc(t.jobs.scheduledAt))
+      .limit(1);
+    return row;
+  }
+
+  /** The repo's last recorded clone sync, or undefined when the repo is unknown / never recorded. */
+  async lastSync(workspaceId: string, repoId: string): Promise<{ at: Date; sha: string } | undefined> {
+    const [row] = await this.db
+      .select({ at: t.repos.lastSyncedAt, sha: t.repos.lastSyncedSha })
+      .from(t.repos)
+      .where(and(eq(t.repos.workspaceId, workspaceId), eq(t.repos.id, repoId)));
+    return row?.at && row.sha ? { at: row.at, sha: row.sha } : undefined;
   }
 }

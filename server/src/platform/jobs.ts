@@ -26,6 +26,8 @@ export interface JobStore {
   setAttempts(jobId: string, attempts: number): Promise<void>;
   markDone(jobId: string): Promise<void>;
   markFailed(jobId: string, error: string): Promise<void>;
+  /** Mark every `queued`/`running` job `failed` (error `orphaned_on_boot`); returns how many. */
+  failOrphaned(): Promise<number>;
 }
 
 export interface EnqueuedJob {
@@ -88,6 +90,14 @@ export class JobRunner {
     done.catch(() => {});
 
     return { id: jobId, done };
+  }
+
+  /**
+   * Boot reaper: no runner survives a restart, so a job row still `queued`/`running` belongs to a
+   * dead process. Must run before the server accepts requests (single instance per DB).
+   */
+  async failOrphaned(): Promise<number> {
+    return this.store.failOrphaned();
   }
 
   /** Wait for the queue to drain (useful in tests). */

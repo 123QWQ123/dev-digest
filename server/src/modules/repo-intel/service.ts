@@ -153,8 +153,9 @@ export class RepoIntelService implements RepoIntel {
       return { status: 'degraded', filesIndexed: 0, filesSkipped: 0, durationMs: Date.now() - startedAt, reason: 'no_clone' };
     }
     const ref: RepoRef = { owner: repo.owner, name: repo.name };
+    let head: string;
     try {
-      await this.container.git.sync(ref, repo.defaultBranch);
+      ({ head } = await this.container.git.sync(ref, repo.defaultBranch));
     } catch (err) {
       return {
         status: 'degraded',
@@ -167,10 +168,14 @@ export class RepoIntelService implements RepoIntel {
     // An incremental pass keeps `partial` forever, so a non-full index (partial,
     // degraded, failed) is rebuilt in full — otherwise Resync could never repair it.
     const state = await this.repo.tryGetIndexState(repoId);
-    if (state && state.status !== 'full') {
-      return runFullIndex(this.container, this.repo, { repoId });
-    }
-    return runIncremental(this.container, this.repo, { repoId });
+    const result =
+      state && state.status !== 'full'
+        ? await runFullIndex(this.container, this.repo, { repoId })
+        : await runIncremental(this.container, this.repo, { repoId });
+    // Only a sync that moved the clone AND finished its index pass counts as the
+    // repo's last sync (Project Context footer, AC-22).
+    await this.repo.recordSync(repoId, head, new Date());
+    return result;
   }
 
   /**
@@ -189,7 +194,12 @@ export class RepoIntelService implements RepoIntel {
       await this.refreshIndex((payload as IndexPayload).repoId);
     });
     this.container.jobs.register(RESYNC_JOB_KIND, async (payload) => {
-      await this.resyncRepo((payload as IndexPayload).repoId);
+      const result = await this.resyncRepo((payload as IndexPayload).repoId);
+      // Fail the job row when the clone did not move, so the Project Context page
+      // can tell a failed resync from a finished one. Fixed texts: the raw git
+      // error stays out of `jobs.error`.
+      if (result.reason === 'no_clone') throw new Error('resync_no_clone');
+      if (result.reason?.startsWith('sync_failed')) throw new Error('resync_sync_failed');
     });
   }
 

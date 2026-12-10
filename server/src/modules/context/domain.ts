@@ -81,3 +81,30 @@ export function applyBudget(docs: readonly BudgetInput[], budget: number): Proje
 export function sumTokens(items: readonly { tokens: number; missing: boolean }[]): number {
   return items.reduce((acc, i) => (i.missing ? acc : acc + i.tokens), 0);
 }
+
+export type ReindexDecision =
+  | { kind: 'join'; jobId: string }
+  | { kind: 'throttled'; retryAfterS: number }
+  | { kind: 'start' };
+
+export interface ReindexInput {
+  /** Id of a queued/running resync job of the repo, if any. */
+  activeJobId: string | null;
+  /** When this instance last started a reindex of the repo (ms), if ever. */
+  lastStartMs: number | null;
+  nowMs: number;
+  windowMs: number;
+}
+
+/**
+ * Join a running resync job first (AC-17), else throttle a start inside the window (AC-23),
+ * else start. `retryAfterS` is the remaining time rounded up, at least 1.
+ */
+export function decideReindex(input: ReindexInput): ReindexDecision {
+  if (input.activeJobId) return { kind: 'join', jobId: input.activeJobId };
+  if (input.lastStartMs !== null) {
+    const remaining = input.windowMs - (input.nowMs - input.lastStartMs);
+    if (remaining > 0) return { kind: 'throttled', retryAfterS: Math.max(1, Math.ceil(remaining / 1000)) };
+  }
+  return { kind: 'start' };
+}

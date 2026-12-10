@@ -24,6 +24,10 @@ function memoryStore() {
     async markFailed(id, error) {
       events.push(`failed:${id}:${error}`);
     },
+    async failOrphaned() {
+      events.push('failOrphaned');
+      return 2;
+    },
   };
   return { store, events };
 }
@@ -60,5 +64,12 @@ describe('JobRunner', () => {
     const runner = new JobRunner(store);
     await expect(runner.enqueue('ws', 'nope', {})).rejects.toThrow("No job handler registered for kind 'nope'");
     expect(events).toEqual([]);
+  });
+
+  it('fails orphaned queued/running jobs through the store and reports how many', async () => {
+    const { store, events } = memoryStore();
+    const runner = new JobRunner(store, { retries: 0 });
+    await expect(runner.failOrphaned()).resolves.toBe(2);
+    expect(events).toEqual(['failOrphaned']);
   });
 });

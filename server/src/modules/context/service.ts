@@ -3,11 +3,14 @@ import type {
   ContextAttachment,
   ContextAttachmentSet,
   ContextOwnerKind,
+  ContextReindexResponse,
+  ContextSyncState,
   ProjectContextEntry,
   SpecFile,
 } from '@devdigest/shared';
 import { AppError, NotFoundError } from '../../platform/errors.js';
-import { applyBudget, docTypeFor, isContextDoc, resolveEffective, sumTokens, type OwnerDocs } from './domain.js';
+import { REINDEX_THROTTLE_MS } from './constants.js';
+import { applyBudget, decideReindex, docTypeFor, isContextDoc, resolveEffective, sumTokens, type OwnerDocs } from './domain.js';
 import { EMPTY_RUN_CONTEXT, groupAttachedTo, pathsOf, skillsWithPaths, type RunContextResult } from './helpers.js';
 import type { ContextRepository, OwnerInfo, RepoRow } from './repository.js';
 import type { ProjectDocsSource } from './ports.js';
@@ -17,7 +20,20 @@ const MAX_CACHE_ENTRIES = 20_000;
 const READ_CONCURRENCY = 16;
 
 export interface ContextLogger {
+  info: (obj: object, msg: string) => void;
   warn: (obj: object, msg: string) => void;
+}
+
+/** Reindex wiring. `starts` / `pending` are per service instance (one per app), never module-level. */
+export interface ReindexDeps {
+  /** Job kind of the repo-intel resync job (what `POST /repos/:id/resync` enqueues). */
+  jobKind: string;
+  enqueue: (workspaceId: string, repoId: string) => Promise<{ id: string; done: Promise<void> }>;
+  now: () => number;
+  /** When this instance last started a reindex, per repo (ms). */
+  starts: Map<string, number>;
+  /** Decisions in flight, so concurrent calls for one repo start a single job. */
+  pending: Map<string, Promise<ContextReindexResponse>>;
 }
 
 export interface ContextDeps {
@@ -33,6 +49,7 @@ export interface ContextDeps {
   enabledAgentIds: (workspaceId: string) => Promise<string[]>;
   /** `null` = the file is unreadable (> 2 MB, not UTF-8, binary). */
   tokenCache: Map<string, number | null>;
+  reindex: ReindexDeps;
   log: ContextLogger;
 }
 
@@ -88,6 +105,103 @@ export class ContextService {
       throw new AppError('file_unreadable', 'The document cannot be read (too large or not UTF-8 text)', 422);
     }
     return { path, size: info.size, tokens: this.deps.tokenizer.count(content), type, content };
+  }
+
+  // ---- resync (reindex) ----------------------------------------------------
+
+  /**
+   * Start the repo-intel resync job, or join one already queued/running (any route).
+   * A start inside the throttle window of the previous one answers 429 (AC-17, AC-23).
+   */
+  async reindex(workspaceId: string, repoId: string): Promise<ContextReindexResponse> {
+    const repo = await this.requireRepo(workspaceId, repoId);
+    const { pending } = this.deps.reindex;
+    const inFlight = pending.get(repoId);
+    if (inFlight) {
+      const res = await inFlight;
+      this.deps.log.info({ repoId, outcome: 'joined', jobId: res.job_id }, 'context reindex');
+      return { job_id: res.job_id, joined: true };
+    }
+    const decision = this.decideAndStart(workspaceId, repo);
+    pending.set(repoId, decision);
+    try {
+      return await decision;
+    } finally {
+      pending.delete(repoId);
+    }
+  }
+
+  async syncState(workspaceId: string, repoId: string): Promise<ContextSyncState> {
+    const repo = await this.repo.findRepo(workspaceId, repoId);
+    if (!repo) throw new NotFoundError('Repo not found');
+    const [last, job] = await Promise.all([
+      this.repo.lastSync(workspaceId, repoId),
+      this.repo.latestJob(workspaceId, repoId, this.deps.reindex.jobKind),
+    ]);
+    return {
+      last_synced_at: last?.at.toISOString() ?? null,
+      last_synced_sha: last?.sha ?? null,
+      // Status and time only: `jobs.error` may hold git output and never leaves the server.
+      job: job ? { id: job.id, status: job.status, finished_at: job.finishedAt?.toISOString() ?? null } : null,
+    };
+  }
+
+  private async decideAndStart(workspaceId: string, repo: RepoRow): Promise<ContextReindexResponse> {
+    const { reindex: r, log } = this.deps;
+    const repoId = repo.id;
+    try {
+      const active = await this.repo.activeJob(workspaceId, repoId, r.jobKind);
+      const decision = decideReindex({
+        activeJobId: active?.id ?? null,
+        lastStartMs: r.starts.get(repoId) ?? null,
+        nowMs: r.now(),
+        windowMs: REINDEX_THROTTLE_MS,
+      });
+      if (decision.kind === 'join') {
+        log.info({ repoId, outcome: 'joined', jobId: decision.jobId }, 'context reindex');
+        return { job_id: decision.jobId, joined: true };
+      }
+      if (decision.kind === 'throttled') {
+        log.info({ repoId, outcome: 'throttled' }, 'context reindex');
+        throw new AppError('reindex_throttled', 'The documents were synced moments ago', 429, {
+          retry_after_s: decision.retryAfterS,
+        });
+      }
+      const startedMs = r.now();
+      const before = await this.countDocs(repo);
+      r.starts.set(repoId, startedMs);
+      let job: { id: string; done: Promise<void> };
+      try {
+        job = await r.enqueue(workspaceId, repoId);
+      } catch {
+        r.starts.delete(repoId);
+        throw new AppError('reindex_unavailable', 'The resync could not be started', 503);
+      }
+      log.info({ repoId, outcome: 'started', jobId: job.id }, 'context reindex');
+      // Fire-and-forget: every branch of this chain ends in a handler (a rejected job is on its row).
+      job.done
+        .then(async () => {
+          const after = await this.countDocs(repo);
+          log.info({ repoId, jobId: job.id, durationMs: r.now() - startedMs, docsBefore: before, docsAfter: after }, 'context reindex finished');
+        })
+        .catch((err: unknown) => {
+          log.warn({ repoId, jobId: job.id, err: err instanceof Error ? err.message : String(err) }, 'context reindex job failed');
+        });
+      return { job_id: job.id, joined: false };
+    } catch (err) {
+      if (!(err instanceof AppError) || err.statusCode >= 500) log.info({ repoId, outcome: 'error' }, 'context reindex');
+      throw err;
+    }
+  }
+
+  /** Number of context docs in the clone (no token reads); null when the clone cannot be walked. */
+  private async countDocs(repo: RepoRow): Promise<number | null> {
+    try {
+      const files = await this.deps.docs.listMarkdown(repo.clonePath as string);
+      return files.filter((f) => isContextDoc(f.path, this.deps.roots)).length;
+    } catch {
+      return null;
+    }
   }
 
   // ---- attachments ---------------------------------------------------------

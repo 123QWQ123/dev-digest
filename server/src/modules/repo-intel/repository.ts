@@ -149,6 +149,14 @@ export class RepoIntelRepository {
     return row ?? null;
   }
 
+  /** Record the last successful clone sync of a repo (time + HEAD sha). */
+  async recordSync(repoId: string, sha: string, at: Date): Promise<void> {
+    await this.db
+      .update(t.repos)
+      .set({ lastSyncedAt: at, lastSyncedSha: sha })
+      .where(eq(t.repos.id, repoId));
+  }
+
   /** All cached symbols for a repo (from blast's persistence). */
   async getCachedSymbols(repoId: string): Promise<CachedSymbolRow[]> {
     return this.db

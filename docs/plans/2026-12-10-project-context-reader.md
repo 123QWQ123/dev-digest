@@ -1,6 +1,6 @@
 # Development Plan: Project Context reader + docs resync
 
-- Status: APPROVED       <!-- DRAFT → APPROVED (by user) → IN PROGRESS → DONE / BLOCKED -->
+- Status: IN PROGRESS       <!-- DRAFT → APPROVED (by user) → IN PROGRESS → DONE / BLOCKED -->
 - Revision: 1
 - Date: 2026-12-10
 - Modules: server | client
@@ -491,5 +491,19 @@ T1 → T8; T9 independent → T10 → T11 → T12 → T13
   re-validates it (`service.ts:82-85`). The draft never leaves React state.
 - Fire-and-forget: the `done.then(...)` observability chain must end in `.catch`.
 
+## Run state
+- Commit policy: per group and fix round
+- Base: 768fdbc5972a0f8361489bae9399509ded3b3b8c
+- Phase: implement
+- Round: 0 (max 2)
+- Groups: G1 ⏳ · G2 ⏳
+
 ## Implementation log
 <!-- filled by implementer -->
+- T1 ✅ 2026-12-10 — files: server/src/vendor/shared/contracts/platform.ts (+ client copy via check-shared --fix); verify: agent-check shared + server typecheck → pass
+- T2 ✅ 2026-12-10 — files: server/src/db/schema/repos.ts, server/src/db/migrations/0020_tired_pandemic.sql (+ meta); two ADD COLUMN statements; verify: server typecheck → pass
+- T3 ✅ 2026-12-10 — files: repos/{repository,service}.ts, repo-intel/{repository,service,types}.ts, test/repo-intel-resync.test.ts, test/repos-clone-sync.test.ts (new), test/repo-intel-resync-full.test.ts (stub gained recordSync); verify: test related → 8 + 3 passed
+- T4 ✅ 2026-12-10 — files: context/{domain,constants,repository}.ts, test/context-domain.test.ts; verify: test → 12 passed
+- T5 ✅ 2026-12-10 — files: context/{service,compose,routes,index}.ts, test/context-service.test.ts, test/context.it.test.ts; verify: unit 11 passed; context.it 26 passed (Docker)
+- T6 ✅ 2026-12-10 — files: platform/jobs.ts, db/job-store.ts, app.ts, test/jobs-runner.test.ts; verify: test → 4 passed
+- T7 ✅ 2026-12-10 — files: server/README.md, context/README.md; verify: agent-check server → typecheck, 467 passed, arch

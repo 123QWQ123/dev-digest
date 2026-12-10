@@ -85,6 +85,15 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     app.log.warn({ err: (err as Error).message }, 'stale-run reaping failed (non-fatal)');
   }
 
+  // Same for jobs: a `queued`/`running` row left by a dead process would be joined forever by the
+  // Project Context reindex and keep its page in "Resyncing…". Single instance per DB, as above.
+  try {
+    const failed = await container.jobs.failOrphaned();
+    if (failed > 0) app.log.info({ failed }, 'failed orphaned queued/running jobs on boot');
+  } catch (err) {
+    app.log.warn({ err: (err as Error).message }, 'orphaned-job reaping failed (non-fatal)');
+  }
+
   // Security headers (X-Content-Type-Options, X-Frame-Options, …). The API
   // serves JSON only, so the default CSP is fine.
   // S2 — DNS-rebinding / cross-site guard for an unauthenticated local API.

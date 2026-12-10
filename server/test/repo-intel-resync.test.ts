@@ -14,7 +14,7 @@
 import { describe, it, expect } from 'vitest';
 import { RepoIntelService } from '../src/modules/repo-intel/service.js';
 import { MockGitClient } from '../src/adapters/mocks.js';
-import { INDEXER_VERSION } from '../src/modules/repo-intel/constants.js';
+import { INDEXER_VERSION, RESYNC_JOB_KIND } from '../src/modules/repo-intel/constants.js';
 import type { RepoIntelRepository } from '../src/modules/repo-intel/repository.js';
 import type { IndexState } from '../src/modules/repo-intel/types.js';
 import type { Container } from '../src/platform/container.js';
@@ -31,7 +31,12 @@ interface Basics {
 function makeService(opts: { basics: Basics | null; state?: IndexState | null; git: MockGitClient }) {
   let state = opts.state ?? null;
   const touched = { n: 0 };
+  const recorded: Array<{ repoId: string; sha: string; at: Date }> = [];
+  const handlers = new Map<string, (payload: unknown) => Promise<void>>();
   const repo = {
+    recordSync: async (repoId: string, sha: string, at: Date) => {
+      recorded.push({ repoId, sha, at });
+    },
     getRepoBasics: async () => opts.basics,
     tryGetIndexState: async () => state,
     touchIndexState: async () => {
@@ -42,12 +47,13 @@ function makeService(opts: { basics: Basics | null; state?: IndexState | null; g
 
   const container = {
     git: opts.git,
+    jobs: { register: (kind: string, h: (payload: unknown) => Promise<void>) => handlers.set(kind, h) },
     depgraph: { buildEdges: async () => [] },
     tokenizer: { count: (text: string) => Math.ceil(text.length / 4) },
   } as unknown as Container;
 
   const service = new RepoIntelService(container, repo);
-  return { service, touched };
+  return { service, touched, recorded, handlers };
 }
 
 function stateAt(sha: string): IndexState {
@@ -110,5 +116,65 @@ describe('RepoIntelService.resyncRepo', () => {
 
     expect(result.status).toBe('degraded');
     expect(result.reason).toMatch(/^sync_failed:/);
+  });
+});
+
+describe('resync: last sync record and job outcome', () => {
+  const cloned = { id: 'r1', owner: 'acme', name: 'app', defaultBranch: 'main', clonePath: '/mock/clone' };
+
+  it('AC-22: a successful resync records time + HEAD sha', async () => {
+    const git = new MockGitClient({ head: 'sha-1', syncedHead: 'sha-2' });
+    const { service, recorded } = makeService({ basics: cloned, state: stateAt('sha-2'), git });
+
+    await service.resyncRepo('r1');
+
+    expect(recorded).toHaveLength(1);
+    expect(recorded[0]!.repoId).toBe('r1');
+    expect(recorded[0]!.sha).toBe('sha-2');
+    expect(recorded[0]!.at).toBeInstanceOf(Date);
+  });
+
+  it('AC-22: a failed resync (no clone / fetch error) records nothing', async () => {
+    const noClone = makeService({ basics: { ...cloned, clonePath: null }, git: new MockGitClient({}) });
+    await noClone.service.resyncRepo('r1');
+
+    const git = new MockGitClient({});
+    git.sync = async () => {
+      throw new Error('network down');
+    };
+    const failing = makeService({ basics: cloned, git });
+    await failing.service.resyncRepo('r1');
+
+    expect(noClone.recorded).toHaveLength(0);
+    expect(failing.recorded).toHaveLength(0);
+  });
+
+  it('AC-16: the resync job handler fails the job when there is no clone', async () => {
+    const { service, handlers } = makeService({
+      basics: { ...cloned, clonePath: null },
+      git: new MockGitClient({}),
+    });
+    service.registerIndexJobHandlers();
+
+    await expect(handlers.get(RESYNC_JOB_KIND)!({ repoId: 'r1' })).rejects.toThrow('resync_no_clone');
+  });
+
+  it('AC-16: the resync job handler fails the job with a fixed text when git sync fails', async () => {
+    const git = new MockGitClient({});
+    git.sync = async () => {
+      throw new Error('fatal: could not read from https://token@github.com');
+    };
+    const { service, handlers } = makeService({ basics: cloned, git });
+    service.registerIndexJobHandlers();
+
+    await expect(handlers.get(RESYNC_JOB_KIND)!({ repoId: 'r1' })).rejects.toThrow(/^resync_sync_failed$/);
+  });
+
+  it('AC-16: the resync job handler succeeds when the sync and index pass finish', async () => {
+    const git = new MockGitClient({ head: 'sha-1', syncedHead: 'sha-1' });
+    const { service, handlers } = makeService({ basics: cloned, state: stateAt('sha-1'), git });
+    service.registerIndexJobHandlers();
+
+    await expect(handlers.get(RESYNC_JOB_KIND)!({ repoId: 'r1' })).resolves.toBeUndefined();
   });
 });

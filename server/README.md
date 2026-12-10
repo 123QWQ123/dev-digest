@@ -83,7 +83,7 @@ flowchart TB
   end
   subgraph Intel["Repo intelligence"]
     repoIntel["repo-intel<br/>/repos/:id/index-state · /resync"]
-    context["context<br/>/repos/:id/context(/file) · /context/attachments/:kind/:ownerId"]
+    context["context<br/>/repos/:id/context(/file|/sync|/reindex) · /context/attachments/:kind/:ownerId"]
   end
   subgraph Platform["Platform"]
     settings["settings<br/>/settings · /providers"]
@@ -163,10 +163,22 @@ returns the same `/blast` map.
 | `GET /repos/:id/context/file?path=` | — | `SpecFile` with `content` (full text) |
 | `GET /repos/:id/context/attachments/:kind/:ownerId` | — | `ContextAttachmentSet`: `items`, `total_tokens`, `budget`, `effective` (what a run would inject) |
 | `PUT /repos/:id/context/attachments/:kind/:ownerId` | `{ paths: string[] }` (max 1000, array order = order) | `ContextAttachmentSet` (replaces the set) |
+| `POST /repos/:id/context/reindex` | — (no body) | `202` `ContextReindexResponse`: `{ job_id, joined }`; starts the repo-intel resync job or joins a queued/running one |
+| `GET /repos/:id/context/sync` | — | `ContextSyncState`: `last_synced_at`, `last_synced_sha` (null = never recorded), `job` (newest resync job: `id`, `status`, `finished_at`, or null) |
 
 `:kind` is `agent` or `skill`. Errors: `404` unknown repo, agent or skill; `422` `repo_not_cloned`,
 `clone_unreadable`, `file_unreadable`; `400` `invalid_path` (path not a project document, or a
-duplicate in `PUT`). Contracts: `src/vendor/shared/contracts/platform.ts`.
+duplicate in `PUT`); reindex adds `429` `reindex_throttled` (`details.retry_after_s`, `Retry-After`
+header) and `503` `reindex_unavailable`. Contracts: `src/vendor/shared/contracts/platform.ts`.
+
+Reindex runs the same job as `POST /repos/:id/resync` (`git.sync` + incremental index). A request while
+a resync job of the repo is queued or running (from either route) returns that job (`joined: true`) and
+starts nothing; otherwise at most one start per repo per 30 s (kept in memory per app instance, so a
+restart clears it). The resync job now ends `failed` when the repo has no clone or `git.sync` fails
+(fixed texts `resync_no_clone` / `resync_sync_failed`), `done` otherwise. A successful clone or resync
+job records the repo's last sync (`repos.last_synced_at`, `last_synced_sha`). On boot every
+`queued`/`running` job is failed as `orphaned_on_boot`. Spec:
+[`specs/2026-12-10-project-context-reader.md`](../specs/2026-12-10-project-context-reader.md).
 
 Settings key `project_context_budget` (via `GET/PUT /settings`): token budget for attached documents
 injected into a review, integer 0-100 000, default 8000, `0` injects none.

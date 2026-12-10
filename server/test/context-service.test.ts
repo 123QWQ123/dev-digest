@@ -43,7 +43,8 @@ function setup(files: Record<string, string | null>, budget = 10_000, tokenCache
     enabledAgentIds: async () => [],
     effectiveSkills: async () => [],
     tokenCache,
-    log: { warn: () => undefined },
+    reindex: { jobKind: 'resync', enqueue: async () => ({ id: 'j', done: Promise.resolve() }), now: () => 0, starts: new Map(), pending: new Map() },
+    log: { info: () => undefined, warn: () => undefined },
   };
   return { svc: new ContextService(deps, repo), docs };
 }
@@ -127,5 +128,109 @@ describe('ContextService: R5-2 bounded run-time reads', () => {
     expect(out.entries[7]?.status).toBe('missing');
     expect(out.included).toHaveLength(49);
     expect(out.included[0]?.path).toBe('specs/d00.md');
+  });
+});
+
+describe('ContextService: reindex and sync state', () => {
+  function reindexSetup(opts: { active?: { id: string } | undefined; clonePath?: string | null; failEnqueue?: boolean } = {}) {
+    let nowMs = 1_000_000;
+    const enqueued: Array<[string, string]> = [];
+    const infos: Array<Record<string, unknown>> = [];
+    let activeJob = opts.active;
+    const repo = {
+      findRepo: async () => ({ ...repoRow, clonePath: opts.clonePath === undefined ? '/clone' : opts.clonePath }),
+      activeJob: async () => activeJob,
+      latestJob: async () => ({ id: 'job-9', status: 'running', finishedAt: null }),
+      lastSync: async () => ({ at: new Date('2026-12-10T10:00:00.000Z'), sha: 'abc1234def' }),
+    } as unknown as ContextRepository;
+    const deps: ContextDeps = {
+      roots: ['specs'],
+      docs: new CountingDocs({ 'specs/a.md': '# a' }),
+      tokenizer: { count: (text: string) => text.length },
+      readBudget: async () => 1000,
+      enabledAgentIds: async () => [],
+      effectiveSkills: async () => [],
+      tokenCache: new Map(),
+      reindex: {
+        jobKind: 'repo-intel-resync',
+        enqueue: async (w, r) => {
+          enqueued.push([w, r]);
+          if (opts.failEnqueue) throw new Error('no handler');
+          await Promise.resolve();
+          return { id: `job-${enqueued.length}`, done: Promise.resolve() };
+        },
+        now: () => nowMs,
+        starts: new Map(),
+        pending: new Map(),
+      },
+      log: { info: (o) => void infos.push(o as Record<string, unknown>), warn: () => undefined },
+    };
+    return {
+      svc: new ContextService(deps, repo),
+      enqueued,
+      infos,
+      advance: (ms: number) => {
+        nowMs += ms;
+      },
+      setActive: (a: { id: string } | undefined) => {
+        activeJob = a;
+      },
+    };
+  }
+
+  it('AC-13: reindex enqueues one resync job for the repo and answers its id', async () => {
+    const { svc, enqueued, infos } = reindexSetup();
+    await expect(svc.reindex('w1', 'r1')).resolves.toEqual({ job_id: 'job-1', joined: false });
+    expect(enqueued).toEqual([['w1', 'r1']]);
+    expect(infos.some((i) => i.outcome === 'started' && i.jobId === 'job-1')).toBe(true);
+  });
+
+  it('AC-17: a queued/running resync job (any route) is joined: its id, no enqueue', async () => {
+    const { svc, enqueued } = reindexSetup({ active: { id: 'job-77' } });
+    await expect(svc.reindex('w1', 'r1')).resolves.toEqual({ job_id: 'job-77', joined: true });
+    expect(enqueued).toHaveLength(0);
+  });
+
+  it('AC-17: two concurrent reindex calls start one job', async () => {
+    const { svc, enqueued } = reindexSetup();
+    const [a, b] = await Promise.all([svc.reindex('w1', 'r1'), svc.reindex('w1', 'r1')]);
+    expect(enqueued).toHaveLength(1);
+    expect(a).toEqual({ job_id: 'job-1', joined: false });
+    expect(b).toEqual({ job_id: 'job-1', joined: true });
+  });
+
+  it('AC-23: a second start 10 s after the first (no running job) is 429 with the 20 s left', async () => {
+    const { svc, enqueued, advance } = reindexSetup();
+    await svc.reindex('w1', 'r1');
+    advance(10_000);
+    await expect(svc.reindex('w1', 'r1')).rejects.toMatchObject({
+      code: 'reindex_throttled',
+      statusCode: 429,
+      details: { retry_after_s: 20 },
+    });
+    expect(enqueued).toHaveLength(1);
+    advance(20_000);
+    await expect(svc.reindex('w1', 'r1')).resolves.toMatchObject({ joined: false });
+  });
+
+  it('AC-16: an uncloned repo is 422 repo_not_cloned; a failed enqueue is 503 reindex_unavailable', async () => {
+    await expect(reindexSetup({ clonePath: null }).svc.reindex('w1', 'r1')).rejects.toMatchObject({
+      code: 'repo_not_cloned',
+      statusCode: 422,
+    });
+    const failing = reindexSetup({ failEnqueue: true });
+    await expect(failing.svc.reindex('w1', 'r1')).rejects.toMatchObject({ code: 'reindex_unavailable', statusCode: 503 });
+    // A failed start does not count against the throttle window.
+    failing.advance(1);
+    await expect(failing.svc.reindex('w1', 'r1')).rejects.toMatchObject({ code: 'reindex_unavailable' });
+  });
+
+  it('AC-12 / AC-24: syncState returns the last sync (ISO) and the newest job without any error text', async () => {
+    const { svc } = reindexSetup();
+    await expect(svc.syncState('w1', 'r1')).resolves.toEqual({
+      last_synced_at: '2026-12-10T10:00:00.000Z',
+      last_synced_sha: 'abc1234def',
+      job: { id: 'job-9', status: 'running', finished_at: null },
+    });
   });
 });
