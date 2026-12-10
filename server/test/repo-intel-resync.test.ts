@@ -178,3 +178,38 @@ describe('resync: last sync record and job outcome', () => {
     await expect(handlers.get(RESYNC_JOB_KIND)!({ repoId: 'r1' })).resolves.toBeUndefined();
   });
 });
+
+describe('R1-1: POST /repos/:id/resync joins an active job', () => {
+  function makeEnqueueService(activeId: string | null) {
+    const enqueued: Array<{ ws: string; kind: string; payload: unknown }> = [];
+    const lookups: Array<{ ws: string; repoId: string; kind: string }> = [];
+    const repo = {
+      activeJobId: async (ws: string, repoId: string, kind: string) => {
+        lookups.push({ ws, repoId, kind });
+        return activeId;
+      },
+    } as unknown as RepoIntelRepository;
+    const container = {
+      jobs: {
+        enqueue: async (ws: string, kind: string, payload: unknown) => {
+          enqueued.push({ ws, kind, payload });
+          return { id: 'new-job' };
+        },
+      },
+    } as unknown as Container;
+    return { service: new RepoIntelService(container, repo), enqueued, lookups };
+  }
+
+  it('R1-1: returns the queued/running job id and enqueues nothing', async () => {
+    const { service, enqueued, lookups } = makeEnqueueService('active-job');
+    expect(await service.enqueueResync('w1', 'r1')).toBe('active-job');
+    expect(enqueued).toHaveLength(0);
+    expect(lookups).toEqual([{ ws: 'w1', repoId: 'r1', kind: RESYNC_JOB_KIND }]);
+  });
+
+  it('R1-1: enqueues a new resync job when none is active', async () => {
+    const { service, enqueued } = makeEnqueueService(null);
+    expect(await service.enqueueResync('w1', 'r1')).toBe('new-job');
+    expect(enqueued).toEqual([{ ws: 'w1', kind: RESYNC_JOB_KIND, payload: { repoId: 'r1' } }]);
+  });
+});

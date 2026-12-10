@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { mkdtemp, mkdir, writeFile, symlink, rm, chmod, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { FsProjectDocsSource } from '../src/adapters/docs/index.js';
+import { FsProjectDocsSource, createLimiter } from '../src/adapters/docs/index.js';
 import { loadConfig } from '../src/platform/config.js';
 
 describe('FsProjectDocsSource', () => {
@@ -210,5 +210,35 @@ describe('FsProjectDocsSource: R5-5 stat→read race', () => {
 
   it('R5-5: a regular file still reads normally', async () => {
     expect(await new FsProjectDocsSource().read(clone, 'docs/plain.md')).toBe('# plain');
+  });
+});
+
+describe('createLimiter', () => {
+  it('R1-4: never runs more than the cap, even when a caller arrives right after a release', async () => {
+    const limit = createLimiter(2);
+    let running = 0;
+    let peak = 0;
+    const releases: Array<() => void> = [];
+    const task = () =>
+      limit(async () => {
+        running++;
+        peak = Math.max(peak, running);
+        await new Promise<void>((r) => releases.push(r));
+        running--;
+      });
+    const first = [task(), task(), task()]; // third waits
+    await new Promise((r) => setImmediate(r));
+    expect(running).toBe(2);
+    releases.shift()!(); // release one slot; the waiter must inherit it
+    const late = task(); // synchronous caller right after the release
+    await new Promise((r) => setImmediate(r));
+    expect(peak).toBeLessThanOrEqual(2);
+    expect(running).toBe(2);
+    while (releases.length) {
+      releases.shift()!();
+      await new Promise((r) => setImmediate(r));
+    }
+    await Promise.all([...first, late]);
+    expect(peak).toBe(2);
   });
 });

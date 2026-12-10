@@ -200,6 +200,9 @@ export class PullsRepository {
           filesCount: detail.files_count,
           // The files above belong to this SHA; the list sync moves `head_sha` alone.
           detailHeadSha: detail.head_sha,
+          // The detail was just read from GitHub, so it is the newest known head: move the
+          // current head with it, or a brief built for it reads as stale until the next list poll.
+          headSha: detail.head_sha,
         })
         .where(eq(t.pullRequests.id, prId));
     });

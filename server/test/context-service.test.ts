@@ -234,3 +234,49 @@ describe('ContextService: reindex and sync state', () => {
     });
   });
 });
+
+describe('ContextService.resolveForBrief', () => {
+  it('R1-6: stops reading attached docs once the cumulative size passes the cap (crossing doc kept)', async () => {
+    const big = 'x'.repeat(100_000);
+    const files: Record<string, string> = {};
+    const paths: string[] = [];
+    for (let i = 0; i < 40; i++) {
+      const p = `specs/d${String(i).padStart(2, '0')}.md`;
+      files[p] = big;
+      paths.push(p);
+    }
+    const { svc, deps } = setupForBrief(files, paths);
+    const reads: string[] = [];
+    const read = deps.docs.read.bind(deps.docs);
+    deps.docs.read = async (root, rel) => {
+      reads.push(rel);
+      return read(root, rel);
+    };
+
+    const out = await svc.resolveForBrief('w1', 'r1');
+
+    // 256_000 chars cap: 3 docs of 100k reach it; a batch of 16 is read, but at most 3 are kept.
+    expect(out.map((d) => d.path)).toEqual(['specs/d00.md', 'specs/d01.md', 'specs/d02.md']);
+    expect(reads.length).toBeLessThanOrEqual(16);
+  });
+});
+
+function setupForBrief(files: Record<string, string | null>, attached: string[]) {
+  const docs = new CountingDocs(files);
+  const repo = {
+    findRepo: async () => repoRow,
+    attachedPathsForOwners: async () => attached,
+  } as unknown as ContextRepository;
+  const deps: ContextDeps = {
+    roots: ['specs', 'docs'],
+    docs,
+    tokenizer: { count: (text: string) => text.length },
+    readBudget: async () => 10_000,
+    enabledAgentIds: async () => ['a1'],
+    effectiveSkills: async () => [],
+    tokenCache: new Map(),
+    reindex: { jobKind: 'resync', enqueue: async () => ({ id: 'j', done: Promise.resolve() }), now: () => 0, starts: new Map(), pending: new Map() },
+    log: { info: () => undefined, warn: () => undefined },
+  };
+  return { svc: new ContextService(deps, repo), deps: deps as ContextDeps & { docs: CountingDocs } };
+}

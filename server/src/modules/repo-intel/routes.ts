@@ -15,7 +15,6 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { getContext } from '../_shared/context.js';
 import { IdParams } from '../_shared/schemas.js';
 import { createRepoIntelService } from './compose.js';
-import { RESYNC_JOB_KIND } from './constants.js';
 import type { IndexState } from './types.js';
 
 export default async function repoIntelRoutes(appBase: FastifyInstance) {
@@ -50,10 +49,7 @@ export default async function repoIntelRoutes(appBase: FastifyInstance) {
       // outcome shows up in `repo_index_state` once the worker runs.
       let jobId: string | null = null;
       try {
-        const job = await container.jobs.enqueue(workspaceId, RESYNC_JOB_KIND, {
-          repoId: req.params.id,
-        });
-        jobId = job.id;
+        jobId = await service.enqueueResync(workspaceId, req.params.id);
       } catch {
         // swallow — degraded path
       }

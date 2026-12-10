@@ -149,6 +149,24 @@ export class RepoIntelRepository {
     return row ?? null;
   }
 
+  /** Id of the newest queued/running job of `kind` for the repo (matched on `payload.repoId`). */
+  async activeJobId(workspaceId: string, repoId: string, kind: string): Promise<string | null> {
+    const [row] = await this.db
+      .select({ id: t.jobs.id })
+      .from(t.jobs)
+      .where(
+        and(
+          eq(t.jobs.workspaceId, workspaceId),
+          eq(t.jobs.kind, kind),
+          inArray(t.jobs.status, ['queued', 'running']),
+          sql`${t.jobs.payload}->>'repoId' = ${repoId}`,
+        ),
+      )
+      .orderBy(desc(t.jobs.scheduledAt))
+      .limit(1);
+    return row?.id ?? null;
+  }
+
   /** Record the last successful clone sync of a repo (time + HEAD sha). */
   async recordSync(repoId: string, sha: string, at: Date): Promise<void> {
     await this.db

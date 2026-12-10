@@ -1,6 +1,6 @@
 # Development Plan: Project Context reader + docs resync
 
-- Status: IN PROGRESS       <!-- DRAFT → APPROVED (by user) → IN PROGRESS → DONE / BLOCKED -->
+- Status: DONE       <!-- DRAFT → APPROVED (by user) → IN PROGRESS → DONE / BLOCKED -->
 - Revision: 1
 - Date: 2026-12-10
 - Modules: server | client
@@ -494,9 +494,10 @@ T1 → T8; T9 independent → T10 → T11 → T12 → T13
 ## Run state
 - Commit policy: per group and fix round
 - Base: 768fdbc5972a0f8361489bae9399509ded3b3b8c
-- Phase: implement
-- Round: 0 (max 2)
-- Groups: G1 ✅ 22c9df1 · G2 ⏳
+- Phase: fix
+- Round 1 start: cd6bec7
+- Round: 1 (max 2)
+- Groups: G1 ✅ 22c9df1 · G2 ✅ cd6bec7
 
 ## Implementation log
 <!-- filled by implementer -->
@@ -513,3 +514,24 @@ T1 → T8; T9 independent → T10 → T11 → T12 → T13
 - T11 ✅ 2026-12-10 — files: ContextReader/_components/ReadingPane/{ReadingPane,styles,constants,index}, _components/{ReaderTabs,PaneToolbar,DraftEditor}/ + tests; verify: test ReadingPane → 9 passed
 - T12 ✅ 2026-12-10 — files: ContextReader/useDraftGuard.ts(+test), _components/DiscardConfirm/(+test), ContextReader.tsx; verify: test useDraftGuard/DiscardConfirm → passed; agent-check client → typecheck, lint, 335 passed, arch
 - T13 ✅ 2026-12-10 — files: client/README.md (Project Context section + route diagram); verify: agent-check client → green
+
+## Review round 1
+Sources: architecture-reviewer (0 findings, arch:check clean server + client) · /code-review medium (branch vs main — also covers the SPEC-04 PR Brief commits already on this branch).
+| ID | Source | Severity | Location | New? | Finding (short) | Decision | Status |
+|---|---|---|---|---|---|---|---|
+| R1-1 | /code-review | minor | server/src/modules/repo-intel/service.ts:196 | new (behaviour) | resync job now fails on any git sync error; POST /repos/:id/resync does not join an active job, so two concurrent resyncs can collide on .git/index.lock and the Context page shows a resync error | fix (user) | open |
+| R1-2 | /code-review | minor | server/src/modules/repo-intel/service.ts:177 | new | recordSync runs even when the index pass returns failed/degraded; comment says "finished its index pass" (AC-22 literal text is met: the job completes) | fix (user: comment only) | open |
+| R1-3 | /code-review | major | client/src/app/repos/[repoId]/pulls/[number]/page.tsx:167 | pre-existing (SPEC-04) | brief built right after a push shows as stale: list head_sha lags detail_head_sha | fix (user) | open |
+| R1-4 | /code-review | minor | server/src/adapters/docs/index.ts:24 | pre-existing (6492ebf/earlier) | FS concurrency limiter can briefly exceed FS_CONCURRENCY | fix (user) | open |
+| R1-5 | /code-review | minor | client/src/components/run-cost/helpers.ts:24 | pre-existing (SPEC-04) | formatTokensCompact(999_600) → "1000K" instead of "1M" | fix (user) | open |
+| R1-6 | /code-review | minor | server/src/modules/brief/domain/budget.ts:43 | pre-existing (SPEC-04) | no total cap on attached docs read for a brief; fitBudget re-renders multi-MB docs per probe | fix (user) | open |
+
+
+## Implementation log — fix round 1
+- F1 (R1-1) ✅ 2026-12-10 — repo-intel/{repository,service,routes}.ts: `activeJobId` in repo-intel's own repository, `RepoIntelService.enqueueResync` joins a queued/running RESYNC job (workspace-scoped), route keeps the 202 shape; test/repo-intel-resync.test.ts "R1-1"; verify: test related → pass
+- F2 (R1-2) ✅ 2026-12-10 — repo-intel/service.ts: comment only (footer reports files on disk, not the index)
+- F3 (R1-3) ✅ 2026-12-10 — pulls/repository.ts `replaceDetail` also sets `headSha`; test/pulls-replace-detail.test.ts "R1-3"; verify: pass
+- F4 (R1-4) ✅ 2026-12-10 — adapters/docs/index.ts limiter hands the slot to the waiter (`createLimiter` exported); test/docs-source.test.ts "R1-4"; verify: pass
+- F5 (R1-5) ✅ 2026-12-10 — client run-cost/helpers.ts unit picked after rounding; helpers.test.ts "R1-5"; verify: pass
+- F6 (R1-6) ✅ 2026-12-10 — context/{constants,service}.ts `BRIEF_DOCS_MAX_CHARS` (256k) caps docs read by `resolveForBrief`; test/context-service.test.ts "R1-6"; verify: pass
+- Final: agent-check server → typecheck, 472 passed, arch; client → typecheck, lint, 336 passed, arch

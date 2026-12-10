@@ -9,7 +9,7 @@ import type {
   SpecFile,
 } from '@devdigest/shared';
 import { AppError, NotFoundError } from '../../platform/errors.js';
-import { REINDEX_THROTTLE_MS } from './constants.js';
+import { BRIEF_DOCS_MAX_CHARS, REINDEX_THROTTLE_MS } from './constants.js';
 import { applyBudget, decideReindex, docTypeFor, isContextDoc, resolveEffective, sumTokens, type OwnerDocs } from './domain.js';
 import { EMPTY_RUN_CONTEXT, groupAttachedTo, pathsOf, skillsWithPaths, type RunContextResult } from './helpers.js';
 import type { ContextRepository, OwnerInfo, RepoRow } from './repository.js';
@@ -322,11 +322,17 @@ export class ContextService {
         .filter((p) => isContextDoc(p, this.deps.roots))
         .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
       const out: { path: string; text: string }[] = [];
-      for (let i = 0; i < paths.length; i += READ_CONCURRENCY) {
+      let chars = 0;
+      for (let i = 0; i < paths.length && chars < BRIEF_DOCS_MAX_CHARS; i += READ_CONCURRENCY) {
         const batch = await Promise.all(
           paths.slice(i, i + READ_CONCURRENCY).map(async (path) => ({ path, text: await this.deps.docs.read(root, path) })),
         );
-        for (const d of batch) if (d.text !== null) out.push({ path: d.path, text: d.text });
+        for (const d of batch) {
+          if (d.text === null) continue;
+          if (chars >= BRIEF_DOCS_MAX_CHARS) break;
+          out.push({ path: d.path, text: d.text });
+          chars += d.text.length;
+        }
       }
       return out;
     } catch (err) {
