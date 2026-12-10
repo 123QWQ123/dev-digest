@@ -18,6 +18,7 @@ export function createContextService(
       docs: container.docs,
       tokenizer: container.tokenizer,
       readBudget: createProjectContextBudgetReader(container),
+      enabledAgentIds: async (workspaceId) => (await container.agentsRepo.listEnabled(workspaceId)).map((a) => a.id),
       effectiveSkills: async (agentId) =>
         (await container.agentsRepo.effectiveSkills(agentId)).map((l) => ({ id: l.skill.id, name: l.skill.name })),
       tokenCache,

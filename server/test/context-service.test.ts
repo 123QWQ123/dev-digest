@@ -40,6 +40,7 @@ function setup(files: Record<string, string | null>, budget = 10_000, tokenCache
     docs,
     tokenizer: { count: (text: string) => text.length },
     readBudget: async () => budget,
+    enabledAgentIds: async () => [],
     effectiveSkills: async () => [],
     tokenCache,
     log: { warn: () => undefined },

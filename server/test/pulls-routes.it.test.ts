@@ -138,6 +138,34 @@ d('pulls routes (Testcontainers pg)', () => {
     await app.close();
   });
 
+  it('AC-45/AC-46: 250 files persisted with detail_head_sha; a list sync moves head_sha only', async () => {
+    const files = Array.from({ length: 250 }, (_, i) => ({
+      path: `src/f${i}.ts`,
+      additions: 1,
+      deletions: 0,
+      patch: null,
+    }));
+    const gh = new MockGitHubClient({ detail: { files, files_count: 250 } });
+    const app = await buildApp({ config: config(), db: pg.handle.db, overrides: { github: gh } });
+    const { repo, pr } = await setupRepoAndPr(pg.handle.db, workspaceId);
+
+    const res = await app.inject({ method: 'GET', url: `/pulls/${pr.id}` });
+    expect(res.statusCode).toBe(200);
+    const rows = await pg.handle.db.select().from(t.prFiles).where(eq(t.prFiles.prId, pr.id));
+    expect(rows).toHaveLength(250);
+    const [afterDetail] = await pg.handle.db.select().from(t.pullRequests).where(eq(t.pullRequests.id, pr.id));
+    expect(afterDetail!.detailHeadSha).toBe('a1b2c3d4');
+
+    // list sync: GitHub's head moved on, the persisted files did not
+    await new PullsRepository(pg.handle.db).upsertFromGitHub(workspaceId, repo.id, [
+      { ...(await new MockGitHubClient().listPullRequests({ owner: 'acme', name: repo.name }))[0]!, number: 7, head_sha: 'newhead99' },
+    ]);
+    const [afterSync] = await pg.handle.db.select().from(t.pullRequests).where(eq(t.pullRequests.id, pr.id));
+    expect(afterSync!.headSha).toBe('newhead99');
+    expect(afterSync!.detailHeadSha).toBe('a1b2c3d4');
+    await app.close();
+  });
+
   it('GET /pulls/:id is 404 for an unknown PR', async () => {
     const app = await buildApp({ config: config(), db: pg.handle.db, overrides: { github: new MockGitHubClient() } });
     const res = await app.inject({ method: 'GET', url: '/pulls/00000000-0000-0000-0000-000000000000' });

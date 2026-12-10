@@ -55,6 +55,23 @@ export interface MockLLMOptions {
   structuredBySchema?: Record<string, unknown>;
   completionText?: string;
   embedding?: number[];
+  /**
+   * Simulates a slow completeStructured: awaited before the fixture is returned.
+   * An aborted `req.signal` rejects while parked (like a cancelled HTTP request).
+   */
+  gate?: Promise<void>;
+  /** Fixed delay (ms) before completeStructured answers; abortable like `gate`. */
+  delayMs?: number;
+}
+
+/** Resolves with `p`, or rejects with the abort reason as soon as `signal` aborts. */
+function abortable<T>(p: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return p;
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    signal.addEventListener('abort', onAbort, { once: true });
+    p.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
+  });
 }
 
 export class MockLLMProvider implements LLMProvider {
@@ -90,6 +107,13 @@ export class MockLLMProvider implements LLMProvider {
 
   async completeStructured<T>(req: StructuredRequest<T>): Promise<StructuredResult<T>> {
     this.calls.push({ method: 'completeStructured', req });
+    req.signal?.throwIfAborted();
+    if (this.opts.gate || this.opts.delayMs) {
+      await abortable(
+        this.opts.gate ?? new Promise<void>((r) => setTimeout(r, this.opts.delayMs)),
+        req.signal,
+      );
+    }
     const fixture = this.opts.structuredBySchema?.[req.schemaName] ?? this.opts.structured ?? {};
     const parsed = (req.schema as z.ZodType<T>).safeParse(fixture);
     if (!parsed.success) {

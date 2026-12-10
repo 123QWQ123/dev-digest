@@ -137,6 +137,21 @@ export class PullsRepository {
       .where(and(eq(t.pullRequests.workspaceId, workspaceId), inArray(t.prIntent.prId, prIds)));
   }
 
+  /**
+   * Brief generation spend per PR (SPEC-04): the server-only `cost_usd_total` kept inside
+   * `pr_brief.json` accumulates every generation; NULL when no cost is known. Workspace-scoped through the PR.
+   */
+  async listBriefCosts(
+    workspaceId: string,
+    prIds: string[],
+  ): Promise<{ prId: string; costUsd: number | null }[]> {
+    return this.db
+      .select({ prId: t.prBrief.prId, costUsd: sql<number | null>`(${t.prBrief.json}->>'cost_usd_total')::float8` })
+      .from(t.prBrief)
+      .innerJoin(t.pullRequests, eq(t.pullRequests.id, t.prBrief.prId))
+      .where(and(eq(t.pullRequests.workspaceId, workspaceId), inArray(t.prBrief.prId, prIds)));
+  }
+
   listFindingSeverities(reviewIds: string[]): Promise<{ reviewId: string; severity: string }[]> {
     return this.db
       .select({ reviewId: t.findings.reviewId, severity: t.findings.severity })
@@ -183,6 +198,8 @@ export class PullsRepository {
           additions: detail.additions,
           deletions: detail.deletions,
           filesCount: detail.files_count,
+          // The files above belong to this SHA; the list sync moves `head_sha` alone.
+          detailHeadSha: detail.head_sha,
         })
         .where(eq(t.pullRequests.id, prId));
     });
@@ -201,7 +218,7 @@ export class PullsRepository {
       author: pr.author,
       branch: pr.branch,
       base: pr.base,
-      head_sha: pr.headSha,
+      head_sha: pr.detailHeadSha ?? pr.headSha,
       additions: pr.additions,
       deletions: pr.deletions,
       files_count: pr.filesCount,

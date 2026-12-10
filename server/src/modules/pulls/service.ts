@@ -100,7 +100,7 @@ export class PullsService {
 
   /**
    * SCORE = the PR's latest review. FINDINGS = the latest review round (newest
-   * review of EVERY agent, severities summed). COST = total spend over every run plus intent derivations.
+   * review of EVERY agent, severities summed). COST = total spend over every run plus intent derivations and brief generations.
    * Computed on read; the list is small, so IN-queries + pure grouping are cheap.
    */
   private async withRollups(workspaceId: string, rows: PullRow[]): Promise<PrMeta[]> {
@@ -110,10 +110,11 @@ export class PullsService {
     let rounds = new Map<string, { reviewIds: string[]; counts: SeverityCounts }>();
     let costByPr = new Map<string, number | null>();
     if (prIds.length > 0) {
-      const [reviewRows, runRows, intentRows] = await Promise.all([
+      const [reviewRows, runRows, intentRows, briefRows] = await Promise.all([
         store.listReviewScores(prIds),
         store.listRunCosts(workspaceId, prIds),
         store.listIntentCosts(workspaceId, prIds),
+        store.listBriefCosts(workspaceId, prIds),
       ]);
       latestScore = latestScorePerPr(reviewRows);
       const roundIds = latestReviewPerAgent(reviewRows);
@@ -121,7 +122,7 @@ export class PullsService {
       if (allRoundIds.length > 0) {
         rounds = roundSeverities(roundIds, await store.listFindingSeverities(allRoundIds));
       }
-      costByPr = totalPrCost([...runRows, ...intentRows]);
+      costByPr = totalPrCost([...runRows, ...intentRows, ...briefRows]);
     }
 
     const now = Date.now();

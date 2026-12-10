@@ -134,6 +134,13 @@
       "when": 1796840600308,
       "tag": "0018_odd_meteorite",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796893336817,
+      "tag": "0019_simple_landau",
+      "breakpoints": true
     }
   ]
 }

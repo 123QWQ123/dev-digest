@@ -29,6 +29,8 @@ export interface ContextDeps {
   readBudget: (workspaceId: string) => Promise<number>;
   /** Skills that reach the agent's prompt (link enabled AND skill enabled), in order. */
   effectiveSkills: (agentId: string) => Promise<{ id: string; name: string }[]>;
+  /** Ids of the workspace's enabled agents. */
+  enabledAgentIds: (workspaceId: string) => Promise<string[]>;
   /** `null` = the file is unreadable (> 2 MB, not UTF-8, binary). */
   tokenCache: Map<string, number | null>;
   log: ContextLogger;
@@ -183,6 +185,37 @@ export class ContextService {
     } catch (err) {
       this.deps.log.warn({ err }, 'project context resolution failed');
       return { ...EMPTY_RUN_CONTEXT, error: err instanceof Error ? err.message : String(err) };
+    }
+  }
+
+  /**
+   * Documents for a PR brief: attachments of every enabled agent and of each one's effective skills,
+   * deduped, in path order. No review budget (the brief has its own token budget). Reads are batched
+   * to bound memory. Never throws: any failure yields `[]` so the brief is generated without documents.
+   */
+  async resolveForBrief(workspaceId: string, repoId: string): Promise<{ path: string; text: string }[]> {
+    try {
+      const repo = await this.repo.findRepo(workspaceId, repoId);
+      if (!repo?.clonePath) return [];
+      const root = repo.clonePath;
+      const agentIds = await this.deps.enabledAgentIds(workspaceId);
+      const skillIds = [
+        ...new Set((await Promise.all(agentIds.map((id) => this.deps.effectiveSkills(id)))).flat().map((s) => s.id)),
+      ];
+      const paths = (await this.repo.attachedPathsForOwners(workspaceId, repoId, agentIds, skillIds))
+        .filter((p) => isContextDoc(p, this.deps.roots))
+        .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+      const out: { path: string; text: string }[] = [];
+      for (let i = 0; i < paths.length; i += READ_CONCURRENCY) {
+        const batch = await Promise.all(
+          paths.slice(i, i + READ_CONCURRENCY).map(async (path) => ({ path, text: await this.deps.docs.read(root, path) })),
+        );
+        for (const d of batch) if (d.text !== null) out.push({ path: d.path, text: d.text });
+      }
+      return out;
+    } catch (err) {
+      this.deps.log.warn({ err }, 'brief documents resolution failed');
+      return [];
     }
   }
 

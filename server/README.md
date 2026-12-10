@@ -70,6 +70,7 @@ flowchart TB
     intent["intent (M3)<br/>GET · POST /pulls/:id/intent"]
     smartDiff["smart-diff (M3)<br/>GET /pulls/:id/smart-diff"]
     blast["blast (M4)<br/>GET /pulls/:id/blast · /history"]
+    brief["brief (SPEC-04)<br/>GET · POST /pulls/:id/brief"]
   end
   subgraph Review["Review & runs"]
     reviews["reviews<br/>/pulls/:id/review · /reviews · /findings/:id/(accept|dismiss)<br/>/runs/:id/(events|trace)"]
@@ -105,6 +106,23 @@ flowchart TB
 (no API key for the `review_intent` provider); `502` the classifier call failed.
 Rate limit: 10 requests per minute on `POST` (each call can be an LLM request).
 Without `force`, a stored intent for the current `head_sha` is returned as is.
+
+### Brief routes (SPEC-04)
+
+`modules/brief/routes.ts`; behaviour in [`specs/2026-12-09-pr-brief.md`](../specs/2026-12-09-pr-brief.md).
+
+| Route | Body | Response |
+|-------|------|----------|
+| `GET /pulls/:id/brief` | — | `PrBriefRecord` or `null` when never generated (never calls the model) |
+| `POST /pulls/:id/brief` | none | `PrBriefRecord` (synchronous: one bounded `risk_brief` model call, replaces the stored brief) |
+
+`POST` errors: `404` unknown PR (or of another workspace); `409` `brief_in_progress` (top-level
+`code`; one generation per PR at a time); `422` `llm_key_missing` (no key for the `risk_brief`
+provider) or `brief_input_too_large` (input over 8 000 tokens after all trim steps; model not called,
+stored brief kept); `429` rate limit (10 requests per minute per client across all PRs);
+`502` `brief_generation_failed` (fixed message, no `details` — provider text and raw output never
+reach the response or the logs). The stored brief carries the head SHA of the persisted PR detail
+snapshot (`pull_requests.detail_head_sha`), not the list-sync head.
 
 ### Smart Diff route (M3)
 

@@ -145,6 +145,25 @@ export class ContextRepository {
       .orderBy(asc(t.projectContextAttachments.position));
   }
 
+  /** Distinct attached paths of a set of agents and skills for the repo (one query). */
+  async attachedPathsForOwners(
+    workspaceId: string,
+    repoId: string,
+    agentIds: string[],
+    skillIds: string[],
+  ): Promise<string[]> {
+    const a = t.projectContextAttachments;
+    const conds = [];
+    if (agentIds.length > 0) conds.push(inArray(a.agentId, agentIds));
+    if (skillIds.length > 0) conds.push(inArray(a.skillId, skillIds));
+    if (conds.length === 0) return [];
+    const rows = await this.db
+      .selectDistinct({ path: a.path })
+      .from(a)
+      .where(and(eq(a.workspaceId, workspaceId), eq(a.repoId, repoId), or(...conds)));
+    return rows.map((r) => r.path);
+  }
+
   /** Every (path, owner) attachment of the repo with the owner's name. */
   async attachedTo(workspaceId: string, repoId: string): Promise<AttachedToRow[]> {
     const a = t.projectContextAttachments;
