@@ -89,7 +89,8 @@ For each item, gather evidence before deciding:
 Map every changed and untracked file in the diff (`git diff --name-only <base>`,
 `git status --short`) to a plan item. Files with no matching item go to "Outside plan (extra)"
 without any quality judgement. The plan file's own Status / Implementation log / Run state / Review round / Follow-ups / Run
-summary changes and docs
+summary changes, the run file `docs/plans/<plan-name>.run.md` (where `/run-plan` keeps those sections and the
+implementation logs — read the logs there when it exists) and docs
 written by doc-writer are expected, not extra.
 
 ## Final report
