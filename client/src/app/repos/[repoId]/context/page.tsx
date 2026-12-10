@@ -1,4 +1,4 @@
-/* Project Context — /repos/:repoId/context. Read-only catalog of the repo's
+/* Project Context — /repos/:repoId/context. Two-pane reader of the repo's
    specs / docs / insights markdown, and which agents and skills attach each one. */
 "use client";
 
@@ -8,7 +8,7 @@ import { useTranslations } from "next-intl";
 import { AppShell } from "@/components/app-shell";
 import { RepoNotFound } from "@/components/repo-not-found";
 import { useRepoNotFound } from "@/lib/repo-context";
-import { ContextCatalog } from "./_components/ContextCatalog";
+import { ContextReader } from "./_components/ContextReader";
 
 export default function ProjectContextPage() {
   const t = useTranslations("context.page");
@@ -17,7 +17,7 @@ export default function ProjectContextPage() {
 
   return (
     <AppShell crumb={[{ label: t("crumb") }]}>
-      {repoNotFound ? <RepoNotFound /> : <ContextCatalog repoId={repoId} />}
+      {repoNotFound ? <RepoNotFound /> : <ContextReader repoId={repoId} />}
     </AppShell>
   );
 }

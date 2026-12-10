@@ -36,6 +36,9 @@ export type {
   ContextAttachmentSet,
   ProjectContextEntry,
   ProjectContextStatus,
+  ContextSyncState,
+  ContextSyncJob,
+  ContextReindexResponse,
 } from "@devdigest/shared";
 
 export type { Review, Finding, Severity, Verdict } from "@devdigest/shared";

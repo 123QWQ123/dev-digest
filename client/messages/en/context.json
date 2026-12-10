@@ -45,5 +45,27 @@
     "serializesAs": "Serializes as",
     "serializesHeading": "## Project context",
     "noneAttached": "Nothing attached yet."
+  },
+  "reader": {
+    "panelLabel": "Documents",
+    "tabsLabel": "Document view",
+    "tabPreview": "Preview",
+    "tabEdit": "Edit",
+    "notFound": "This document is not in the list any more. Pick another one or resync.",
+    "loadFailed": "Couldn’t load this document. Try again.",
+    "resync": "Resync",
+    "resyncing": "Resyncing…",
+    "resyncError": "Couldn’t resync the documents. The list shows the last synced state. Try again.",
+    "resyncThrottled": "Synced moments ago. Try again in {seconds} s.",
+    "attachedTo": "Attached to",
+    "editLabel": "Draft text",
+    "draftNotice": "Draft only. Changes are not saved anywhere and are lost when you switch documents, resync or reload.",
+    "unsavedDraft": "Unsaved draft",
+    "discardDraft": "Discard draft",
+    "discardConfirm": "Discard your unsaved draft?",
+    "discard": "Discard",
+    "keepEditing": "Keep editing",
+    "refreshed": "Refreshed {when} · {sha}",
+    "refreshedUnknown": "Refreshed: unknown, resync to update"
   }
 }

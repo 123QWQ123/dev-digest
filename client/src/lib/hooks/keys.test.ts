@@ -25,6 +25,9 @@ describe("queryKeys", () => {
     expect(queryKeys.prBlast("p1")).toEqual(["pr-blast", "p1"]);
     expect(queryKeys.prHistory("p1")).toEqual(["pr-history", "p1"]);
     expect(queryKeys.prSmartDiff("p1")).toEqual(["pr-smart-diff", "p1"]);
+    expect(queryKeys.contextFilesAll("r1")).toEqual(["context-file", "r1"]);
+    expect(queryKeys.contextFile("r1", "specs/a.md")).toEqual(["context-file", "r1", "specs/a.md"]);
+    expect(queryKeys.contextSync("r1")).toEqual(["context-sync", "r1"]);
     expect(queryKeys.prBrief("p1")).toEqual(["pr-brief", "p1"]);
   });
 

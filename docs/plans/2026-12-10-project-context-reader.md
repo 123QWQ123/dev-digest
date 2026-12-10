@@ -496,7 +496,7 @@ T1 → T8; T9 independent → T10 → T11 → T12 → T13
 - Base: 768fdbc5972a0f8361489bae9399509ded3b3b8c
 - Phase: implement
 - Round: 0 (max 2)
-- Groups: G1 ⏳ · G2 ⏳
+- Groups: G1 ✅ 22c9df1 · G2 ⏳
 
 ## Implementation log
 <!-- filled by implementer -->
@@ -507,3 +507,9 @@ T1 → T8; T9 independent → T10 → T11 → T12 → T13
 - T5 ✅ 2026-12-10 — files: context/{service,compose,routes,index}.ts, test/context-service.test.ts, test/context.it.test.ts; verify: unit 11 passed; context.it 26 passed (Docker)
 - T6 ✅ 2026-12-10 — files: platform/jobs.ts, db/job-store.ts, app.ts, test/jobs-runner.test.ts; verify: test → 4 passed
 - T7 ✅ 2026-12-10 — files: server/README.md, context/README.md; verify: agent-check server → typecheck, 467 passed, arch
+- T8 ✅ 2026-12-10 — files: client/src/lib/hooks/{keys,keys.test,context,context.test,core,index}.ts(x), lib/types.ts (re-export ContextSyncState/ContextSyncJob/ContextReindexResponse); verify: test context.test.tsx → 8 passed, keys.test → 4 passed
+- T9 ✅ 2026-12-10 — files: client/messages/en/context.json (`reader.*`; no `retry` key: ErrorState carries its own Retry; `preview.button*` kept, AttachRow uses them); verify: client typecheck → pass
+- T10 ✅ 2026-12-10 — files: context/page.tsx, _components/ContextReader/{ContextReader.tsx,index.ts,styles.ts,constants.ts,helpers.ts,useSelectedPath.ts, tests}, _components/{DocPanel,ReaderFooter,ResyncControl}/, ContextCatalog deleted; verify: test ContextReader/DocPanel/ReaderFooter/helpers → 41 passed
+- T11 ✅ 2026-12-10 — files: ContextReader/_components/ReadingPane/{ReadingPane,styles,constants,index}, _components/{ReaderTabs,PaneToolbar,DraftEditor}/ + tests; verify: test ReadingPane → 9 passed
+- T12 ✅ 2026-12-10 — files: ContextReader/useDraftGuard.ts(+test), _components/DiscardConfirm/(+test), ContextReader.tsx; verify: test useDraftGuard/DiscardConfirm → passed; agent-check client → typecheck, lint, 335 passed, arch
+- T13 ✅ 2026-12-10 — files: client/README.md (Project Context section + route diagram); verify: agent-check client → green

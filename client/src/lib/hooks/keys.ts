@@ -13,6 +13,9 @@ export const queryKeys = {
   pull: (prId: Id) => ["pull", prId] as const,
   context: (repoId: Id) => ["context", repoId] as const,
   contextFile: (repoId: Id, path: Id) => ["context-file", repoId, path] as const,
+  /** Prefix matching every cached document text of a repo (a resync can change them all). */
+  contextFilesAll: (repoId: Id) => ["context-file", repoId] as const,
+  contextSync: (repoId: Id) => ["context-sync", repoId] as const,
   contextAttachments: (repoId: Id, kind: Id, ownerId: Id) => ["context-attachments", repoId, kind, ownerId] as const,
   /** Prefix matching every owner's attachment set for a repo (effective sets cross owners). */
   contextAttachmentsAll: (repoId: Id) => ["context-attachments", repoId] as const,
