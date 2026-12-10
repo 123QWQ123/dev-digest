@@ -45,12 +45,17 @@ Run it in the background. It can take minutes. Each failure becomes an unsuppres
 
 ### 3. One subagent per skill with `toReview` files
 Launch them in parallel (at most ~5 at a time, the rest in the next wave) with the Agent tool,
-`subagent_type: general-purpose`. Skip skills whose `toReview` is empty. Prompt template, filled
-from run.json:
+`subagent_type: general-purpose`. Skip skills whose `toReview` is empty. Before launching, per skill:
+`grep '^## ' <skillMd>` → the rule index, and `ls` its `references/` → pick only the references whose
+topic the `toReview` files touch (e.g. no `testing.md` for a diff without tests). Prompt template,
+filled from run.json:
 
 ```
 You are reviewing a diff strictly through the lens of ONE skill: <skill>.
-1. Read <skills.<skill>.skillMd> and only the references it points to that are relevant to these files.
+Rule index of the skill (its ## headings): <rule index>
+Files and the references relevant to them: <file → reference paths, or "none">
+1. Read <skills.<skill>.skillMd>, then ONLY the reference files listed above. Do not open other
+   references "to be safe"; if a changed line needs one that is not listed, read just that one.
 2. Read .claude/skills/pr-self-review/references/severity-rubric.md and finding-schema.md.
 3. Get the changes: git diff <base> <tree_sha> -- <toReview files…>
    (base and tree_sha are commit/tree SHAs; the tree includes uncommitted and untracked work).

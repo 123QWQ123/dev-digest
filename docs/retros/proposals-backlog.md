@@ -23,18 +23,18 @@ Status per item: `proposed` → `applied (<commit>)` / `rejected (<reason>)`. Ed
 
 | # | Proposal | Target | Evidence | Status |
 |---|---|---|---|---|
-| 9 | Planner fixes in the plan: timeout / pagination / cancellation design for external I/O, and a clock seam (injected `now()` / fake timers) as a task for time-dependent ACs | `implementation-planner.md` | SPEC-04: octokit deadline oscillation R2-1 → R3-1; AC-34 partial | applied (group B commit) |
-| 10 | Planner: for optimistic UI / concurrent saves pick the simplest strategy up front (serialize per owner + refetch on failure); every spec edge case maps to a task or test | `implementation-planner.md` | SPEC-01: optimistic save took 3 iterations | applied (group B commit) |
-| 11 | Spec-creator: ask the user for a prototype / design link per screen (and check `docs/designs/`) before writing "no design exists"; list every visible element of each mockup and map it to an AC or non-goal; cross-check its own recommended answers; propose a split when AC > 15 | `spec-creator.md` | SPEC-05 missed the N6 prototype (6 visual diffs); SPEC-01 missed the footer (AC-22) | applied (group B commit) |
-| 12 | Every form backed by a query defines loading and error states and cannot submit before the data loaded | `.claude/skills/ux-states-a11y/SKILL.md`, `implementer.md` | SPEC-01: Settings Save overwrote the budget while loading | applied (group B commit) |
+| 9 | Planner fixes in the plan: timeout / pagination / cancellation design for external I/O, and a clock seam (injected `now()` / fake timers) as a task for time-dependent ACs | `implementation-planner.md` | SPEC-04: octokit deadline oscillation R2-1 → R3-1; AC-34 partial | applied (b596312) |
+| 10 | Planner: for optimistic UI / concurrent saves pick the simplest strategy up front (serialize per owner + refetch on failure); every spec edge case maps to a task or test | `implementation-planner.md` | SPEC-01: optimistic save took 3 iterations | applied (b596312) |
+| 11 | Spec-creator: ask the user for a prototype / design link per screen (and check `docs/designs/`) before writing "no design exists"; list every visible element of each mockup and map it to an AC or non-goal; cross-check its own recommended answers; propose a split when AC > 15 | `spec-creator.md` | SPEC-05 missed the N6 prototype (6 visual diffs); SPEC-01 missed the footer (AC-22) | applied (b596312) |
+| 12 | Every form backed by a query defines loading and error states and cannot submit before the data loaded | `.claude/skills/ux-states-a11y/SKILL.md`, `implementer.md` | SPEC-01: Settings Save overwrote the budget while loading | applied (b596312) |
 
 ## C. `/pr-self-review` — `.claude/skills/pr-self-review/`
 
 | # | Proposal | Target | Evidence | Status |
 |---|---|---|---|---|
-| 13 ★ | Add `workflow-retro` to `notReviewSkills` | `routing.json` | warning on every collect | proposed |
-| 14 | Project overrides for recurring false positives: `s.*` style objects, AC-named tests beyond "1–3 per component", index in keys of static sorted lists | the two skill files or `.pr-self-review-ignore.json` (with reasons) | dozens of such majors in PR #13 / #14 bodies | proposed |
-| 15 | Haiku reviewers get the per-skill file list and a short rule summary in the prompt, so each does not re-read all references cold | `SKILL.md` step 3 | typescript-expert 1.16 M, security 1.1 M per review | proposed |
+| 13 ★ | Add `workflow-retro` to `notReviewSkills` | `routing.json` | warning on every collect | applied (group C commit) |
+| 14 | Project overrides for recurring false positives: `s.*` style objects, AC-named tests beyond "1–3 per component", index in keys of static sorted lists | the two skill files or `.pr-self-review-ignore.json` (with reasons) | dozens of such majors in PR #13 / #14 bodies | applied (group C commit) |
+| 15 | Haiku reviewers get the per-skill file list and a short rule summary in the prompt, so each does not re-read all references cold | `SKILL.md` step 3 | typescript-expert 1.16 M, security 1.1 M per review | applied (group C commit) |
 
 ## D. Scripts
 

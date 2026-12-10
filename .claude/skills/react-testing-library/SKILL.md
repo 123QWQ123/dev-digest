@@ -601,3 +601,9 @@ vi.useRealTimers(); // restore in afterEach
 | `act()` wrapping RTL calls | RTL handles `act()` internally |
 | Mocking Axios/fetch directly | Use MSW for network-level mocking |
 | Testing every prop combination | Test the meaningful user-facing differences only |
+
+## Project overrides (DevDigest)
+
+- SDD acceptance tests are named after the spec's AC (`it('AC-3: …')`) and one test per AC is
+  required (implementer agent, `/run-plan`). More than "1-3 tests per component" because each AC has its own
+  test is not a finding; flag only tests that assert implementation details or duplicate another AC test.
