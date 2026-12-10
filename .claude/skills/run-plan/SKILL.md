@@ -19,8 +19,8 @@ Prompts: [references/prompts.md](references/prompts.md). Review-round format and
 
 **Cost.** `/code-review` runs on this session's model: run `/run-plan` in a Sonnet session
 (`/model sonnet`); orchestration does not need Opus — R0 step 0 asks before a run starts on Opus.
-Agents use their own models (implementer, architecture-reviewer, plan-verifier: Sonnet). `test-writer` is not used here for now; the
-implementer writes the AC tests spec-first.
+Agents use their own models (implementer, architecture-reviewer, plan-verifier: Sonnet).
+`test-writer` is not used here for now; the implementer writes the AC tests spec-first.
 
 ## Arguments
 

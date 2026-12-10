@@ -46,6 +46,7 @@ Status (second reopen → stop, see SKILL.md R5).
 | changes WHAT the feature does (AC wrong or missing) | **spec** → pause; the user updates the spec (spec-creator, update mode) and re-plans (implementation-planner revision), then `/run-plan --resume` |
 | duplicates across sources (same file:line, same problem) | one row; list both sources |
 | implementer declined with a reason | show the user: accept the decline (→ closed as won't fix) / insist (→ next round with the user's decision) |
+| closed as won't fix, but about data consistency (two sources of truth, race, stale state) | also → Follow-ups as a follow-up spec candidate; never fixed inside another feature's later run |
 
 Severity follows `.claude/skills/pr-self-review/references/severity-rubric.md` for every source;
 map `/code-review` levels onto it (correctness bug that breaks an AC → critical; otherwise major

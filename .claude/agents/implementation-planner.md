@@ -153,8 +153,9 @@ main session records the choice in the plan.
    - mcp-server never imports `@devdigest/shared` or the DB; a changed route it reads means
      updating `mcp-server/src/contracts/api.ts`.
    **Design decisions the plan fixes, not the implementer** (fix rounds chasing them oscillate):
-   - every external I/O call (GitHub / octokit, LLM, git, large file reads): the timeout, pagination
-     and cancellation behaviour, written in the task;
+   - every external I/O call (GitHub / octokit, LLM, git, large file reads): written in the task —
+     the per-request abort (timeout), the overall deadline across pages / retries, the pagination
+     limit, and what the user gets when the deadline expires (partial result, error, retry);
    - an AC that depends on time (deadline, TTL, staleness, retry backoff): a task that adds a clock
      seam (injected `now()` or fake timers) before the task that uses it;
    - optimistic UI or concurrent saves: the simplest strategy up front — serialize writes per owner
