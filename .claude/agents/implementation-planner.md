@@ -152,8 +152,16 @@ main session records the choice in the plan.
      server/client, npm in reviewer-core/e2e/mcp-server).
    - mcp-server never imports `@devdigest/shared` or the DB; a changed route it reads means
      updating `mcp-server/src/contracts/api.ts`.
+   **Design decisions the plan fixes, not the implementer** (fix rounds chasing them oscillate):
+   - every external I/O call (GitHub / octokit, LLM, git, large file reads): the timeout, pagination
+     and cancellation behaviour, written in the task;
+   - an AC that depends on time (deadline, TTL, staleness, retry backoff): a task that adds a clock
+     seam (injected `now()` or fake timers) before the task that uses it;
+   - optimistic UI or concurrent saves: the simplest strategy up front — serialize writes per owner
+     (one in flight per entity) and refetch on failure — unless an AC demands more.
 6. **Trace every AC.** Every task names the AC-IDs it implements; every AC-ID is covered by at
-   least one task and by at least one test in the test plan. An AC that needs no code (already true)
+   least one task and by at least one test in the test plan. Every edge case listed in the spec maps
+   to a task or a test case too (name it in the coverage table). An AC that needs no code (already true)
    still gets a row in the coverage table, with `path:line` evidence. Never invent requirements: a
    task that serves no AC is either a technical enabler (say which AC it enables) or out of scope.
 7. **Size the work.** Small tasks (≈ one concern, a few files) with explicit order. Mark anything

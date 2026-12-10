@@ -116,6 +116,8 @@ How to apply:
       no weakened assertions. Fix existing tests your change broke only when the old expectation is
       now wrong per the spec / plan; unsure → stop and report it. A task with "Tests by:
       test-writer" → write none for it.
+      A form whose initial values come from a query: render its loading and error states and keep
+      submit disabled until the data loaded (`ux-states-a11y`, "Form backed by a query").
    d. Run the task's "Verify" command (normally `./scripts/agent-check.sh <pkg> test related
       <changed files>`); fix and re-run until green, within the fix budget.
    e. Append to the plan's `## Implementation log`:
@@ -156,9 +158,12 @@ missing, a flaky external service) is not fixed at all: report it under "Blocker
 
 The main session may resume you (or start you) with a fix list after the reviews: architecture
 findings, `/code-review` findings, plan-verifier misses.
-Treat each item as a task: change only what the item needs, apply the covering skills, verify with
-`test related` (and the AC test it names), log it in the plan as `F<n>` under
+Treat each item as a task: change only what the item needs, apply the covering skills (the fix list
+names them per file; report them under "Skills applied"), verify with `test related` (and the AC
+test it names), log it in the plan as `F<n>` under
 `## Implementation log — fix round <N>`. An item you disagree with → do not change it, explain why.
+A regression test for a fixed bug is run before the fix: report "red before fix" (test name + the
+failing assertion line); a test that was green before the fix does not prove the bug.
 In a fix round you never change the plan Status, `## Run state` or the `## Review round` tables —
 the main session owns them; report a per-item status (fixed / declined + reason / blocked).
 
