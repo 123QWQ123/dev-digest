@@ -7,7 +7,7 @@ import type {
   StructuredRequest,
   StructuredResult,
 } from '@devdigest/shared';
-import { withRetry, withTimeout } from '../../platform/resilience.js';
+import { isTransient, withRetry, withTimeout } from '../../platform/resilience.js';
 import { toJsonSchema, parseWithRepair } from '../../platform/structured.js';
 import { estimateCost, staticPricing } from './pricing.js';
 import { ExternalServiceError } from '../../platform/errors.js';
@@ -94,19 +94,28 @@ export class OpenAIProvider implements LLMProvider {
     let lastRaw = '';
 
     for (let attempt = 1; attempt <= maxRetries + 1; attempt++) {
-      const res = await withRetry(() =>
-        withTimeout(
-          this.client.chat.completions.create({
-            model: req.model,
-            messages,
-            ...tuningParams(req.model, req.temperature, req.maxTokens),
-            response_format: {
-              type: 'json_schema',
-              json_schema: { name: req.schemaName, schema: jsonSchema.schema, strict: true },
-            },
-          }),
-          req.timeoutMs ?? DEFAULT_TIMEOUT,
-        ),
+      req.signal?.throwIfAborted();
+      const res = await withRetry(
+        () => {
+          // An abort (deadline, caller cancel) must not start another request.
+          req.signal?.throwIfAborted();
+          return withTimeout(
+            this.client.chat.completions.create(
+              {
+                model: req.model,
+                messages,
+                ...tuningParams(req.model, req.temperature, req.maxTokens),
+                response_format: {
+                  type: 'json_schema',
+                  json_schema: { name: req.schemaName, schema: jsonSchema.schema, strict: true },
+                },
+              },
+              req.signal ? { signal: req.signal } : undefined,
+            ),
+            req.timeoutMs ?? DEFAULT_TIMEOUT,
+          );
+        },
+        { isRetryable: (err) => !req.signal?.aborted && isTransient(err) },
       );
       lastRaw = res.choices?.[0]?.message?.content ?? '';
       tokensIn += res.usage?.prompt_tokens ?? 0;

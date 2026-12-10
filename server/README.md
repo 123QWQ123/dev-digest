@@ -70,6 +70,7 @@ flowchart TB
     intent["intent (M3)<br/>GET · POST /pulls/:id/intent"]
     smartDiff["smart-diff (M3)<br/>GET /pulls/:id/smart-diff"]
     blast["blast (M4)<br/>GET /pulls/:id/blast · /history"]
+    brief["brief (SPEC-04)<br/>GET · POST /pulls/:id/brief"]
   end
   subgraph Review["Review & runs"]
     reviews["reviews<br/>/pulls/:id/review · /reviews · /findings/:id/(accept|dismiss)<br/>/runs/:id/(events|trace)"]
@@ -82,6 +83,7 @@ flowchart TB
   end
   subgraph Intel["Repo intelligence"]
     repoIntel["repo-intel<br/>/repos/:id/index-state · /resync"]
+    context["context<br/>/repos/:id/context(/file) · /context/attachments/:kind/:ownerId"]
   end
   subgraph Platform["Platform"]
     settings["settings<br/>/settings · /providers"]
@@ -104,6 +106,23 @@ flowchart TB
 (no API key for the `review_intent` provider); `502` the classifier call failed.
 Rate limit: 10 requests per minute on `POST` (each call can be an LLM request).
 Without `force`, a stored intent for the current `head_sha` is returned as is.
+
+### Brief routes (SPEC-04)
+
+`modules/brief/routes.ts`; behaviour in [`specs/2026-12-09-pr-brief.md`](../specs/2026-12-09-pr-brief.md).
+
+| Route | Body | Response |
+|-------|------|----------|
+| `GET /pulls/:id/brief` | — | `PrBriefRecord` or `null` when never generated (never calls the model) |
+| `POST /pulls/:id/brief` | none | `PrBriefRecord` (synchronous: one bounded `risk_brief` model call, replaces the stored brief) |
+
+`POST` errors: `404` unknown PR (or of another workspace); `409` `brief_in_progress` (top-level
+`code`; one generation per PR at a time); `422` `llm_key_missing` (no key for the `risk_brief`
+provider) or `brief_input_too_large` (input over 8 000 tokens after all trim steps; model not called,
+stored brief kept); `429` rate limit (10 requests per minute per client across all PRs);
+`502` `brief_generation_failed` (fixed message, no `details` — provider text and raw output never
+reach the response or the logs). The stored brief carries the head SHA of the persisted PR detail
+snapshot (`pull_requests.detail_head_sha`), not the list-sync head.
 
 ### Smart Diff route (M3)
 
@@ -132,6 +151,26 @@ access. `/history` needs a GitHub token (without one: `status: "unavailable"`, `
 for 10 minutes per `(pr, head_sha)` and rate-limited to 30 requests per minute. The MCP tool `get_blast_radius`
 returns the same `/blast` map.
 
+### Project context routes
+
+`modules/context/routes.ts`; internals, run-time flow and security notes in
+[`modules/context/README.md`](./src/modules/context/README.md); behaviour in
+[`specs/2026-12-09-project-context.md`](../specs/2026-12-09-project-context.md).
+
+| Route | Body | Response |
+|-------|------|----------|
+| `GET /repos/:id/context` | — | `SpecFile[]`: path, size, tokens, type, `attached_to` (no content) |
+| `GET /repos/:id/context/file?path=` | — | `SpecFile` with `content` (full text) |
+| `GET /repos/:id/context/attachments/:kind/:ownerId` | — | `ContextAttachmentSet`: `items`, `total_tokens`, `budget`, `effective` (what a run would inject) |
+| `PUT /repos/:id/context/attachments/:kind/:ownerId` | `{ paths: string[] }` (max 1000, array order = order) | `ContextAttachmentSet` (replaces the set) |
+
+`:kind` is `agent` or `skill`. Errors: `404` unknown repo, agent or skill; `422` `repo_not_cloned`,
+`clone_unreadable`, `file_unreadable`; `400` `invalid_path` (path not a project document, or a
+duplicate in `PUT`). Contracts: `src/vendor/shared/contracts/platform.ts`.
+
+Settings key `project_context_budget` (via `GET/PUT /settings`): token budget for attached documents
+injected into a review, integer 0-100 000, default 8000, `0` injects none.
+
 ## Environment
 
 `server/.env` (copied from `.env.example`):
@@ -145,6 +184,7 @@ returns the same `/blast` map.
 | `EMBEDDINGS_ENABLED` | `false` | memory/RAG embeddings (OpenAI); off → **zero** OpenAI calls |
 | `REPO_INTEL_ENABLED` | `true` | repo skeleton + callers in the prompt; `false` → ripgrep-only |
 | `DEVDIGEST_CLONE_DIR` | `./clones` | imported-repo checkouts (git-ignored) |
+| `PROJECT_CONTEXT_ROOTS` | `specs,docs,insights` | Project Context: folder names (comma-separated, names not paths) searched for markdown at any depth; a value containing `/` or `\` fails startup |
 | `LOG_LEVEL` | `info` (`silent` in test) | pino level |
 | `NODE_ENV` | `development` | `test` → silent logs + global rate-limit disabled |
 

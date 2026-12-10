@@ -17,11 +17,15 @@ export {
   wrapUntrusted,
   formatSkill,
   type PromptParts,
+  type ProjectContextDoc,
   type AssembledPrompt,
 } from './prompt.js';
 
 // Intent layer: classifier prompt/schema, diff outline, confidence (pure).
 export * from './intent/index.js';
+
+// PR brief: prompt + output schema (pure).
+export * from './brief/index.js';
 
 // Citation grounding — the mandatory mechanical gate for diff findings.
 // Unified-diff parsing (pure; the server's git adapter, mocks and diff loader all use it).

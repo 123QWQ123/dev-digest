@@ -1,0 +1,131 @@
+import { describe, it, expect } from 'vitest';
+import { ContextService, type ContextDeps } from '../src/modules/context/service.js';
+import type { ContextRepository, OwnerInfo, RepoRow } from '../src/modules/context/repository.js';
+import type { ProjectDocFileInfo, ProjectDocsSource } from '../src/modules/context/ports.js';
+
+/** Docs source over a path → text map (`null` = unreadable) that counts clone walks. */
+class CountingDocs implements ProjectDocsSource {
+  walks = 0;
+  constructor(private files: Record<string, string | null>) {}
+  async listMarkdown(): Promise<ProjectDocFileInfo[]> {
+    this.walks += 1;
+    return Object.entries(this.files).map(([path, text]) => ({ path, size: text?.length ?? 3_000_000, mtimeMs: 0 }));
+  }
+  async statMarkdown(_root: string, rel: string): Promise<ProjectDocFileInfo | null> {
+    return rel in this.files ? { path: rel, size: this.files[rel]?.length ?? 3_000_000, mtimeMs: 0 } : null;
+  }
+  async read(_root: string, rel: string): Promise<string | null> {
+    return this.files[rel] ?? null;
+  }
+}
+
+const agent: OwnerInfo = { kind: 'agent', id: 'a1', name: 'Agent' };
+const repoRow = { id: 'r1', workspaceId: 'w1', clonePath: '/clone' } as RepoRow;
+
+function setup(files: Record<string, string | null>, budget = 10_000, tokenCache = new Map<string, number | null>()) {
+  const docs = new CountingDocs(files);
+  let saved: string[] = [];
+  const repo = {
+    findRepo: async () => repoRow,
+    ownerInWorkspace: async () => agent,
+    listAttachments: async () => saved,
+    replaceAttachments: async (_w: string, _r: string, _o: unknown, paths: string[]) => {
+      saved = paths;
+    },
+    attachmentsForOwners: async () => saved.map((path, position) => ({ agentId: 'a1', skillId: null, path, position })),
+    attachedTo: async () => [],
+  } as unknown as ContextRepository;
+  const deps: ContextDeps = {
+    roots: ['specs', 'docs'],
+    docs,
+    tokenizer: { count: (text: string) => text.length },
+    readBudget: async () => budget,
+    enabledAgentIds: async () => [],
+    effectiveSkills: async () => [],
+    tokenCache,
+    log: { warn: () => undefined },
+  };
+  return { svc: new ContextService(deps, repo), docs };
+}
+
+describe('ContextService: R1 regressions', () => {
+  it('R1-2: an unreadable doc stays listed with 0 tokens but is missing and excluded from the attachment totals', async () => {
+    const { svc } = setup({ 'specs/ok.md': 'abcde', 'specs/big.md': null });
+    const list = await svc.list('w1', 'r1');
+    expect(list.find((d) => d.path === 'specs/big.md')?.tokens).toBe(0);
+
+    const set = await svc.setAttachments('w1', 'r1', 'agent', 'a1', ['specs/big.md', 'specs/ok.md']);
+    expect(set.items.find((i) => i.path === 'specs/big.md')).toMatchObject({ missing: true, tokens: 0 });
+    expect(set.total_tokens).toBe(5);
+    expect(set.effective.find((e) => e.path === 'specs/big.md')?.status).toBe('missing');
+    expect(set.effective.find((e) => e.path === 'specs/ok.md')?.status).toBe('included');
+  });
+
+  it('R2-1: file() refuses non-normalized paths that would resolve to a listed or unlisted file', async () => {
+    const { svc } = setup({ 'specs/a.md': '# a', 'docs/a.md': '# d', 'README.md': '# r', 'private/x.md': '# p' });
+    for (const p of ['docs/../README.md', 'docs/../private/x.md', 'docs/./a.md', 'docs//a.md', 'specs/../docs/a.md', 'docs\\a.md', '/docs/a.md']) {
+      await expect(svc.file('w1', 'r1', p), p).rejects.toMatchObject({ code: 'invalid_path' });
+    }
+    await expect(svc.file('w1', 'r1', 'docs/a.md')).resolves.toMatchObject({ path: 'docs/a.md' });
+  });
+
+  it('R1-4: file() validates one path without walking the clone; PUT walks it once', async () => {
+    const { svc, docs } = setup({ 'specs/a.md': '# a', 'specs/big.md': null });
+    const f = await svc.file('w1', 'r1', 'specs/a.md');
+    expect(f).toMatchObject({ path: 'specs/a.md', type: 'specs', content: '# a', tokens: 3 });
+    expect(docs.walks).toBe(0);
+
+    await expect(svc.file('w1', 'r1', 'README.md')).rejects.toMatchObject({ code: 'invalid_path' });
+    await expect(svc.file('w1', 'r1', 'specs/nope.md')).rejects.toMatchObject({ code: 'invalid_path' });
+    await expect(svc.file('w1', 'r1', 'specs/big.md')).rejects.toMatchObject({ code: 'file_unreadable' });
+    expect(docs.walks).toBe(0);
+
+    await svc.setAttachments('w1', 'r1', 'agent', 'a1', ['specs/a.md']);
+    expect(docs.walks).toBe(1);
+  });
+});
+
+describe('ContextService: R3-6 token cache', () => {
+  it('R3-6: at capacity the oldest entry is evicted (LRU), a hit refreshes its entry, nothing is cleared wholesale', async () => {
+    const cache = new Map<string, number | null>([['r1:specs/a.md:4:0', 4]]);
+    for (let i = 1; i < 20_000; i++) cache.set(`dummy:${i}`, 1);
+    const { svc } = setup({ 'specs/a.md': '# a\n', 'specs/b.md': '# b' }, 10_000, cache);
+
+    await svc.list('w1', 'r1');
+
+    expect(cache.size).toBe(20_000);
+    expect(cache.has('r1:specs/a.md:4:0')).toBe(true); // refreshed by the hit, so not the oldest
+    expect(cache.has('dummy:1')).toBe(false); // the oldest went
+    expect(cache.has('dummy:2')).toBe(true);
+    expect(cache.has('r1:specs/b.md:3:0')).toBe(true);
+  });
+});
+
+describe('ContextService: R5-2 bounded run-time reads', () => {
+  it('R5-2: resolveForRun reads at most 16 documents at once and keeps order and statuses', async () => {
+    const files: Record<string, string | null> = {};
+    for (let i = 0; i < 50; i++) files[`specs/d${String(i).padStart(2, '0')}.md`] = i === 7 ? null : `# doc ${i}`;
+    const { svc, docs } = setup(files, 10_000);
+    const paths = Object.keys(files);
+    await svc.setAttachments('w1', 'r1', 'agent', 'a1', paths);
+
+    let active = 0;
+    let peak = 0;
+    docs.read = async (_root: string, rel: string) => {
+      active++;
+      peak = Math.max(peak, active);
+      await new Promise((r) => setTimeout(r, 2));
+      active--;
+      return files[rel] ?? null;
+    };
+
+    const out = await svc.resolveForRun('w1', 'r1', 'a1', []);
+
+    expect(peak).toBeLessThanOrEqual(16);
+    expect(peak).toBeGreaterThan(1);
+    expect(out.entries.map((e) => e.path)).toEqual(paths);
+    expect(out.entries[7]?.status).toBe('missing');
+    expect(out.included).toHaveLength(49);
+    expect(out.included[0]?.path).toBe('specs/d00.md');
+  });
+});

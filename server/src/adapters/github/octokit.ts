@@ -13,11 +13,16 @@ import type {
   IssueMeta,
   PathPullRef,
 } from '@devdigest/shared';
-import { withRetry, withTimeout } from '../../platform/resilience.js';
+import { TimeoutError, isTransient, withRetry, withTimeout } from '../../platform/resilience.js';
 import { buildPathHistoryQuery, parsePathHistory } from './path-history.js';
 import { parseIssueRefs } from '../../modules/intent/domain/refs.js';
 
 const TIMEOUT = 30_000;
+/** Overall deadline of one getPullRequest (all pages + retries); generous for a healthy 3 000-file PR. */
+const PR_FETCH_DEADLINE_MS = 180_000;
+const PAGE_SIZE = 100;
+/** Safety stop; GitHub caps PR files at 3 000 (30 pages). */
+const MAX_PAGES = 100;
 
 function mapStatus(state: string, merged: boolean | undefined): PrStatus {
   if (merged) return 'merged';
@@ -70,60 +75,117 @@ export class OctokitGitHubClient implements GitHubClient {
     );
   }
 
-  async getPullRequest(repo: RepoRef, n: number): Promise<PrDetail> {
+  async getPullRequestStats(
+    repo: RepoRef,
+    n: number,
+  ): Promise<Pick<PrDetail, 'additions' | 'deletions' | 'files_count'>> {
     return withRetry(() =>
       withTimeout(
         (async () => {
-          const { data: pr } = await this.octokit.rest.pulls.get({
-            owner: repo.owner,
-            repo: repo.name,
-            pull_number: n,
-          });
-          const { data: files } = await this.octokit.rest.pulls.listFiles({
-            owner: repo.owner,
-            repo: repo.name,
-            pull_number: n,
-            per_page: 100,
-          });
-          const { data: commits } = await this.octokit.rest.pulls.listCommits({
-            owner: repo.owner,
-            repo: repo.name,
-            pull_number: n,
-            per_page: 100,
-          });
-          const linkedIssue = await this.resolveLinkedIssue(repo, pr.body ?? '');
-          return {
-            number: pr.number,
-            title: pr.title,
-            author: pr.user?.login ?? 'unknown',
-            branch: pr.head.ref,
-            base: pr.base.ref,
-            head_sha: pr.head.sha,
-            additions: pr.additions,
-            deletions: pr.deletions,
-            files_count: pr.changed_files,
-            status: mapStatus(pr.state, Boolean(pr.merged_at)) as PrStatus,
-            opened_at: pr.created_at,
-            updated_at: pr.updated_at,
-            body: pr.body,
-            files: files.map((f) => ({
-              path: f.filename,
-              additions: f.additions,
-              deletions: f.deletions,
-              patch: f.patch,
-            })),
-            commits: commits.map((c) => ({
-              sha: c.sha,
-              message: c.commit.message,
-              author: c.commit.author?.name ?? c.author?.login ?? 'unknown',
-              committed_at: c.commit.author?.date,
-            })),
-            linked_issue: linkedIssue,
-          };
+          const { data: pr } = await this.octokit.rest.pulls.get({ owner: repo.owner, repo: repo.name, pull_number: n });
+          return { additions: pr.additions, deletions: pr.deletions, files_count: pr.changed_files };
         })(),
         TIMEOUT,
       ),
     );
+  }
+
+  /**
+   * One request with its own deadline and retry. A timed-out attempt is aborted
+   * (signal reaches the HTTP request) so it never keeps fetching after being given up.
+   * The overall signal aborts the in-flight attempt and stops any further retry.
+   */
+  private async request<T>(call: (signal: AbortSignal) => Promise<T>, overall: AbortSignal): Promise<T> {
+    const expired = () => new TimeoutError(PR_FETCH_DEADLINE_MS);
+    return withRetry(
+      async () => {
+        if (overall.aborted) throw expired();
+        const ctrl = new AbortController();
+        const onOverall = () => ctrl.abort();
+        overall.addEventListener('abort', onOverall, { once: true });
+        try {
+          return await withTimeout(call(ctrl.signal), TIMEOUT);
+        } catch (err) {
+          ctrl.abort();
+          throw overall.aborted ? expired() : err;
+        } finally {
+          overall.removeEventListener('abort', onOverall);
+        }
+      },
+      { isRetryable: (err) => !overall.aborted && isTransient(err) },
+    );
+  }
+
+  /** Page-by-page listing: the deadline and retry apply per page, not to the whole listing. */
+  private async listAllPages<T>(
+    fetchPage: (page: number, signal: AbortSignal) => Promise<T[]>,
+    overall: AbortSignal,
+  ): Promise<T[]> {
+    const all: T[] = [];
+    for (let page = 1; page <= MAX_PAGES; page++) {
+      const items = await this.request((signal) => fetchPage(page, signal), overall);
+      all.push(...items);
+      if (items.length < PAGE_SIZE) break;
+    }
+    return all;
+  }
+
+  async getPullRequest(repo: RepoRef, n: number): Promise<PrDetail> {
+    const overallCtrl = new AbortController();
+    const timer = setTimeout(() => overallCtrl.abort(), PR_FETCH_DEADLINE_MS);
+    try {
+      return await this.fetchPullRequest(repo, n, overallCtrl.signal);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private async fetchPullRequest(repo: RepoRef, n: number, overall: AbortSignal): Promise<PrDetail> {
+    const base = { owner: repo.owner, repo: repo.name, pull_number: n };
+    const { data: pr } = await this.request(
+      (signal) => this.octokit.rest.pulls.get({ ...base, request: { signal } }),
+      overall,
+    );
+    // Paginated: a PR can change far more than 100 files (GitHub caps the list at 3 000).
+    const files = await this.listAllPages(
+      async (page, signal) =>
+        (await this.octokit.rest.pulls.listFiles({ ...base, per_page: PAGE_SIZE, page, request: { signal } })).data,
+      overall,
+    );
+    const commits = await this.listAllPages(
+      async (page, signal) =>
+        (await this.octokit.rest.pulls.listCommits({ ...base, per_page: PAGE_SIZE, page, request: { signal } })).data,
+      overall,
+    );
+    const linkedIssue = await this.resolveLinkedIssue(repo, pr.body ?? '');
+    return {
+      number: pr.number,
+      title: pr.title,
+      author: pr.user?.login ?? 'unknown',
+      branch: pr.head.ref,
+      base: pr.base.ref,
+      head_sha: pr.head.sha,
+      additions: pr.additions,
+      deletions: pr.deletions,
+      files_count: pr.changed_files,
+      status: mapStatus(pr.state, Boolean(pr.merged_at)) as PrStatus,
+      opened_at: pr.created_at,
+      updated_at: pr.updated_at,
+      body: pr.body,
+      files: files.map((f) => ({
+        path: f.filename,
+        additions: f.additions,
+        deletions: f.deletions,
+        patch: f.patch,
+      })),
+      commits: commits.map((c) => ({
+        sha: c.sha,
+        message: c.commit.message,
+        author: c.commit.author?.name ?? c.author?.login ?? 'unknown',
+        committed_at: c.commit.author?.date,
+      })),
+      linked_issue: linkedIssue,
+    };
   }
 
   /** Linked issue: the first `closes|fixes|resolves #N`, else the first bare `#N`. */

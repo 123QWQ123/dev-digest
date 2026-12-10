@@ -66,6 +66,18 @@ export const s = {
   } satisfies CSSProperties,
 } as const;
 
+/** The file card opened from the PR Brief: outlined until dismissed (AC-39). */
+export const targetCardStyle: CSSProperties = {
+  outline: "2px solid var(--accent)",
+  outlineOffset: -1,
+};
+
+/** The target line inside it. */
+export const targetLineStyle: CSSProperties = {
+  boxShadow: "inset 0 0 0 1px var(--accent)",
+  background: "var(--accent-bg)",
+};
+
 /** Chevron rotates 90deg when the file card is open. */
 export function chevronFor(open: boolean): CSSProperties {
   return {

@@ -35,6 +35,28 @@ export const s = {
     color: "var(--text-secondary)",
     marginTop: 8,
   } satisfies CSSProperties,
+  summaryOnly: {
+    fontSize: 14,
+    lineHeight: 1.55,
+    color: "var(--text-secondary)",
+    margin: 0,
+  } satisfies CSSProperties,
+  side: {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "flex-end",
+    gap: 8,
+    flexShrink: 0,
+  } satisfies CSSProperties,
+  actions: { display: "flex", justifyContent: "flex-end" } satisfies CSSProperties,
+  footer: {
+    borderTop: "1px solid var(--border)",
+    paddingTop: 8,
+    fontSize: 12,
+    color: "var(--text-muted)",
+    alignSelf: "stretch",
+    textAlign: "center",
+  } satisfies CSSProperties,
   scoreCol: {
     display: "flex",
     flexDirection: "column",

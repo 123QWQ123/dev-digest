@@ -1,12 +1,13 @@
 import React from "react";
-import { describe, it, expect, afterEach, vi } from "vitest";
-import { render, screen, cleanup, within } from "@testing-library/react";
+import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
+import { render, screen, cleanup, within, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import type { FindingRecord, PrFile, PrReviewComment } from "@devdigest/shared";
 import prReview from "../../../../messages/en/prReview.json";
 import shell from "../../../../messages/en/shell.json";
 import { DiffViewer } from "./DiffViewer";
+import type { DiffTarget } from "../helpers";
 import type { DiffFindingsApi } from "../findings";
 import type { AlignedGroup } from "../smart-diff";
 import type { DiffCommentApi } from "../comments";
@@ -219,5 +220,96 @@ describe("DiffViewer smart groups", () => {
     expect(screen.getAllByText(/\.(ts|md|yaml)$/).map((e) => e.textContent)).toEqual(
       FILES.map((f) => f.path),
     );
+  });
+});
+
+describe("DiffViewer target (PR Brief deep link)", () => {
+  const scroll = vi.fn();
+  beforeEach(() => {
+    scroll.mockReset();
+    Element.prototype.scrollIntoView = scroll;
+  });
+  const card = (path: string) => screen.getByRole("group", { name: path });
+  const scrolledTo = () => scroll.mock.contexts.map((el) => (el as HTMLElement).getAttribute("aria-label") ?? (el as HTMLElement).textContent);
+
+  /** Owns the target like the page does: dismissing clears it. */
+  function Harness({ initial, groups = GROUPS }: { initial: DiffTarget | null; groups?: AlignedGroup[] | null }) {
+    const [target, setTarget] = React.useState<DiffTarget | null>(initial);
+    return (
+      <NextIntlClientProvider locale="en" messages={{ prReview, shell }}>
+        <DiffViewer files={FILES} groups={groups} target={target} onTargetDismiss={() => setTarget(null)} />
+      </NextIntlClientProvider>
+    );
+  }
+
+  it("AC-23: the target card is opened, outlined and in view, also inside a collapsed docs group", () => {
+    render(<Harness initial={{ file: "docs/a.md", line: null }} />);
+    // docs starts collapsed, yet the group opened and the file card is shown + focused
+    expect(within(region("Docs")).getByText("docs/a.md")).toBeInTheDocument();
+    expect(card("docs/a.md")).toHaveAttribute("aria-current", "location");
+    expect(card("src/a.ts")).not.toHaveAttribute("aria-current");
+    expect(scrolledTo()).toEqual(["docs/a.md"]);
+  });
+
+  it("AC-24: a line shown in the hunks is highlighted and scrolled to; otherwise the card header is", () => {
+    const { unmount } = render(<Harness initial={{ file: "src/a.ts", line: 11 }} />);
+    const row = screen.getByText("add11").closest("[aria-current]") as HTMLElement;
+    expect(row).toHaveAttribute("aria-current", "location");
+    expect(scroll.mock.contexts).toEqual([row]); // the line row, not the card header
+    unmount();
+    scroll.mockClear();
+
+    // line 99 is not in the shown hunks → header
+    const second = render(<Harness initial={{ file: "src/a.ts", line: 99 }} />);
+    expect(document.querySelectorAll("[aria-current]")).toHaveLength(1); // the card only, no line
+    expect(scrolledTo()).toEqual(["src/a.ts"]);
+    second.unmount();
+    scroll.mockClear();
+
+    // no line → header
+    render(<Harness initial={{ file: "src/a.ts", line: null }} />);
+    expect(scrolledTo()).toEqual(["src/a.ts"]);
+  });
+
+  it("AC-38: keyboard focus lands on the target card", () => {
+    render(<Harness initial={{ file: "src/b.ts", line: null }} groups={null} />);
+    expect(card("src/b.ts")).toHaveFocus();
+  });
+
+  it("AC-38: late Smart Diff data (flat list → groups) re-focuses and re-outlines the remounted card", () => {
+    const wrap = (groups: AlignedGroup[] | null) => (
+      <NextIntlClientProvider locale="en" messages={{ prReview, shell }}>
+        <DiffViewer files={FILES} groups={groups} target={{ file: "src/b.ts", line: null }} />
+      </NextIntlClientProvider>
+    );
+    const view = render(wrap(null));
+    const flatCard = card("src/b.ts");
+    expect(flatCard).toHaveFocus();
+    view.rerender(wrap(GROUPS));
+    const groupedCard = card("src/b.ts");
+    expect(groupedCard).not.toBe(flatCard); // remounted inside the Core group
+    expect(groupedCard).toHaveFocus();
+    expect(groupedCard).toHaveAttribute("aria-current", "location");
+  });
+
+  it("AC-39: the outline stays on scroll and own-card clicks, and clears on another card or a group header", async () => {
+    const user = userEvent.setup();
+    render(<Harness initial={{ file: "src/a.ts", line: null }} />);
+    fireEvent.scroll(window);
+    expect(card("src/a.ts")).toHaveAttribute("aria-current", "location");
+
+    // the target's own header only toggles it
+    await user.click(within(card("src/a.ts")).getByText("src/a.ts"));
+    expect(card("src/a.ts")).toHaveAttribute("aria-current", "location");
+
+    // another file card
+    await user.click(within(card("src/b.ts")).getByText("src/b.ts"));
+    expect(card("src/a.ts")).not.toHaveAttribute("aria-current");
+    cleanup();
+
+    // a group header
+    render(<Harness initial={{ file: "src/a.ts", line: null }} />);
+    await user.click(screen.getByTestId("group-header-tests"));
+    expect(card("src/a.ts")).not.toHaveAttribute("aria-current");
   });
 });

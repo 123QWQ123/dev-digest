@@ -19,3 +19,12 @@ export function formatTokenCount(n: number): string {
     .toString()
     .replace(/\B(?=(\d{3})+(?!\d))/g, " ");
 }
+
+/** Compact token count for tight spots: 950 → "950", 8200 → "8.2K", 12000 → "12K", 1300000 → "1.3M". */
+export function formatTokensCompact(n: number): string {
+  const v = Math.round(n);
+  if (v < 1_000) return String(v);
+  const scaled = (x: number, unit: string) =>
+    `${x < 10 ? x.toFixed(1).replace(/\.0$/, "") : Math.round(x)}${unit}`;
+  return v < 1_000_000 ? scaled(v / 1_000, "K") : scaled(v / 1_000_000, "M");
+}

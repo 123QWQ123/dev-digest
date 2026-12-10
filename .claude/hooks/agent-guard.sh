@@ -2,7 +2,7 @@
 # PreToolUse guard for the project subagents (wired in each agent's frontmatter `hooks:`,
 # so it applies ONLY inside those subagents — the main session is not affected).
 # Usage: agent-guard.sh <role>   (hook JSON on stdin)
-#   role: planner | implementer | test-writer | architecture-reviewer | plan-verifier | doc-writer
+#   role: spec-creator | implementation-planner | implementer | test-writer | architecture-reviewer | plan-verifier | doc-writer
 #         | brainstorm | insight-curator
 #   An unknown or empty role is blocked (fail-closed).
 # Exit 2 = block; stderr is shown to the subagent.
@@ -16,7 +16,7 @@ root="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}
 block() { echo "agent-guard($role): blocked — $1. This is outside your role; report it to the main session instead." >&2; exit 2; }
 
 case "$role" in
-  planner|implementer|test-writer|architecture-reviewer|plan-verifier|doc-writer|brainstorm|insight-curator) ;;
+  spec-creator|implementation-planner|implementer|test-writer|architecture-reviewer|plan-verifier|doc-writer|brainstorm|insight-curator) ;;
   *) block "unknown agent role '${role}' (fail-closed)";;
 esac
 
@@ -82,11 +82,15 @@ if [[ "$tool" == "Bash" ]]; then
   # Shared building blocks (ERE, whole segment).
   ARCH='^pnpm (run )?arch:check$|^pnpm depcruise src --config \.dependency-cruiser\.cjs (--ignore-known )?--output-type (err|json)$|^(\./|\.\./)?scripts/check-shared\.sh$'
   CHECKS='^(pnpm|npm) (run )?(typecheck|test|lint)( .*)?$|^npm test( .*)?$|^pnpm vitest run( .*)?$'
+  # Compact package checks (scripts/agent-check.sh); `full` runs integration tests too.
+  AGENTCHECK='^(\./)?scripts/agent-check\.sh (server|client|reviewer-core|mcp-server|shared)( .*)?$'
+  AGENTCHECK_ARCH='^(\./)?scripts/agent-check\.sh (server|client) arch$|^(\./)?scripts/agent-check\.sh shared$'
 
   case "$role" in
-    planner)
-      # Planner is read-only in the shell: no package scripts, no file mutation.
-      m "${S}(pnpm|npm|yarn|node|tsx|npx|pnpx|make)\b" && block "running builds/tests/scripts (planner is read-only)"
+    spec-creator|implementation-planner)
+      # Read-only in the shell: no package scripts, no file mutation.
+      m "${S}(pnpm|npm|yarn|node|tsx|npx|pnpx|make)\b" && block "running builds/tests/scripts ($role is read-only in the shell)"
+      m "agent-check\.sh" && block "running package checks ($role does not run tests)"
       m "${S}(rm|mv|cp|mkdir|touch|tee|chmod|ln|truncate|dd|patch)\b" && block "file mutation in shell"
       m "(sed|perl)[[:space:]]+(-[a-zA-Z]*i|--in-place)" && block "in-place edit"
       m "\-\-fix\b"               && block "--fix scripts"
@@ -101,9 +105,20 @@ if [[ "$tool" == "Bash" ]]; then
       m "(^|[[:space:]])(--fix|-u|--update|--watch)([[:space:]=]|$)" && block "mutating or watch flag (--fix, -u, --update, --watch)"
       m "[^<>&0-9]>[[:space:]]*[^&[:space:]]|^>" && ! m ">[[:space:]]*/dev/null" && block "output redirection to a file"
       ;;
-    architecture-reviewer) ro_shell "$ARCH" ;;
-    plan-verifier)         ro_shell "$ARCH|$CHECKS|^bash -n [^[:space:]]+$|^bash \.claude/hooks/tests/agent-guard\.test\.sh$" ;;
+    architecture-reviewer) ro_shell "$ARCH|$AGENTCHECK_ARCH" ;;
+    plan-verifier)         ro_shell "$ARCH|$CHECKS|$AGENTCHECK|^bash -n [^[:space:]]+$|^bash \.claude/hooks/tests/agent-guard\.test\.sh$" ;;
     doc-writer|brainstorm|insight-curator) ro_shell "" ;;
+  esac
+  exit 0
+fi
+
+if [[ "$tool" == "Agent" || "$tool" == "Task" ]]; then
+  # Only the SDD roles that hand work on may delegate, and only to researcher.
+  sub="$(jq -r '.tool_input.subagent_type // ""' <<<"$input")"
+  case "$role" in
+    spec-creator|implementation-planner)
+      [[ "$sub" == "researcher" ]] || block "$role may delegate only to researcher (got '${sub}')";;
+    *) block "$role may not spawn subagents";;
   esac
   exit 0
 fi
@@ -117,9 +132,14 @@ if [[ "$tool" == "Write" || "$tool" == "Edit" || "$tool" == "NotebookEdit" || "$
   [[ "$rel" == "$path" ]] && block "write outside the repository ($path)"
 
   case "$role" in
-    planner)
-      [[ "$tool" != "Write" ]] && block "planner may only Write the plan file"
-      [[ "$rel" =~ ^docs/plans/[A-Za-z0-9._-]+\.md$ ]] || block "planner may write only docs/plans/<name>.md (got $rel)"
+    implementation-planner)
+      [[ "$tool" != "Write" ]] && block "implementation-planner may only Write the plan file"
+      [[ "$rel" =~ ^docs/plans/[A-Za-z0-9._-]+\.md$ ]] || block "implementation-planner may write only docs/plans/<name>.md (got $rel)"
+      ;;
+    spec-creator)
+      [[ "$tool" == "NotebookEdit" ]] && block "spec-creator writes Markdown specs only"
+      [[ "$rel" =~ ^specs/[A-Za-z0-9._-]+\.md$ ]] \
+        || block "spec-creator may write only specs/<name>.md at the repository root (got $rel)"
       ;;
     implementer)
       case "$rel" in

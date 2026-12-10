@@ -15,6 +15,11 @@ import {
   MemoryItem,
   RunTrace,
   Settings,
+  SettingsUpdate,
+  PromptAssembly,
+  SpecFile,
+  ContextAttachmentSet,
+  SetContextAttachmentsInput,
   Repo,
   PrDetail,
 } from '@devdigest/shared';
@@ -276,5 +281,62 @@ describe('platform DTOs', () => {
         commits: [],
       }),
     ).not.toThrow();
+  });
+});
+
+describe('project context contracts', () => {
+  it('AC-16: SettingsUpdate accepts budget 0 and 100000', () => {
+    expect(SettingsUpdate.parse({ project_context_budget: 0 }).project_context_budget).toBe(0);
+    expect(SettingsUpdate.parse({ project_context_budget: 100000 }).project_context_budget).toBe(100000);
+  });
+
+  it('AC-16: SettingsUpdate rejects budget -1, 100001 and 1.5', () => {
+    for (const v of [-1, 100001, 1.5]) {
+      expect(SettingsUpdate.safeParse({ project_context_budget: v }).success).toBe(false);
+    }
+  });
+
+  it('AC-16: Settings defaults the budget to 8000; SettingsUpdate leaves it unset', () => {
+    expect(Settings.parse({}).project_context_budget).toBe(8000);
+    expect(SettingsUpdate.parse({}).project_context_budget).toBeUndefined();
+  });
+
+  it('AC-17: PromptAssembly without project_context (old trace) still parses', () => {
+    const pa = PromptAssembly.parse({ system: 's', user: 'u' });
+    expect(pa.project_context).toBeUndefined();
+  });
+
+  it('AC-17: PromptAssembly parses project_context entries and rejects an unknown status', () => {
+    const entry = { path: 'specs/a.md', source: { kind: 'agent', name: 'Reviewer' }, tokens: 10, status: 'included' };
+    expect(PromptAssembly.parse({ system: 's', user: 'u', project_context: [entry] }).project_context).toHaveLength(1);
+    expect(
+      PromptAssembly.safeParse({ system: 's', user: 'u', project_context: [{ ...entry, status: 'dropped' }] }).success,
+    ).toBe(false);
+  });
+
+  it('AC-1: SpecFile requires tokens and a type of specs|docs|insights', () => {
+    expect(SpecFile.safeParse({ path: 'specs/a.md', tokens: 3, type: 'specs' }).success).toBe(true);
+    expect(SpecFile.safeParse({ path: 'a.md', tokens: 3, type: 'other' }).success).toBe(false);
+    expect(SpecFile.safeParse({ path: 'a.md', type: 'docs' }).success).toBe(false);
+  });
+
+  it('AC-11: ContextAttachmentSet accepts a missing item with null type', () => {
+    const id = '11111111-1111-4111-8111-111111111111';
+    expect(
+      ContextAttachmentSet.safeParse({
+        repo_id: id,
+        owner: { kind: 'skill', id, name: 'S' },
+        items: [{ path: 'docs/gone.md', tokens: 0, missing: true, type: null }],
+        total_tokens: 0,
+        budget: 8000,
+        effective: [],
+      }).success,
+    ).toBe(true);
+  });
+
+  it('AC-6: SetContextAttachmentsInput rejects empty path and more than 1000 paths', () => {
+    expect(SetContextAttachmentsInput.safeParse({ paths: [''] }).success).toBe(false);
+    expect(SetContextAttachmentsInput.safeParse({ paths: Array(1001).fill('a.md') }).success).toBe(false);
+    expect(SetContextAttachmentsInput.safeParse({ paths: ['a.md'] }).success).toBe(true);
   });
 });

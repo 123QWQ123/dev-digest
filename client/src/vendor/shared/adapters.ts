@@ -75,6 +75,11 @@ export interface StructuredRequest<T> {
    * parameter (strict json_schema). Ignored by other providers.
    */
   requireParameters?: boolean;
+  /**
+   * Cancels the request: when aborted, the provider stops the in-flight HTTP call and
+   * starts no further attempt (retry / schema-repair). Optional; absent = not cancellable.
+   */
+  signal?: AbortSignal;
 }
 
 export interface StructuredResult<T> {
@@ -159,6 +164,8 @@ export interface PathPullRef {
 export interface GitHubClient {
   listPullRequests(repo: RepoRef): Promise<PrMeta[]>;
   getPullRequest(repo: RepoRef, n: number): Promise<PrDetail>;
+  /** Header-only PR fetch (one request, no files/commits): diff stats for the list backfill. */
+  getPullRequestStats(repo: RepoRef, n: number): Promise<Pick<PrDetail, 'additions' | 'deletions' | 'files_count'>>;
   postReview(repo: RepoRef, n: number, review: GitHubReviewPayload): Promise<{ id: string }>;
   /** List inline review comments on a PR (for the "Files changed" tab). */
   listReviewComments(repo: RepoRef, n: number): Promise<PrReviewComment[]>;

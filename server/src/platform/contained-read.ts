@@ -20,6 +20,16 @@ export async function readContainedFile(
   rel: string,
   opts: { maxBytes?: number } = {},
 ): Promise<string | null> {
+  const buf = await readContainedBytes(cloneRoot, rel, opts);
+  return buf === null ? null : buf.toString('utf8');
+}
+
+/** Same containment / size rules as `readContainedFile`, but returns the raw bytes (strict decoding is the caller's call). */
+export async function readContainedBytes(
+  cloneRoot: string,
+  rel: string,
+  opts: { maxBytes?: number } = {},
+): Promise<Buffer | null> {
   const maxBytes = opts.maxBytes ?? MAX_CHECKOUT_FILE_BYTES;
   if (!rel || isAbsolute(rel) || rel.includes('\0')) return null;
   try {
@@ -30,7 +40,7 @@ export async function readContainedFile(
     }
     const info = await stat(real);
     if (!info.isFile() || info.size > maxBytes) return null;
-    return await readFile(real, 'utf8');
+    return await readFile(real);
   } catch {
     return null;
   }

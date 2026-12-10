@@ -7,5 +7,6 @@ export {
   assemblePrompt,
   wrapUntrusted,
   type PromptParts,
+  type ProjectContextDoc,
   type AssembledPrompt,
 } from '@devdigest/reviewer-core';

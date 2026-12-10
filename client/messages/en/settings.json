@@ -121,5 +121,15 @@
     "exportFailed": "Export failed",
     "importSuccess": "Imported {agents} agents, {skills} skills",
     "importFailed": "Import failed — check the bundle JSON"
+  },
+  "review": {
+    "title": "Review",
+    "body": "How much repository documentation a review run may add to the prompt.",
+    "budgetLabel": "Project context budget (tokens)",
+    "budgetHint": "Whole number from 0 to {max}. Default {default}. With 0 no document is added.",
+    "budgetInvalid": "Enter a whole number from 0 to {max}.",
+    "save": "Save",
+    "saved": "Saved.",
+    "loadError": "Couldn’t load the settings."
   }
 }

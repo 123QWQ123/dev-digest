@@ -18,6 +18,8 @@ export const pullRequests = pgTable(
     branch: text('branch').notNull(),
     base: text('base').notNull(),
     headSha: text('head_sha').notNull(),
+    /** SHA the persisted pr_files/pr_commits/body belong to (written with them in replaceDetail). NULL = no detail refresh yet. */
+    detailHeadSha: text('detail_head_sha'),
     lastReviewedSha: text('last_reviewed_sha'),
     additions: integer('additions').notNull().default(0),
     deletions: integer('deletions').notNull().default(0),

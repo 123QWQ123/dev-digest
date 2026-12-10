@@ -30,6 +30,8 @@ import type { RepoIntel } from '../modules/repo-intel/types.js';
 import { createRepoIntelService } from '../modules/repo-intel/compose.js';
 import { type DepGraph, DepCruiseGraph } from '../adapters/depgraph/index.js';
 import { type Tokenizer, TiktokenTokenizer } from '../adapters/tokenizer/index.js';
+import { FsProjectDocsSource } from '../adapters/docs/index.js';
+import type { ProjectDocsSource } from '../modules/context/ports.js';
 
 /**
  * DI container. One per app instance. Holds config, db, the JobRunner,
@@ -52,6 +54,8 @@ export interface ContainerOverrides {
   /** repo-intel T3 adapters — only the indexer pipeline reads these. */
   depgraph?: DepGraph;
   tokenizer?: Tokenizer;
+  /** Project Context: markdown docs of a repo clone. */
+  docs?: ProjectDocsSource;
 }
 
 export class Container {
@@ -76,6 +80,7 @@ export class Container {
   private _repoIntel?: RepoIntel;
   private _depgraph?: DepGraph;
   private _tokenizer?: Tokenizer;
+  private _docs?: ProjectDocsSource;
   private _priceBook?: PriceBook;
 
   constructor(config: AppConfig, db: Db, private overrides: ContainerOverrides = {}) {
@@ -132,6 +137,13 @@ export class Container {
     if (this.overrides.tokenizer) return this.overrides.tokenizer;
     this._tokenizer ??= new TiktokenTokenizer();
     return this._tokenizer;
+  }
+
+  /** Markdown documents of a repository clone (Project Context). */
+  get docs(): ProjectDocsSource {
+    if (this.overrides.docs) return this.overrides.docs;
+    this._docs ??= new FsProjectDocsSource();
+    return this._docs;
   }
 
   /**

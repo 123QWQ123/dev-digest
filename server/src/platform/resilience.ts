@@ -32,6 +32,11 @@ export interface RetryOptions {
   onRetry?: (attempt: number, err: unknown) => void;
 }
 
+/** Default retry predicate: rate-limit, 5xx and network-ish errors. */
+export function isTransient(err: unknown): boolean {
+  return defaultIsRetryable(err);
+}
+
 function defaultIsRetryable(err: unknown): boolean {
   const status =
     (err as { status?: number })?.status ??

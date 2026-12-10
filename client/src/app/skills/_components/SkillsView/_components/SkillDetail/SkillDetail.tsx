@@ -9,6 +9,7 @@ import { useToast } from "@/lib/toast";
 import { DETAIL_TABS } from "../../constants";
 import { isUntrusted } from "../../helpers";
 import { PreviewTab } from "../PreviewTab";
+import { ContextAttachTab } from "@/components/project-context";
 import { SkillForm, SkillFormTitle, SkillTypeBadge, type SkillFormValues } from "@/components/skills";
 import { StatsTab } from "../StatsTab";
 import { VersionsTab } from "../VersionsTab";
@@ -87,6 +88,7 @@ export function SkillDetail({
       <div style={s.body}>
         {tab === "preview" && <PreviewTab skill={skill} />}
         {tab === "stats" && <StatsTab skillId={skill.id} />}
+        {tab === "context" && <ContextAttachTab key={skill.id} ownerKind="skill" ownerId={skill.id} variant="skill" />}
         {tab === "versions" && <VersionsTab skill={skill} />}
         {tab === "config" && (
           // key: a new version (save/restore) or another skill reseeds the form.

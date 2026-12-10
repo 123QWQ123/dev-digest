@@ -26,3 +26,19 @@ export function formatSeconds(ms: number): string {
 export function formatTokens(tokensIn: number, tokensOut: number): string {
   return `${(tokensIn / 1000).toFixed(0)}k→${(tokensOut / 1000).toFixed(1)}k`;
 }
+
+const UNTRUSTED_OPEN = /^<untrusted source="[^"]*">\n/;
+const UNTRUSTED_CLOSE = "\n</untrusted>";
+
+/**
+ * Split the stored `## Project context` block (`prompt_assembly.specs`) back into one
+ * text per injected document. Each document is `<untrusted source="path">\n…\n</untrusted>`;
+ * content escapes a literal `</untrusted>` and labels hold no quote or newline, so
+ * splitting on the closing line is unambiguous. Returns null when the block does not
+ * hold exactly `includedCount` documents (the caller then shows the raw block).
+ */
+export function splitProjectContextBlock(specs: string, includedCount: number): string[] | null {
+  const segments = specs.split(UNTRUSTED_CLOSE).slice(0, -1);
+  const texts = segments.map((seg, i) => (i === 0 ? seg : seg.replace(/^\n+/, "")).replace(UNTRUSTED_OPEN, ""));
+  return texts.length === includedCount ? texts : null;
+}

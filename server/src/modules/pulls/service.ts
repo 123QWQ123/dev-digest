@@ -78,8 +78,8 @@ export class PullsService {
 
   /**
    * Diff stats aren't on GitHub's PR-list payload, so freshly-imported PRs land
-   * with zeroed size/diff. Backfill them from the detail endpoint, capped per
-   * request (each is a detail fetch) — the periodic refetch chips away at the rest.
+   * with zeroed size/diff. Backfill them with the header-only `getPullRequestStats`
+   * (a single pulls.get, no files/commits), capped per request — the periodic refetch chips away at the rest.
    * Mutates `rows` so the current response already shows the real numbers.
    */
   private async backfillDiffStats(gh: GitHubClient, repo: RepoRow, rows: PullRow[]): Promise<void> {
@@ -88,7 +88,7 @@ export class PullsService {
       .slice(0, DIFF_STATS_BACKFILL_LIMIT);
     for (const r of needStats) {
       try {
-        const detail = await gh.getPullRequest({ owner: repo.owner, name: repo.name }, r.number);
+        const detail = await gh.getPullRequestStats({ owner: repo.owner, name: repo.name }, r.number);
         const stats = { additions: detail.additions, deletions: detail.deletions, filesCount: detail.files_count };
         await this.deps.repo.updateDiffStats(r.id, stats);
         Object.assign(r, stats);
@@ -100,7 +100,7 @@ export class PullsService {
 
   /**
    * SCORE = the PR's latest review. FINDINGS = the latest review round (newest
-   * review of EVERY agent, severities summed). COST = total spend over every run plus intent derivations.
+   * review of EVERY agent, severities summed). COST = total spend over every run plus intent derivations and brief generations.
    * Computed on read; the list is small, so IN-queries + pure grouping are cheap.
    */
   private async withRollups(workspaceId: string, rows: PullRow[]): Promise<PrMeta[]> {
@@ -110,10 +110,11 @@ export class PullsService {
     let rounds = new Map<string, { reviewIds: string[]; counts: SeverityCounts }>();
     let costByPr = new Map<string, number | null>();
     if (prIds.length > 0) {
-      const [reviewRows, runRows, intentRows] = await Promise.all([
+      const [reviewRows, runRows, intentRows, briefRows] = await Promise.all([
         store.listReviewScores(prIds),
         store.listRunCosts(workspaceId, prIds),
         store.listIntentCosts(workspaceId, prIds),
+        store.listBriefCosts(workspaceId, prIds),
       ]);
       latestScore = latestScorePerPr(reviewRows);
       const roundIds = latestReviewPerAgent(reviewRows);
@@ -121,7 +122,7 @@ export class PullsService {
       if (allRoundIds.length > 0) {
         rounds = roundSeverities(roundIds, await store.listFindingSeverities(allRoundIds));
       }
-      costByPr = totalPrCost([...runRows, ...intentRows]);
+      costByPr = totalPrCost([...runRows, ...intentRows, ...briefRows]);
     }
 
     const now = Date.now();

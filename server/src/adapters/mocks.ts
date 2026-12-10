@@ -34,6 +34,7 @@ import type {
   SecretKey,
 } from '@devdigest/shared';
 import { parseUnifiedDiff } from '@devdigest/reviewer-core';
+import type { ProjectDocFileInfo, ProjectDocsSource } from '../modules/context/ports.js';
 
 /**
  * Deterministic MOCK adapters for tests/dev — NO real network. Each mirrors the
@@ -54,6 +55,38 @@ export interface MockLLMOptions {
   structuredBySchema?: Record<string, unknown>;
   completionText?: string;
   embedding?: number[];
+  /**
+   * Simulates a slow completeStructured: awaited before the fixture is returned.
+   * An aborted `req.signal` rejects while parked (like a cancelled HTTP request).
+   */
+  gate?: Promise<void>;
+  /** Fixed delay (ms) before completeStructured answers; abortable like `gate`. */
+  delayMs?: number;
+}
+
+/** Resolves with `p`, or rejects with the abort reason as soon as `signal` aborts. */
+function abortable<T>(p: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return p;
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    signal.addEventListener('abort', onAbort, { once: true });
+    p.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
+  });
+}
+
+/** Resolves after `ms`; an abort clears the timer and rejects with the abort reason. */
+function delay(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
 }
 
 export class MockLLMProvider implements LLMProvider {
@@ -89,6 +122,12 @@ export class MockLLMProvider implements LLMProvider {
 
   async completeStructured<T>(req: StructuredRequest<T>): Promise<StructuredResult<T>> {
     this.calls.push({ method: 'completeStructured', req });
+    req.signal?.throwIfAborted();
+    if (this.opts.gate || this.opts.delayMs) {
+      await (this.opts.gate
+        ? abortable(this.opts.gate, req.signal)
+        : delay(this.opts.delayMs!, req.signal));
+    }
     const fixture = this.opts.structuredBySchema?.[req.schemaName] ?? this.opts.structured ?? {};
     const parsed = (req.schema as z.ZodType<T>).safeParse(fixture);
     if (!parsed.success) {
@@ -168,6 +207,14 @@ export class MockGitHubClient implements GitHubClient {
         },
       ]
     );
+  }
+
+  async getPullRequestStats(
+    repo: RepoRef,
+    n: number,
+  ): Promise<Pick<PrDetail, 'additions' | 'deletions' | 'files_count'>> {
+    const { additions, deletions, files_count } = await this.getPullRequest(repo, n);
+    return { additions, deletions, files_count };
   }
 
   async getPullRequest(_repo: RepoRef, n: number): Promise<PrDetail> {
@@ -348,5 +395,27 @@ export class MockSecretsProvider implements SecretsProvider {
   constructor(private secrets: Partial<Record<string, string>> = {}) {}
   async get(key: SecretKey): Promise<string | undefined> {
     return this.secrets[key as string];
+  }
+}
+
+/** In-memory `ProjectDocsSource`: a path → text map, the same for every clone root. */
+export class MockProjectDocsSource implements ProjectDocsSource {
+  constructor(private files: Record<string, string> = {}) {}
+
+  async listMarkdown(): Promise<ProjectDocFileInfo[]> {
+    return Object.entries(this.files).map(([path, text]) => ({
+      path,
+      size: Buffer.byteLength(text),
+      mtimeMs: 0,
+    }));
+  }
+
+  async statMarkdown(_cloneRoot: string, rel: string): Promise<ProjectDocFileInfo | null> {
+    const text = this.files[rel];
+    return text === undefined ? null : { path: rel, size: Buffer.byteLength(text), mtimeMs: 0 };
+  }
+
+  async read(_cloneRoot: string, rel: string): Promise<string | null> {
+    return this.files[rel] ?? null;
   }
 }

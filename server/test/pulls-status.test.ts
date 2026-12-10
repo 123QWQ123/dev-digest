@@ -114,6 +114,17 @@ describe('totalPrCost (M1 PR-list COST)', () => {
   });
 });
 
+describe('AC-35: brief spend in the PR total', () => {
+  const run = (prId: string, costUsd: number | null) => ({ prId, costUsd });
+  it('AC-35: the cumulative brief total adds to runs and intent', () => {
+    expect(totalPrCost([run('p1', 0.01), run('p1', 0.002), run('p1', 0.003)]).get('p1')).toBeCloseTo(0.015);
+  });
+  it('AC-35: an unknown brief cost stays unknown alone and never becomes 0', () => {
+    expect(totalPrCost([run('p1', null)]).get('p1')).toBeNull();
+    expect(totalPrCost([run('p1', 0.01), run('p1', null)]).get('p1')).toBeCloseTo(0.01);
+  });
+});
+
 describe('latestReviewPerAgent (M1 PR-list FINDINGS)', () => {
   const rv = (id: string, prId: string, agentId: string | null) => ({ id, prId, agentId });
 

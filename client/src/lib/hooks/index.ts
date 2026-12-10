@@ -1,7 +1,8 @@
 /* hooks/ public entry — React Query hooks over the F1/feature APIs.
    Prefer importing a domain file directly in new code ("@/lib/hooks/reviews");
    this entry lists names explicitly (no `export *`) so it can't silently grow. */
-export { useSettings, useUpdateSettings, useTestConnection, useSecretsStatus, useRepos, useAddRepo, useRefreshRepo, useDeleteRepo, usePulls, usePullDetail, useContextFiles, useReindexContext } from "./core";
+export { useSettings, useUpdateSettings, useTestConnection, useSecretsStatus, useRepos, useAddRepo, useRefreshRepo, useDeleteRepo, usePulls, usePullDetail, useReindexContext } from "./core";
+export { useContextFiles, useContextFile, useContextAttachments, useSetContextAttachments } from "./context";
 export { useAgents, useAgent, useCreateAgent, useUpdateAgent, useDeleteAgent, useProviderModels, useAgentStats } from "./agents";
 export type { CreateAgentInput, UpdateAgentInput } from "./agents";
 export { usePrActiveRuns, usePrRuns, usePrReviews, useDeleteRun, useCancelRun, useDeleteReview, usePrComments, useCreatePrComment, useRunReview, useFindingAction, useRunEvents, useRunStateInvalidation } from "./reviews";

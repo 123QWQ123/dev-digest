@@ -8,7 +8,7 @@ import type {
   StructuredResult,
   ChatMessage,
 } from '@devdigest/shared';
-import { withRetry, withTimeout } from '../../platform/resilience.js';
+import { isTransient, withRetry, withTimeout } from '../../platform/resilience.js';
 import { toJsonSchema, parseWithRepair } from '../../platform/structured.js';
 import { estimateCost, staticPricing } from './pricing.js';
 import { ExternalServiceError } from '../../platform/errors.js';
@@ -98,25 +98,34 @@ export class AnthropicProvider implements LLMProvider {
     let lastRaw = '';
 
     for (let attempt = 1; attempt <= maxRetries + 1; attempt++) {
-      const res = await withRetry(() =>
-        withTimeout(
-          this.client.messages.create({
-            model: req.model,
-            system: system || undefined,
-            messages,
-            max_tokens: req.maxTokens ?? DEFAULT_MAX_TOKENS,
-            temperature: req.temperature ?? 0,
-            tools: [
+      req.signal?.throwIfAborted();
+      const res = await withRetry(
+        () => {
+          // An abort (deadline, caller cancel) must not start another request.
+          req.signal?.throwIfAborted();
+          return withTimeout(
+            this.client.messages.create(
               {
-                name: toolName,
-                description: `Return the result as ${req.schemaName}.`,
-                input_schema: jsonSchema.schema as Anthropic.Tool.InputSchema,
+                model: req.model,
+                system: system || undefined,
+                messages,
+                max_tokens: req.maxTokens ?? DEFAULT_MAX_TOKENS,
+                temperature: req.temperature ?? 0,
+                tools: [
+                  {
+                    name: toolName,
+                    description: `Return the result as ${req.schemaName}.`,
+                    input_schema: jsonSchema.schema as Anthropic.Tool.InputSchema,
+                  },
+                ],
+                tool_choice: { type: 'tool', name: toolName },
               },
-            ],
-            tool_choice: { type: 'tool', name: toolName },
-          }),
-          req.timeoutMs ?? DEFAULT_TIMEOUT,
-        ),
+              req.signal ? { signal: req.signal } : undefined,
+            ),
+            req.timeoutMs ?? DEFAULT_TIMEOUT,
+          );
+        },
+        { isRetryable: (err) => !req.signal?.aborted && isTransient(err) },
       );
       tokensIn += res.usage.input_tokens;
       tokensOut += res.usage.output_tokens;

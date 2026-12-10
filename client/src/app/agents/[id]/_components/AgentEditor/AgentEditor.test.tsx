@@ -5,6 +5,7 @@ import { NextIntlClientProvider } from "next-intl";
 import type { Agent } from "@devdigest/shared";
 import messages from "../../../../../../messages/en/agents.json";
 import common from "../../../../../../messages/en/common.json";
+import contextMessages from "../../../../../../messages/en/context.json";
 import { ToastProvider } from "@/lib/toast";
 
 // Mock the data hooks so the editor renders without a network/query client.
@@ -13,6 +14,18 @@ vi.mock("@/lib/hooks/tokens", () => ({ useTokenCount: () => ({ data: { tokens: 4
 vi.mock("@/lib/hooks/agents", () => ({
   useUpdateAgent: () => ({ mutate: vi.fn(), isPending: false, isSuccess: false, data: undefined }),
   useProviderModels: () => ({ data: [{ id: "gpt-4.1", provider: "openai" }] }),
+}));
+
+vi.mock("@/lib/repo-context", () => ({ useActiveRepo: () => ({ repoId: "r1" }) }));
+vi.mock("@/lib/hooks/context", () => ({
+  useContextFiles: () => ({ data: [{ path: "specs/a.md", tokens: 10, type: "specs" }], isLoading: false, isError: false }),
+  useContextAttachments: () => ({
+    data: { repo_id: "r1", owner: { kind: "agent", id: "ag1", name: "x" }, items: [], total_tokens: 0, budget: 8000, effective: [] },
+    isLoading: false,
+    isError: false,
+  }),
+  useSetContextAttachments: () => ({ mutate: vi.fn(), isError: false }),
+  useContextFile: () => ({ data: undefined, isLoading: false, isError: false }),
 }));
 
 import { AgentEditor } from "./AgentEditor";
@@ -36,7 +49,7 @@ const AGENT: Agent = {
 
 function Providers({ children }: { children: React.ReactNode }) {
   return (
-    <NextIntlClientProvider locale="en" messages={{ agents: messages, common }}>
+    <NextIntlClientProvider locale="en" messages={{ agents: messages, common, context: contextMessages }}>
       <ToastProvider>{children}</ToastProvider>
     </NextIntlClientProvider>
   );
@@ -68,5 +81,12 @@ describe("A2 Agent Editor (smoke)", () => {
     // The form remounts, so the edited value is gone and the new agent's name shows.
     expect(screen.queryByDisplayValue("edited name")).not.toBeInTheDocument();
     expect(screen.getByDisplayValue("Perf Auditor")).toBeInTheDocument();
+  });
+
+  it("AC-6: the Context tab is listed and ?tab=context shows the attach list for this agent", () => {
+    renderWithIntl(<AgentEditor agent={AGENT} tab="context" onTab={() => {}} />);
+    expect(screen.getByRole("button", { name: "Context" })).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "specs/a.md" })).not.toBeChecked();
+    expect(screen.getByText("0 of 1 attached")).toBeInTheDocument();
   });
 });

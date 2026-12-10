@@ -45,9 +45,17 @@ function renderIntent(i: ReviewIntent): string {
 }
 
 export function wrapUntrusted(label: string, content: string): string {
-  // strip any attempt to close our own delimiter
-  const safe = content.replaceAll('</untrusted>', '<\\/untrusted>');
-  return `<untrusted source="${label}">\n${safe}\n</untrusted>`;
+  // strip any attempt to close our own delimiter: any case, optional whitespace before `>`
+  const safe = content.replace(/<\/(untrusted\s*>)/gi, '<\\/$1');
+  // the label may be attacker-controlled (a repo path): keep it inside the attribute
+  const safeLabel = label.replace(/["<>&\r\n]/g, '_');
+  return `<untrusted source="${safeLabel}">\n${safe}\n</untrusted>`;
+}
+
+/** One attached project document: `label` is its repo path, `content` the full text. */
+export interface ProjectContextDoc {
+  label: string;
+  content: string;
 }
 
 /** Cap the PR description so a huge author body can't blow the token budget. */
@@ -60,8 +68,8 @@ export interface PromptParts {
   skills?: string[];
   /** Relevant memory items (trusted, curated). */
   memory?: string[];
-  /** Project-context spec chunks (untrusted content). */
-  specs?: string[];
+  /** Project-context documents (untrusted content), rendered in order, each labelled by path. */
+  specs?: ProjectContextDoc[];
   /**
    * Repo skeleton / map (T3): top-ranked symbols by signature, token-budgeted.
    * Untrusted (derived from repo code) — delimiter-wrapped. Rendered before
@@ -124,7 +132,7 @@ export function assemblePrompt(parts: PromptParts): AssembledPrompt {
       : undefined;
   const specsBlock =
     parts.specs && parts.specs.length > 0
-      ? parts.specs.map((s, i) => wrapUntrusted(`spec-${i}`, s)).join('\n\n')
+      ? parts.specs.map((d) => wrapUntrusted(d.label, d.content)).join('\n\n')
       : undefined;
 
   const prDescription =

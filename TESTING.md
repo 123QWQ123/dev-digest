@@ -80,6 +80,12 @@ cd server && pnpm exec vitest run .it.test                      # integration, n
 cd server && pnpm test                                          # both
 cd server && pnpm arch:check                                    # layer rules (dependency-cruiser)
 
+# compact output (used by the agents): one line per green step, failure excerpt + log path
+./scripts/agent-check.sh server                  # typecheck · unit tests · arch:check
+./scripts/agent-check.sh server full             # + integration (*.it.test.ts, Docker)
+./scripts/agent-check.sh client test related src/app/page.tsx
+./scripts/agent-check.sh server test -t "AC-3"
+
 # browser e2e (needs the full stack + agent-browser CLI)
 ./scripts/dev.sh
 npm i -g agent-browser && agent-browser install

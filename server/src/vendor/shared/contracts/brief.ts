@@ -160,10 +160,66 @@ export const SmartDiff = z.object({
 export type SmartDiff = z.infer<typeof SmartDiff>;
 
 // ---- Composed PR Brief (pr_brief.json) ----
+// A grounded file reference. `file` is a plain path; lines are separate numbers, so a
+// path that itself ends in `:12` cannot collide with a `path:line` display string.
+export const BriefFileRef = z.object({
+  file: z.string(),
+  start_line: z.number().int().nullable(),
+  end_line: z.number().int().nullable(),
+});
+export type BriefFileRef = z.infer<typeof BriefFileRef>;
+
+// `refs` is the source of truth; `file_refs` are derived display strings only.
+export const BriefRisk = Risk.extend({ refs: z.array(BriefFileRef) });
+export type BriefRisk = z.infer<typeof BriefRisk>;
+
+export const BriefFocusItem = z.object({
+  file: z.string(),
+  line: z.number().int().nullable(),
+  reason: z.string(),
+});
+export type BriefFocusItem = z.infer<typeof BriefFocusItem>;
+
+export const BriefMissingInput = z.enum(['intent', 'blast']);
+export type BriefMissingInput = z.infer<typeof BriefMissingInput>;
+
+export const BriefTrimmedInput = z.enum([
+  'documents',
+  'blast_callers',
+  'issue',
+  'description',
+  'file_stats',
+]);
+export type BriefTrimmedInput = z.infer<typeof BriefTrimmedInput>;
+
+// intent / blast are the snapshots sent to the model; null = that input was missing.
 export const PrBrief = z.object({
-  intent: Intent,
-  blast: BlastRadius,
-  risks: Risks,
+  intent: Intent.nullable(),
+  blast: BlastRadius.nullable(),
+  risks: z.object({ risks: z.array(BriefRisk) }),
   history: PrHistory,
+  summary: z.string(),
+  review_focus: z.array(BriefFocusItem),
 });
 export type PrBrief = z.infer<typeof PrBrief>;
+
+// Stored / returned record: the brief plus generation metadata.
+export const PrBriefRecord = PrBrief.extend({
+  pr_id: z.string(),
+  head_sha: z.string(),
+  generated_at: z.string(),
+  missing_inputs: z.array(BriefMissingInput),
+  intent_stale: z.boolean(),
+  trimmed_inputs: z.array(BriefTrimmedInput),
+  file_snapshot: z.object({
+    complete: z.boolean(),
+    files_read: z.number().int(),
+    files_total: z.number().int(),
+  }),
+  provider: z.string(),
+  model: z.string(),
+  tokens_in: z.number().int(),
+  tokens_out: z.number().int(),
+  cost_usd: z.number().nullable(),
+});
+export type PrBriefRecord = z.infer<typeof PrBriefRecord>;

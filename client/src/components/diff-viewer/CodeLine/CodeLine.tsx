@@ -8,7 +8,7 @@ import { type Line } from "../helpers";
 import type { FindingRecord } from "@devdigest/shared";
 import { SEV } from "@devdigest/ui";
 import { topSeverity, type DiffFindingsApi } from "../findings";
-import { s, lineRowFor, lineSignFor, findingStripeFor } from "../styles";
+import { s, lineRowFor, lineSignFor, findingStripeFor, targetLineStyle } from "../styles";
 import { LineFindingCards, LineSeverityLabel } from "./LineFindings";
 import { CommentThreadView } from "../CommentThreadView";
 import { InlineComposer } from "../InlineComposer";
@@ -20,6 +20,7 @@ export function CodeLine({
   commenting,
   lineFindings,
   findings,
+  isTarget = false,
 }: {
   ln: Line;
   path: string;
@@ -28,7 +29,13 @@ export function CodeLine({
   /** Review findings anchored on this row (RIGHT side). */
   lineFindings?: FindingRecord[];
   findings?: DiffFindingsApi;
+  /** The line a PR Brief link points at: highlighted and scrolled into view. */
+  isTarget?: boolean;
 }) {
+  const rowRef = React.useRef<HTMLDivElement | null>(null);
+  React.useEffect(() => {
+    if (isTarget) rowRef.current?.scrollIntoView?.({ block: "center" });
+  }, [isTarget]);
   const [hover, setHover] = React.useState(false);
   const [composing, setComposing] = React.useState(false);
 
@@ -48,7 +55,9 @@ export function CodeLine({
 
   return (
     <div
-      style={cs.rowWrap}
+      ref={rowRef}
+      aria-current={isTarget ? "location" : undefined}
+      style={isTarget ? { ...cs.rowWrap, ...targetLineStyle } : cs.rowWrap}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
     >

@@ -7,10 +7,11 @@ export interface EditorTab {
   icon: IconName;
 }
 
-/** Editor tabs. M2 adds Skills and Stats; Evals/CI arrive with M6. */
+/** Editor tabs. M2 adds Skills and Stats, Project Context adds Context; Evals/CI arrive with M6. */
 export const TABS: readonly EditorTab[] = [
   { key: "config", labelKey: "editor.tabs.config", icon: "Settings" },
   { key: "skills", labelKey: "editor.tabs.skills", icon: "Sparkles" },
+  { key: "context", labelKey: "editor.tabs.context", icon: "Folder" },
   { key: "stats", labelKey: "editor.tabs.stats", icon: "BarChart" },
 ];
 

@@ -25,6 +25,15 @@ describe("queryKeys", () => {
     expect(queryKeys.prBlast("p1")).toEqual(["pr-blast", "p1"]);
     expect(queryKeys.prHistory("p1")).toEqual(["pr-history", "p1"]);
     expect(queryKeys.prSmartDiff("p1")).toEqual(["pr-smart-diff", "p1"]);
+    expect(queryKeys.prBrief("p1")).toEqual(["pr-brief", "p1"]);
+  });
+
+  it("pins the project-context keys; the attachments prefix matches every owner", () => {
+    expect(queryKeys.context("r1")).toEqual(["context", "r1"]);
+    expect(queryKeys.contextFile("r1", "specs/a.md")).toEqual(["context-file", "r1", "specs/a.md"]);
+    expect(queryKeys.contextAttachments("r1", "agent", "a1")).toEqual(["context-attachments", "r1", "agent", "a1"]);
+    const prefix = queryKeys.contextAttachmentsAll("r1");
+    expect(queryKeys.contextAttachments("r1", "skill", "s1").slice(0, prefix.length)).toEqual([...prefix]);
   });
 
   it("the all-agent-skills prefix matches every agent's link set", () => {

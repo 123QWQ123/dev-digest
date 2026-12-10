@@ -2,6 +2,22 @@
 import type { PrFile } from "@devdigest/shared";
 import { HUNK_HEADER_RE } from "./constants";
 
+/** A file (and optionally a new-side line) the Files changed tab is opened at, e.g. from the PR Brief. */
+export interface DiffTarget {
+  file: string;
+  line: number | null;
+}
+
+/** Identity of a target — effects re-apply when it changes (or when its card remounts). */
+export function targetKey(target: DiffTarget | null | undefined): string | null {
+  return target ? `${target.file}\u0000${target.line ?? ""}` : null;
+}
+
+/** Is `line` a new-side line shown in the parsed hunks (context or added; not a deletion or hunk header)? */
+export function lineInHunks(lines: Line[], line: number | null): boolean {
+  return line != null && lines.some((l) => l.kind !== "hunk" && l.kind !== "del" && l.newNo === line);
+}
+
 export interface Line {
   kind: "add" | "del" | "ctx" | "hunk";
   text: string;

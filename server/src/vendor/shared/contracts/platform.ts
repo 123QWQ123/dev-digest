@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { Provider } from './knowledge.js';
+import { ContextOwnerKind, ProjectContextEntry } from './trace.js';
 
 /**
  * Platform / scaffolding DTOs owned by F1:
@@ -84,6 +85,9 @@ export const FEATURE_MODELS: FeatureModelDef[] = [
  * through SecretsProvider (.env in MVP). Settings is a flat key/value bag,
  * surfaced as a typed object for the well-known keys.
  */
+/** Default workspace token budget for the injected `## Project context` block. */
+export const PROJECT_CONTEXT_BUDGET_DEFAULT = 8000;
+
 export const SettingsKnown = z.object({
   polling_interval_min: z.number().int().min(1).default(5),
   theme: z.enum(['dark', 'light']).default('dark'),
@@ -92,6 +96,8 @@ export const SettingsKnown = z.object({
   automatic_reviews: z.boolean().default(false),
   /** Per-feature model overrides (provider+model), keyed by FeatureModelId. */
   feature_models: z.record(FeatureModelId, FeatureModelChoice).default({}),
+  /** Token budget for attached project-context documents injected into a review (0 = inject none). */
+  project_context_budget: z.number().int().min(0).max(100_000).default(PROJECT_CONTEXT_BUDGET_DEFAULT),
 });
 export type SettingsKnown = z.infer<typeof SettingsKnown>;
 
@@ -254,13 +260,55 @@ export const PrCommentInput = z.object({
 export type PrCommentInput = z.infer<typeof PrCommentInput>;
 
 // ---- Project Context ----
+export const ContextDocType = z.enum(['specs', 'docs', 'insights']);
+export type ContextDocType = z.infer<typeof ContextDocType>;
+
+export const ContextOwnerRef = z.object({
+  kind: ContextOwnerKind,
+  id: z.string().uuid(),
+  name: z.string(),
+});
+export type ContextOwnerRef = z.infer<typeof ContextOwnerRef>;
+
 export const SpecFile = z.object({
   path: z.string(),
   content: z.string().nullish(),
   size: z.number().int().nullish(),
   updated_at: z.string().nullish(),
+  tokens: z.number().int().nonnegative(),
+  type: ContextDocType,
+  /** Agents/skills of this workspace that attach the doc for the repo; list endpoint only. */
+  attached_to: z.array(ContextOwnerRef).optional(),
 });
 export type SpecFile = z.infer<typeof SpecFile>;
+
+export const ContextAttachment = z.object({
+  path: z.string(),
+  tokens: z.number().int().nonnegative(),
+  /** True when the path is no longer in the clone; kept until the user removes it. */
+  missing: z.boolean(),
+  type: ContextDocType.nullable(),
+});
+export type ContextAttachment = z.infer<typeof ContextAttachment>;
+
+export const ContextAttachmentSet = z.object({
+  repo_id: z.string().uuid(),
+  owner: ContextOwnerRef,
+  /** Saved order. */
+  items: z.array(ContextAttachment),
+  /** Tokens of the owner's own non-missing docs. */
+  total_tokens: z.number().int(),
+  /** Workspace budget. */
+  budget: z.number().int(),
+  /** What a run would inject (agent: agent + effective skills; skill: own), budget applied. */
+  effective: z.array(ProjectContextEntry),
+});
+export type ContextAttachmentSet = z.infer<typeof ContextAttachmentSet>;
+
+export const SetContextAttachmentsInput = z.object({
+  paths: z.array(z.string().min(1).max(1024)).max(1000),
+});
+export type SetContextAttachmentsInput = z.infer<typeof SetContextAttachmentsInput>;
 
 export const IndexStatus = z.object({
   status: z.enum(['idle', 'cloning', 'parsing', 'embedding', 'done', 'error']),
