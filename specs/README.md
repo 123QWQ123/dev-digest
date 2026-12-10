@@ -20,3 +20,4 @@ The older per-package specs in `<pkg>/specs/` stay as context for features built
 - [SPEC-01 Project Context](./2026-12-09-project-context.md) — implemented
 - [SPEC-02 Onboarding Generator — generator + API](./2026-12-09-onboarding-generator.md) — draft
 - [SPEC-03 Onboarding Tour page](./2026-12-09-onboarding-tour-page.md) — draft
+- [SPEC-04 PR Brief (PR Why + Risk Brief)](./2026-12-09-pr-brief.md) — approved
