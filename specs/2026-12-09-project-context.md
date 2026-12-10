@@ -61,6 +61,8 @@ check which document text the model actually received.
 - **AC-4** (verify: test) WHEN the user activates Preview on a document (on the Project Context page
   or in a Context tab), the client shall show the document's full text rendered as markdown, with its
   path and token count.
+  *(Superseded on the Project Context page by [SPEC-05](./2026-12-10-project-context-reader.md) AC-2: a reading
+  pane replaces the modal there; the agent and skill Context tabs keep the modal.)*
 - **AC-22** (verify: test) WHILE the Project Context page lists N documents of the repo, its footer
   shall show "N files · ≈ T tokens total", where T is the sum of the token counts of all N documents
   (independent of the filter).
