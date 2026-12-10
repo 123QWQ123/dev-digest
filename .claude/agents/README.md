@@ -46,7 +46,7 @@ request (+ designs) ──► spec-creator ──► specs/<YYYY-MM-DD>-<feature
                           │
                           ▼
             implementation-planner ──► docs/plans/<date>-<slug>.md  (Status: DRAFT,
-                          │      every task → AC-IDs, AC coverage table, requirements review,
+                          │      every task → AC-IDs, AC coverage table, feasibility check,
                           │      recommendations, execution mode: multi-agent | single-agent?)
                           │  main session asks the user (questions + mode), records the answers;
                           │  user reviews (optionally with another model), sets Status: APPROVED
@@ -215,8 +215,8 @@ later by `/pr-self-review`, so a plan, its implementation and the review all fol
     execution mode (recommendation + multi-agent grouping), AC coverage, scope, context read, affected modules and contracts, tasks T1…Tn (files, AC-IDs,
     skills, acceptance, verify command), order, test plan per AC, risks, notes for the reviewers, and
     an empty Implementation log;
-  - its final message: the plan path, requirements review, questions for the user, recommendations,
-    proposals for spec-creator, the execution-mode choice, and the full plan text (so the plan
+  - its final message: the plan path, feasibility check, questions for the user, recommendations,
+    the execution-mode choice, and the full plan text (so the plan
     survives a lost file). The main session asks the user, records the answers and the chosen mode in
     the plan, and only then the user sets `APPROVED`.
 

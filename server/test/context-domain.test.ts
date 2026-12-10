@@ -5,6 +5,7 @@ import {
   resolveEffective,
   applyBudget,
   sumTokens,
+  decideReindex,
 } from '../src/modules/context/domain.js';
 
 const ROOTS = ['specs', 'docs', 'insights'];
@@ -71,5 +72,30 @@ describe('context domain', () => {
 
   it('AC-9: sumTokens ignores missing docs', () => {
     expect(sumTokens([{ tokens: 10, missing: false }, { tokens: 99, missing: true }, { tokens: 5, missing: false }])).toBe(15);
+  });
+
+  describe('decideReindex', () => {
+    const base = { activeJobId: null, lastStartMs: null, nowMs: 100_000, windowMs: 30_000 };
+
+    it('AC-23: starts when nothing ran before', () => {
+      expect(decideReindex(base)).toEqual({ kind: 'start' });
+    });
+
+    it('AC-23: throttles inside 30 s with the seconds left (rounded up)', () => {
+      expect(decideReindex({ ...base, lastStartMs: 90_000 })).toEqual({ kind: 'throttled', retryAfterS: 20 });
+      expect(decideReindex({ ...base, lastStartMs: 70_500 })).toEqual({ kind: 'throttled', retryAfterS: 1 });
+    });
+
+    it('AC-23: starts again at exactly 30 s', () => {
+      expect(decideReindex({ ...base, lastStartMs: 70_000 })).toEqual({ kind: 'start' });
+    });
+
+    it('AC-17: an active job is joined, and wins over the throttle', () => {
+      expect(decideReindex({ ...base, activeJobId: 'job-1' })).toEqual({ kind: 'join', jobId: 'job-1' });
+      expect(decideReindex({ ...base, activeJobId: 'job-1', lastStartMs: 99_000 })).toEqual({
+        kind: 'join',
+        jobId: 'job-1',
+      });
+    });
   });
 });

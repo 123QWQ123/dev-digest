@@ -16,7 +16,6 @@ import type {
   Repo,
   PrMeta,
   PrDetail,
-  IndexStatus,
 } from "../types";
 import { queryKeys } from "./keys";
 
@@ -134,13 +133,4 @@ export function usePullDetail(
     if (expectedHeadSha && detailSha && detailSha !== expectedHeadSha) void refetch();
   }, [expectedHeadSha, detailSha, refetch]);
   return query;
-}
-
-// ---- Project Context (list/file/attachment hooks live in ./context) ----
-export function useReindexContext() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (repoId: string) => api.post<IndexStatus>(`/repos/${repoId}/context/reindex`),
-    onSuccess: (_d, repoId) => qc.invalidateQueries({ queryKey: queryKeys.context(repoId) }),
-  });
 }

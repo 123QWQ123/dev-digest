@@ -106,6 +106,26 @@ describe('assemblePrompt — ## PR intent', () => {
 });
 
 describe('assemblePrompt — ## Project context (per-document path label)', () => {
+  it('AC-23: grouped docs render under ### <type> sub-headings, groups by first appearance, order kept inside', () => {
+    const user = userOf({
+      system: 'SYS',
+      diff: 'D',
+      specs: [
+        { label: 'docs/a.md', content: 'A', group: 'docs' },
+        { label: 'specs/b.md', content: 'B', group: 'specs' },
+        { label: 'docs/c.md', content: 'C', group: 'docs' },
+        { label: 'insights/d.md', content: 'D', group: 'insights' },
+      ],
+    });
+    const block = user.slice(user.indexOf('## Project context'), user.indexOf('## Diff to review'));
+    expect(block).toBe(
+      '## Project context\n' +
+        '### docs\n<untrusted source="docs/a.md">\nA\n</untrusted>\n\n<untrusted source="docs/c.md">\nC\n</untrusted>\n\n' +
+        '### specs\n<untrusted source="specs/b.md">\nB\n</untrusted>\n\n' +
+        '### insights\n<untrusted source="insights/d.md">\nD\n</untrusted>\n\n',
+    );
+  });
+
   it('AC-15: each doc wrapped untrusted with its path as label, in order', () => {
     const user = userOf({
       system: 'SYS',

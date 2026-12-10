@@ -50,7 +50,7 @@ check which document text the model actually received.
   endpoint shall return every `*.md` file in the clone that lies, at any depth, inside a folder named
   after one of the configured search roots (default `specs`, `docs`, `insights`, i.e. the glob
   `**/{specs,docs,insights}/**/*.md`). Each entry has its path relative to the repo root, size in
-  bytes, token count and type. Files under `.git/`, `node_modules/` and `vendor/` are excluded. The
+  bytes, token count and type. Files under `.git/`, `node_modules/`, `vendor/`, `dist/`, `build/` and `.next/` are excluded. The
   list is sorted by path, ascending.
 - **AC-2** (verify: test) The `type` of a listed document shall be the name of its nearest ancestor
   folder that is `specs`, `docs` or `insights` (e.g. `server/specs/a.md` → `specs`,
@@ -61,6 +61,8 @@ check which document text the model actually received.
 - **AC-4** (verify: test) WHEN the user activates Preview on a document (on the Project Context page
   or in a Context tab), the client shall show the document's full text rendered as markdown, with its
   path and token count.
+  *(Superseded on the Project Context page by [SPEC-05](./2026-12-10-project-context-reader.md) AC-2: a reading
+  pane replaces the modal there; the agent and skill Context tabs keep the modal.)*
 - **AC-22** (verify: test) WHILE the Project Context page lists N documents of the repo, its footer
   shall show "N files · ≈ T tokens total", where T is the sum of the token counts of all N documents
   (independent of the filter).
@@ -101,6 +103,11 @@ check which document text the model actually received.
   fit in the remaining budget, and drop each one that does not fit with reason `over_budget`, then
   continue with the next document (e.g. budget 8 000, documents 5 000 / 4 000 / 2 000 → included /
   over_budget / included).
+- **AC-23** (verify: test) The `## Project context` block shall group the included documents by type
+  under one `### specs` / `### docs` / `### insights` sub-heading per type present: groups in the
+  order their first document appears in the AC-12 order, documents inside a group in the AC-12 order.
+  The skill tab's "Serializes as" preview and the trace's per-document text (AC-18) shall follow the
+  same grouping. Budget selection (AC-13) and the trace entry order (AC-17) keep the AC-12 order.
 - **AC-14** (verify: test) IF an attached document is missing or unreadable when the run starts, THEN
   the run shall continue without it (reason `missing`) and shall not fail.
 - **AC-15** (verify: test) Each injected document shall be wrapped as untrusted data with its repo
@@ -166,8 +173,8 @@ check which document text the model actually received.
   - Read and replace the attachment sets for an agent and for a skill, scoped to a repo.
   - The run executor resolves the effective documents and passes their text to reviewer-core as
     `specs`, and writes trace entries.
-- reviewer-core: no behaviour change. It already renders `specs` as delimiter-wrapped
-  `## Project context`. Only the label per document (path instead of `spec-<i>`) may change.
+- reviewer-core: renders `specs` as delimiter-wrapped `## Project context`, labelled by path, with
+  one `### <type>` sub-heading per document type (AC-23).
 - DB: new attachment storage (owner kind agent|skill, owner id, repo id, path, position) and a
   workspace budget setting. Attachments store paths only, never document text. Deleting an agent,
   skill or repo removes its attachments.
@@ -229,7 +236,7 @@ flowchart LR
   are scoped to the repo selected in the shell repo switcher (AC-6, AC-7; decided with the user).
 - The skill tab's "Serializes as" shows a path list under `## Project specifications`, which differs
   from the agent tab's "`## Project context` block" → unified. Full text goes into `## Project context`
-  (AC-12). The skill tab's serialize preview lists the paths that will be injected, in order.
+  (AC-12). The skill tab's serialize preview lists the paths that will be injected, grouped by type (AC-23).
 - Only the happy state is drawn: loading, empty, error, missing file and over-budget are added →
   AC-5, AC-10, AC-11, Edge cases.
 - The drag handle alone is not accessible → keyboard reordering (AC-8).
@@ -272,6 +279,9 @@ flowchart LR
   (refetched) instead of restoring a client-side snapshot; same outcome, no stale snapshot across repo
   switches (review finding R3-2, decided by the user).
   Behaviour was confirmed by the user, so the status stays `approved`.
+- rev 5 (2026-12-10): post-review follow-ups, decided by the user. AC-23 added: `## Project context`
+  is grouped by document type with `### specs/docs/insights` sub-headings, also in the "Serializes as"
+  preview. AC-1 edge: `dist/`, `build/` and `.next/` are excluded from the scan too.
 
 ## Sources
 - L05 lab step 2: recursive reader over `specs/ docs/ insights/` with configurable roots and

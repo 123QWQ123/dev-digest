@@ -310,6 +310,33 @@ export const SetContextAttachmentsInput = z.object({
 });
 export type SetContextAttachmentsInput = z.infer<typeof SetContextAttachmentsInput>;
 
+/** Status of a repo-intel resync job as the Project Context page sees it. */
+export const ContextSyncJobStatus = z.enum(['queued', 'running', 'done', 'failed']);
+export type ContextSyncJobStatus = z.infer<typeof ContextSyncJobStatus>;
+
+export const ContextSyncJob = z.object({
+  id: z.string().uuid(),
+  status: ContextSyncJobStatus,
+  finished_at: z.string().nullable(),
+});
+export type ContextSyncJob = z.infer<typeof ContextSyncJob>;
+
+export const ContextSyncState = z.object({
+  /** ISO time of the last successful clone sync; null = never recorded. */
+  last_synced_at: z.string().nullable(),
+  last_synced_sha: z.string().nullable(),
+  /** Newest resync job of the repo (any route), or null. */
+  job: ContextSyncJob.nullable(),
+});
+export type ContextSyncState = z.infer<typeof ContextSyncState>;
+
+export const ContextReindexResponse = z.object({
+  job_id: z.string().uuid(),
+  /** True when an already queued/running job was returned instead of starting one. */
+  joined: z.boolean(),
+});
+export type ContextReindexResponse = z.infer<typeof ContextReindexResponse>;
+
 export const IndexStatus = z.object({
   status: z.enum(['idle', 'cloning', 'parsing', 'embedding', 'done', 'error']),
   pct: z.number().min(0).max(100),

@@ -19,6 +19,7 @@ import {
   matchesFilter,
   move,
   optimisticSet,
+  serializedPreview,
   sumTokens,
   toggle,
 } from "./helpers";
@@ -158,7 +159,7 @@ export function ContextAttachTab({
         <div style={s.serializes}>
           <div style={s.serializesTitle}>{t("attach.serializesAs")}</div>
           <pre className="mono" style={s.serializesBlock}>
-            {[t("attach.serializesHeading"), ...rows.filter((r) => r.attached && !r.missing).map((r) => r.path)].join("\n")}
+            {serializedPreview(rows, t("attach.serializesHeading"))}
           </pre>
         </div>
       )}

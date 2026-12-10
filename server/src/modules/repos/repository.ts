@@ -69,11 +69,19 @@ export class RepoRepository {
     return row?.workspaceId ?? null;
   }
 
-  /** Persist the clone path and bump `last_polled_at` once a clone job completes. */
-  async updateClonePath(repoId: string, clonePath: string): Promise<void> {
+  /**
+   * Persist the clone path and bump `last_polled_at` once a clone job completes.
+   * `head` (when known) is stored with the time as the repo's last sync.
+   */
+  async updateClonePath(repoId: string, clonePath: string, head?: string): Promise<void> {
+    const now = new Date();
     await this.db
       .update(t.repos)
-      .set({ clonePath, lastPolledAt: new Date() })
+      .set({
+        clonePath,
+        lastPolledAt: now,
+        ...(head ? { lastSyncedAt: now, lastSyncedSha: head } : {}),
+      })
       .where(eq(t.repos.id, repoId));
   }
 

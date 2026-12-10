@@ -13,10 +13,10 @@ module internals and the run-time flow.
 
 | File | Role |
 |------|------|
-| `routes.ts` | the four HTTP routes (`routes.ts:19-57`) |
-| `service.ts` | `ContextService`: listing, single file, attachments, `resolveForRun` |
-| `domain.ts` | pure rules: `isContextDoc`, `docTypeFor`, `resolveEffective`, `applyBudget` |
-| `repository.ts` | access to `project_context_attachments` (always scoped by `workspace_id`) |
+| `routes.ts` | the six HTTP routes: list, file, two attachment routes, `POST .../reindex`, `GET .../sync` |
+| `service.ts` | `ContextService`: listing, single file, attachments, `resolveForRun`, `reindex`, `syncState` |
+| `domain.ts` | pure rules: `isContextDoc`, `docTypeFor`, `resolveEffective`, `applyBudget`, `decideReindex` |
+| `repository.ts` | access to `project_context_attachments`, plus read-only `jobs` / last-sync lookups (always scoped by `workspace_id`) |
 | `ports.ts` | `ProjectDocsSource` port; fs implementation in `src/adapters/docs/index.ts` |
 | `index.ts` | `createProjectContextResolver`, the only surface other modules use (the review executor) |
 
@@ -27,7 +27,7 @@ is unique per (repo, owner).
 ## Document rules
 
 - A context document is a `.md` file with an ancestor folder named in `PROJECT_CONTEXT_ROOTS`
-  (default `specs,docs,insights`), outside `.git`, `node_modules`, `vendor`
+  (default `specs,docs,insights`), outside `.git`, `node_modules`, `vendor`, `dist`, `build`, `.next`
   (`domain.ts:13`, `ports.ts:25`).
 - `type` is the nearest ancestor that is a root; a custom root is typed `docs` (`domain.ts:21-29`).
 - Token counts are cached per (repo, path, size, mtime) in an LRU map of at most 20 000 entries
@@ -69,13 +69,38 @@ Details:
    total. A document that would exceed the budget is `over_budget` and skipped, and later (smaller)
    documents are still tried. Budget 0 drops every readable document. An unreadable or vanished
    document is `missing` and does not count (`domain.ts:67-78`).
-3. **Prompt.** The executor passes `specs: [{ label: path, content }]` only when at least one
-   document is included (`run-executor.ts:247-250`). `assemblePrompt` renders them as one
-   `<untrusted source="<path>">` block each under `## Project context`
-   (`reviewer-core/src/prompt.ts:133-135`, `:157`).
+3. **Prompt.** The executor passes `specs: [{ label: path, content, group: type }]` only when at
+   least one document is included (`run-executor.ts:247-250`). `assemblePrompt` renders them as one
+   `<untrusted source="<path>">` block each under `## Project context`, gathered under one
+   `### specs` / `### docs` / `### insights` sub-heading per type, groups in order of first
+   appearance (`renderProjectContext`, `reviewer-core/src/prompt.ts`). Budget and trace entries keep
+   the effective order; the trace UI matches texts to entries by label.
 4. **Trace.** `prompt_assembly.project_context` carries every entry with its status (omitted when
    there are no entries) and `specs_read` lists the included paths (`run-executor.ts:327`, `:359`).
    The run log gets one summary line, or a note when resolution failed (`run-executor.ts:215-225`).
+
+## Resync (reindex) and last sync
+
+`POST /repos/:id/context/reindex` is a thin start-or-join in front of the repo-intel resync job
+(`RESYNC_JOB_KIND`, imported from `repo-intel/types.ts`; the job itself is owned by repo-intel).
+
+1. `requireRepo` (404 unknown, 422 `repo_not_cloned`).
+2. A call already deciding for the same repo is awaited and answered as `joined` (concurrent calls
+   start one job).
+3. `decideReindex` (pure): a queued/running resync job of the repo (any route) wins and is joined;
+   else a start less than `REINDEX_THROTTLE_MS` (30 s) after the previous start of this app instance is
+   `429 reindex_throttled` with the seconds left; else enqueue. An enqueue failure is `503
+   reindex_unavailable` and does not count against the window.
+4. One log line per request (`started` / `joined` / `throttled` / `error`, job id); for a started job a
+   second line on completion with the duration and the document count before and after.
+
+`GET /repos/:id/context/sync` returns the repo's last sync (`repos.last_synced_at` / `last_synced_sha`,
+written by the clone job and by a successful resync job, through each owner module's repository) and the
+newest resync job (status and finish time only, never `jobs.error`).
+
+The resync job handler fails the job when `resyncRepo` reports `no_clone` or `sync_failed:*`; the
+degraded `IndexResult` of `resyncRepo` itself is unchanged. The throttle state (`starts`, `pending`) is
+built per `createContextService` call, so it is per app, never module-level.
 
 ## Security notes
 

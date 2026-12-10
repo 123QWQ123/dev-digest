@@ -59,7 +59,15 @@ export class RepoService {
     const { path } = await this.container.git.clone({ owner, name }, canonicalCloneUrl(owner, name), {
       depth: CLONE_DEPTH,
     });
-    await this.repo.updateClonePath(repoId, path);
+    // The HEAD of the fresh checkout is the repo's last sync (Project Context
+    // footer). Failing to read it must not fail a clone that succeeded.
+    let head: string | undefined;
+    try {
+      head = await this.container.git.currentHead({ owner, name });
+    } catch {
+      head = undefined;
+    }
+    await this.repo.updateClonePath(repoId, path, head);
 
     // T2.2 — kick off the indexer in the background. ENQUEUE (not call) so the
     // clone job closes immediately and the (heavier) index runs as its own

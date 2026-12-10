@@ -8,7 +8,7 @@ import { useTranslations } from "next-intl";
 import { Badge } from "@devdigest/ui";
 import type { ProjectContextEntry, ProjectContextStatus } from "@devdigest/shared";
 import { formatTokenCount } from "@/components/run-cost";
-import { splitProjectContextBlock } from "../../helpers";
+import { projectContextLabel, splitProjectContextBlock } from "../../helpers";
 import { s } from "./styles";
 
 const STATUS_COLOR: Record<ProjectContextStatus, string> = {
@@ -56,9 +56,12 @@ export function ProjectContextSection({ entries, specs }: { entries: ProjectCont
   const t = useTranslations("runs");
   const included = entries.filter((e) => e.status === "included");
   const texts = specs ? splitProjectContextBlock(specs, included.length) : null;
-  // The i-th included entry owns the i-th stored document text.
+  // Each included entry owns the stored document text with its label (the prompt groups by type).
   const textFor = new Map<ProjectContextEntry, string>();
-  included.forEach((e, i) => texts?.[i] != null && textFor.set(e, texts[i]!));
+  included.forEach((e) => {
+    const text = texts?.get(projectContextLabel(e.path));
+    if (text != null) textFor.set(e, text);
+  });
   return (
     <section style={s.wrap} aria-label={t("trace.projectContext.title")}>
       <h3 style={s.title}>{t("trace.projectContext.title")}</h3>

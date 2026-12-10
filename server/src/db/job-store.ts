@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import type { Db } from './client.js';
 import * as t from './schema.js';
 import type { JobStore } from '../platform/jobs.js';
@@ -32,5 +32,14 @@ export class DrizzleJobStore implements JobStore {
       .update(t.jobs)
       .set({ status: 'failed', finishedAt: new Date(), error })
       .where(eq(t.jobs.id, jobId));
+  }
+
+  async failOrphaned(): Promise<number> {
+    const rows = await this.db
+      .update(t.jobs)
+      .set({ status: 'failed', finishedAt: new Date(), error: 'orphaned_on_boot' })
+      .where(inArray(t.jobs.status, ['queued', 'running']))
+      .returning({ id: t.jobs.id });
+    return rows.length;
   }
 }

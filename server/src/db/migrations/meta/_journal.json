@@ -141,6 +141,13 @@
       "when": 1796893336817,
       "tag": "0019_simple_landau",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796935093751,
+      "tag": "0020_tired_pandemic",
+      "breakpoints": true
     }
   ]
 }

@@ -8,6 +8,7 @@ import { buildApp } from '../src/app.js';
 import { loadConfig } from '../src/platform/config.js';
 import { seed } from '../src/db/seed.js';
 import * as t from '../src/db/schema.js';
+import { MockGitClient } from '../src/adapters/mocks.js';
 
 const hasDocker = await dockerAvailable();
 const d = hasDocker ? describe : describe.skip;
@@ -320,5 +321,122 @@ d('Project Context API (Testcontainers pg)', () => {
     expect(await rows()).toHaveLength(1);
     expect((await app.inject({ method: 'DELETE', url: `/agents/${agent.id}` })).statusCode).toBeLessThan(300);
     expect(await rows()).toHaveLength(0);
+  });
+
+  // ---- SPEC-05: reindex + sync state -----------------------------------------
+
+  const RESYNC_KIND = 'repo-intel-resync';
+  const makeSyncApp = () =>
+    buildApp({
+      config: loadConfig({ ...process.env, NODE_ENV: 'test' } as NodeJS.ProcessEnv),
+      db: pg.handle.db,
+      overrides: { git: new MockGitClient({ head: 'old0000', syncedHead: 'new1111222' }) },
+    });
+  let repoSeq = 0;
+  async function newRepo(cloned = true): Promise<string> {
+    repoSeq += 1;
+    const [row] = await pg.handle.db
+      .insert(t.repos)
+      .values({
+        workspaceId,
+        owner: 'acme',
+        name: `sync${repoSeq}`,
+        fullName: `acme/sync${repoSeq}`,
+        clonePath: cloned ? clone : null,
+      })
+      .returning();
+    return row!.id;
+  }
+  const insertJob = async (repo: string, status: 'queued' | 'running' | 'done') => {
+    const [job] = await pg.handle.db
+      .insert(t.jobs)
+      .values({ workspaceId, kind: RESYNC_KIND, payload: { repoId: repo }, status })
+      .returning();
+    return job!.id;
+  };
+
+  it('AC-12: GET /repos/:id/context/sync is all nulls for a repo with no recorded sync, 404 for an unknown repo', async () => {
+    const app = await makeSyncApp();
+    const id = await newRepo();
+    const res = await app.inject({ method: 'GET', url: `/repos/${id}/context/sync` });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ last_synced_at: null, last_synced_sha: null, job: null });
+    const bare = await app.inject({ method: 'GET', url: `/repos/${await newRepo(false)}/context/sync` });
+    expect(bare.statusCode).toBe(200);
+    const unknown = await app.inject({
+      method: 'GET',
+      url: '/repos/00000000-0000-4000-8000-000000000000/context/sync',
+    });
+    expect(unknown.statusCode).toBe(404);
+  });
+
+  it('AC-13: POST /repos/:id/context/reindex enqueues the resync job and answers 202 { job_id }', async () => {
+    const app = await makeSyncApp();
+    const id = await newRepo();
+    const res = await app.inject({ method: 'POST', url: `/repos/${id}/context/reindex` });
+    expect(res.statusCode).toBe(202);
+    const body = res.json() as Json;
+    expect(body.job_id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(body.joined).toBe(false);
+    await app.container.jobs.onIdle();
+    const [job] = await pg.handle.db.select().from(t.jobs).where(eq(t.jobs.id, body.job_id));
+    expect(job).toMatchObject({ kind: RESYNC_KIND, payload: { repoId: id } });
+  });
+
+  it('AC-22: after the reindex job completes, GET …/context/sync shows the new sync', async () => {
+    const app = await makeSyncApp();
+    const id = await newRepo();
+    const { job_id } = (await app.inject({ method: 'POST', url: `/repos/${id}/context/reindex` })).json() as Json;
+    await app.container.jobs.onIdle();
+    const res = (await app.inject({ method: 'GET', url: `/repos/${id}/context/sync` })).json() as Json;
+    expect(res.last_synced_sha).toBe('new1111222');
+    expect(Number.isNaN(Date.parse(res.last_synced_at))).toBe(false);
+    expect(res.job).toMatchObject({ id: job_id, status: 'done' });
+    expect(res.job.finished_at).not.toBeNull();
+  });
+
+  it('AC-16: reindex on an uncloned repo → 422 repo_not_cloned; unknown repo → 404', async () => {
+    const app = await makeSyncApp();
+    const res = await app.inject({ method: 'POST', url: `/repos/${await newRepo(false)}/context/reindex` });
+    expect(res.statusCode).toBe(422);
+    expect(res.json().error.code).toBe('repo_not_cloned');
+    const unknown = await app.inject({
+      method: 'POST',
+      url: '/repos/00000000-0000-4000-8000-000000000000/context/reindex',
+    });
+    expect(unknown.statusCode).toBe(404);
+  });
+
+  it('AC-17: reindex while a /resync job is running returns that job id', async () => {
+    const app = await makeSyncApp();
+    const id = await newRepo();
+    const running = await insertJob(id, 'running');
+    const res = await app.inject({ method: 'POST', url: `/repos/${id}/context/reindex` });
+    expect(res.statusCode).toBe(202);
+    expect(res.json()).toEqual({ job_id: running, joined: true });
+    const jobs = await pg.handle.db.select().from(t.jobs).where(eq(t.jobs.kind, RESYNC_KIND));
+    expect(jobs.filter((j) => (j.payload as Json).repoId === id)).toHaveLength(1);
+  });
+
+  it('AC-23: a second reindex within 30 s after the job ended → 429 reindex_throttled { retry_after_s }', async () => {
+    const app = await makeSyncApp();
+    const id = await newRepo();
+    expect((await app.inject({ method: 'POST', url: `/repos/${id}/context/reindex` })).statusCode).toBe(202);
+    await app.container.jobs.onIdle();
+    const res = await app.inject({ method: 'POST', url: `/repos/${id}/context/reindex` });
+    expect(res.statusCode).toBe(429);
+    const err = res.json().error as Json;
+    expect(err.code).toBe('reindex_throttled');
+    expect(err.details.retry_after_s).toBeGreaterThan(0);
+    expect(err.details.retry_after_s).toBeLessThanOrEqual(30);
+    expect(res.headers['retry-after']).toBe(String(err.details.retry_after_s));
+  });
+
+  it('AC-24: GET …/context/sync reports the queued/running job', async () => {
+    const app = await makeSyncApp();
+    const id = await newRepo();
+    const running = await insertJob(id, 'running');
+    const res = (await app.inject({ method: 'GET', url: `/repos/${id}/context/sync` })).json() as Json;
+    expect(res.job).toEqual({ id: running, status: 'running', finished_at: null });
   });
 });

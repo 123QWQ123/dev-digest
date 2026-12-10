@@ -15,6 +15,9 @@ export const repos = pgTable(
     defaultBranch: text('default_branch').notNull().default('main'),
     clonePath: text('clone_path'),
     lastPolledAt: timestamp('last_polled_at', { withTimezone: true }),
+    /** Last successful clone/resync (null = cloned before this was recorded). */
+    lastSyncedAt: timestamp('last_synced_at', { withTimezone: true }),
+    lastSyncedSha: text('last_synced_sha'),
     createdBy: uuid('created_by').references(() => users.id),
     createdAt: now(),
   },

@@ -32,6 +32,7 @@ function service(status: IndexStatus | null, git: MockGitClient) {
   const repo = {
     getRepoBasics: async () => ({ id: 'r1', owner: 'a', name: 'b', defaultBranch: 'main', clonePath: '/c' }),
     tryGetIndexState: async () => st,
+    recordSync: async () => undefined,
   } as unknown as RepoIntelRepository;
   return new RepoIntelService({ git } as unknown as RepoIntelServiceDeps, repo);
 }

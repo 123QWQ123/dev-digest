@@ -6,12 +6,18 @@ import type { ContextAttachmentSet } from "@devdigest/shared";
 
 const put = vi.fn();
 const get = vi.fn();
+const post = vi.fn();
 vi.mock("../api", () => ({
   API_BASE: "http://api.test",
-  api: { put: (...args: unknown[]) => put(...args), get: (...args: unknown[]) => get(...args) },
+  api: {
+    put: (...args: unknown[]) => put(...args),
+    get: (...args: unknown[]) => get(...args),
+    post: (...args: unknown[]) => post(...args),
+  },
 }));
 
-import { useContextAttachments, useSetContextAttachments } from "./context";
+import { ApiError } from "../api-error";
+import { useContextAttachments, useContextResync, useSetContextAttachments, syncPollInterval } from "./context";
 import { queryKeys } from "./keys";
 
 const setOf = (paths: string[]): ContextAttachmentSet => ({
@@ -156,5 +162,99 @@ describe("useSetContextAttachments", () => {
     const read = (k: typeof keyA) => qc.getQueryData<ContextAttachmentSet>(k)?.items.map((i) => i.path);
     expect(read(keyB)).toEqual(["specs/b-orig.md"]);
     expect(read(keyA)).not.toEqual(["specs/b-orig.md"]);
+  });
+});
+
+const JOB_ID = "00000000-0000-4000-8000-0000000000aa";
+const syncOf = (status: "queued" | "running" | "done" | "failed" | null, id = JOB_ID) => ({
+  last_synced_at: "2026-12-10T10:00:00.000Z",
+  last_synced_sha: "abcdef1234567",
+  job: status ? { id, status, finished_at: null } : null,
+});
+
+describe("useContextResync", () => {
+  beforeEach(() => {
+    get.mockReset();
+    post.mockReset();
+  });
+
+  const setup = () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const invalidate = vi.spyOn(qc, "invalidateQueries");
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    );
+    const hook = renderHook(() => useContextResync("r1"), { wrapper });
+    const invalidatedKeys = () => invalidate.mock.calls.map((c) => JSON.stringify(c[0]?.queryKey));
+    return { qc, hook, invalidatedKeys };
+  };
+
+  it("AC-15: when the watched job turns done the list, file texts, attachments and sync state are invalidated", async () => {
+    get.mockResolvedValue(syncOf(null));
+    post.mockResolvedValue({ job_id: JOB_ID, joined: false });
+    const { qc, hook, invalidatedKeys } = setup();
+    await waitFor(() => expect(hook.result.current.lastSync.sha).toBe("abcdef1234567"));
+    expect(hook.result.current.phase).toBe("idle");
+
+    act(() => hook.result.current.start());
+    await waitFor(() => expect(hook.result.current.phase).toBe("running"));
+    expect(post).toHaveBeenCalledWith("/repos/r1/context/reindex");
+    const before = invalidatedKeys().length;
+
+    act(() => qc.setQueryData(["context-sync", "r1"], syncOf("done")));
+    await waitFor(() => expect(hook.result.current.phase).toBe("idle"));
+    const after = invalidatedKeys().slice(before);
+    expect(after).toEqual(
+      expect.arrayContaining([
+        JSON.stringify(["context", "r1"]),
+        JSON.stringify(["context-file", "r1"]),
+        JSON.stringify(["context-attachments", "r1"]),
+        JSON.stringify(["context-sync", "r1"]),
+      ]),
+    );
+  });
+
+  it("AC-16: a failed reindex request and a failed job both end in the error phase", async () => {
+    get.mockResolvedValue(syncOf(null));
+    post.mockRejectedValueOnce(new ApiError("no clone", 422, "repo_not_cloned"));
+    const { qc, hook } = setup();
+    await waitFor(() => expect(hook.result.current.lastSync.at).not.toBeNull());
+
+    act(() => hook.result.current.start());
+    await waitFor(() => expect(hook.result.current.phase).toBe("error"));
+
+    post.mockResolvedValueOnce({ job_id: JOB_ID, joined: false });
+    act(() => hook.result.current.start());
+    await waitFor(() => expect(hook.result.current.phase).toBe("running"));
+    act(() => qc.setQueryData(["context-sync", "r1"], syncOf("failed")));
+    await waitFor(() => expect(hook.result.current.phase).toBe("error"));
+  });
+
+  it("AC-23: a 429 reindex_throttled is the throttled phase with the seconds left", async () => {
+    get.mockResolvedValue(syncOf(null));
+    post.mockRejectedValueOnce(new ApiError("slow down", 429, "reindex_throttled", { retry_after_s: 12 }));
+    const { hook } = setup();
+    await waitFor(() => expect(hook.result.current.lastSync.at).not.toBeNull());
+
+    act(() => hook.result.current.start());
+    await waitFor(() => expect(hook.result.current.phase).toBe("throttled"));
+    expect(hook.result.current.retryAfterS).toBe(12);
+  });
+
+  it("AC-24: opening with a running job starts in the running phase, polls, and ends with the job", async () => {
+    get.mockResolvedValue(syncOf("running"));
+    const { qc, hook, invalidatedKeys } = setup();
+    await waitFor(() => expect(hook.result.current.phase).toBe("running"));
+    expect(post).not.toHaveBeenCalled();
+
+    expect(syncPollInterval(syncOf("running"))).toBe(2000);
+    expect(syncPollInterval(syncOf("queued"))).toBe(2000);
+    expect(syncPollInterval(syncOf("done"))).toBe(false);
+    expect(syncPollInterval(undefined)).toBe(false);
+
+    get.mockResolvedValue(syncOf("done")); // the refetch that follows the job's end sees it done
+    act(() => qc.setQueryData(["context-sync", "r1"], syncOf("done")));
+    await waitFor(() => expect(hook.result.current.phase).toBe("idle"));
+    expect(invalidatedKeys()).toContain(JSON.stringify(["context-file", "r1"]));
   });
 });

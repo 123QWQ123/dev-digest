@@ -46,3 +46,46 @@ Append-only. One block per `/workflow-retro` run (newest last). Written by the `
   5) Add `workflow-retro` to PRSR `notReviewSkills` → `.claude/skills/pr-self-review/routing.json`.
   6) spec-creator: before returning, check its recommended answers against each other and propose the split when AC > 15 in the first draft → `.claude/agents/spec-creator.md`.
   7) PRSR reviewers on Haiku: pass the per-skill file list and the skill's rule summary in the prompt so each agent does not re-read all references cold (largest: typescript-expert 1.16 M, security 1.1 M) → `.claude/skills/pr-self-review/SKILL.md` step 3.
+
+## 2026-12-10 · SDD SPEC-04 PR Brief (spec-creator → planner → cross-model review → /run-plan → /pr-self-review) · sessions ac6154b4 + 6c1602bc
+| Metric | Value |
+|---|---|
+| Agent runs | 33: spec-creator ×1 ‖ researcher ×3 (one wave) · web-fetch ×1 · implementation-planner ×1 · implementer ×7 (G1 → G2 ‖ G3, 3 fix rounds, 1 verify-gap) · architecture-reviewer ×3 · /code-review ×3 · plan-verifier ×2 · PRSR general-purpose/Haiku ×11 · cross-model plan review outside Claude (GPT via Copilot CLI, 37.63 Copilot credits, not in logs) |
+| Tokens (input / cache write / cache read / output) | 1 502 / 4 124 291 / 68 436 153 / 679 390 (≈ 73.2 M) · spec+plan session 22.0 M · run-plan+PRSR session 51.2 M · source: deep logs |
+| By model | opus-5-5 40.2 M (main 8.3 M + 14.7 M, planner 7.3 M, spec-creator 5.6 M, /code-review 4.3 M) · sonnet-5-5 25.8 M (G2 9.5 M, G3 9.2 M, fix rounds + verify-gap 3.7 M) · haiku-5-5 7.3 M (PRSR) |
+| Cache efficiency | 94 % (spec+plan 91 %, run-plan 96 %) |
+| Duration | run-plan ≈ 54 min (08:59–09:53) + PRSR ≈ 4 min; spec/plan phase spans ~12 h wall incl. waiting for answers |
+| Review rounds · findings | 3 (limit 2 + 1 by user) · 22: fixed 14 / won't fix 3 / deferred 5 / regressions from fixes 1 (octokit deadline R2-1 → R3-1) · cross-model: 16 (6 high, 9 medium, 1 low) folded into spec rev 3 + plan rev 2 before code |
+| AC coverage | 48/49 (AC-34 partial: 60 s window reset not asserted, no clock seam) |
+
+- Went well: cross-model review before code caught 6 high design gaps (8 000-token cap, wrong head SHA, 100-file page limit, patchless files, raw model text leak, 409 dead end) that in-run reviews would have paid for in fix rounds; G2 ‖ G3 in parallel after G1 contracts (both started 09:01:31, no conflicts); arch-review 0 findings at ~0.42 M total; orchestrator caught the AC-47 leak through `app.ts`'s error handler from an implementer note.
+- Hard: orchestration and /code-review again on Opus (18.97 M in the run-plan session — third run in a row despite the run-plan "Cost" note); G2/G3 implementers 9.2–9.5 M each, mostly cache read of the growing plan + package context; fix rounds oscillated on GitHub pagination timeouts (one deadline too short → no overall cap) because the plan left the timeout/cancel design open; R1-2 (two SHA sources for "stale") closed as won't fix, and in the next run (SPEC-05) cost 3 review rounds of in-place fixes before being reverted; AC-34 shipped partial because the plan accepted "no clock seam".
+- Proposals (status: proposed):
+  1) run-plan R0 preflight: when the session model is Opus, ask before starting (offer `/model sonnet`) instead of a note → `.claude/skills/run-plan/SKILL.md` (repeat of 2026-12-09 #1, still unapplied; ~19 M Opus here).
+  2) implementation-planner: for external I/O with timeouts, pagination or retries, fix the design in the plan (per-request abort + overall deadline + what happens on expiry) → `.claude/agents/implementation-planner.md` (removes the R2-1 → R3-1 oscillation).
+  3) implementation-planner: an AC whose test needs time control names the clock seam (injected `now()` / fake timers) as a task, not a fallback → `.claude/agents/implementation-planner.md` (AC-34 partial).
+  4) run-plan triage: a won't-fix / pre-existing data-consistency finding (SHA sources, races) goes to a follow-up spec, and is never fixed inside another feature's run → `.claude/skills/run-plan/references/review-rounds.md` (R1-2 → SPEC-05 R1-3/R2-4/R3 churn).
+  5) Keep `## Run state` / `## Review round N` / implementation logs in a sibling `<plan>.run.md` → run-plan review-rounds.md (repeat of 2026-12-09 #7; G2/G3 9.2–9.5 M).
+  6) PRSR: add project overrides for recurring false positives (index in keys of static sorted lists, "1–3 tests per component" vs AC-named tests, `s.*` style objects) → `.claude/skills/pr-self-review/references/` (56 remaining findings in PR #13, many of these kinds).
+
+## 2026-12-10 · /run-plan SPEC-05 Project Context reader (multi-agent, G1 server → G2 client) · session 8ba894bf
+| Metric | Value |
+|---|---|
+| Agent runs | 15: implementer ×6 (G1, G2, 4 fix rounds) · architecture-reviewer ×3 · /code-review ×4 · plan-verifier ×1 · web-fetch ×1 (post-run prototype check) · G1 → G2 sequential; arch ‖ /code-review each round; plan-verifier ‖ last /code-review |
+| Tokens (input / cache write / cache read / output) | 742 / 1 478 565 / 38 500 682 / 299 522 (≈ 40.3 M) · source: deep logs (main includes post-run work: prototype + homework check, retros) |
+| By model | opus-5-5 27.1 M (main 16.4 M, /code-review 10.7 M — round 1 alone 8.0 M) · sonnet-5-5 13.2 M (G1 4.5 M, G2 4.8 M, fix rounds 3.1 M, plan-verifier 0.49 M, arch 0.29 M) · haiku-5-5 0.01 M |
+| Cache efficiency | 96 % |
+| Duration | run-plan ≈ 77 min (20:36–21:53) incl. ~30 min waiting on user decisions at gates |
+| Review rounds · findings | 4 (limit 2, extended twice; one stop for no convergence) · 27: fixed 16 net (18 incl. R1-3/R2-4, later reverted) / closed by revert 2 / not a bug 1 / deferred 6 / regressions from fixes 5 (R1-3→R2-4→R3-2/3, R2-2→R3-4→R4-1, R1-6→R4-4, R2-5→R3-6) |
+| AC coverage | 23/23 (plan-verifier, before fix round 4) |
+
+- Went well: both groups green on first check (server 467, client 335 tests); implementers used package-relative test paths (INSIGHTS entry worked, no vacuous greens); arch-review 0 findings in 3 rounds at ~0.29 M; orchestrator verified R2-3 as a false positive from `resilience.ts` instead of fixing it; the no-convergence stop + revert ended the head_sha churn.
+- Hard: round-1 /code-review ran on the whole branch vs main (incl. the SPEC-04 commits) — 8.0 M Opus and 4 of 6 findings in SPEC-04 code; fixing pre-existing concurrency code in-run produced all 5 fix regressions and 2 extra rounds; orchestration on Opus a 4th time (27.1 M Opus); G2 waited for the whole G1 (287 s) though the plan allowed it after T1; fix round 3 implementer applied no skills; the page's design prototype (N6) was never given to spec-creator ("no design exists"), found only after the run — 6 visual differences.
+- Proposals (status: proposed):
+  1) Round-1 /code-review scope = `<run start>..HEAD` (record the HEAD at R0 as `Run start` in Run state), not branch vs main → `.claude/skills/run-plan/SKILL.md` R2 + `references/prompts.md` (≈ −6 M Opus here, and no foreign findings).
+  2) Triage: pre-existing findings and concurrency/consistency fixes outside the plan's ACs → Follow-ups / own spec, never a fix round; a second regression in the same area stops the run → `references/review-rounds.md` (repeat of the SPEC-04 #4, now with 5 regressions as evidence).
+  3) run-plan R0: hard check for the Opus session model (ask, offer `/model sonnet`) → `SKILL.md` (4th run; repeat).
+  4) run-plan R1: start a dependent group once its prerequisite tasks are committed when the plan says so (G2 after T1) → `SKILL.md` R1 (~4–5 min wall).
+  5) spec-creator: before writing "no design exists", ask the user for a prototype / design link for each screen and check `docs/designs/` → `.claude/agents/spec-creator.md` (N6 prototype missed).
+  6) Fix-round prompt for concurrency items: require the invariant, the timeout/cancel behaviour and a fake-timer test before the fix → `references/prompts.md` (R2-2 → R3-4 → R4-1 chain).
+  7) Fix-round prompt: list the routing.json skills for the files in the fix list and require "Skills applied" → `references/prompts.md` (repeat of 2026-12-09 #3; fix round 3 skipped them).

@@ -114,7 +114,7 @@ d('Project Context in review runs (Testcontainers pg)', () => {
     return json('GET', `/runs/${runId}/trace`);
   }
 
-  it('AC-12: prompt Project context block holds docs in that order (agent, then skills, dedup)', async () => {
+  it('AC-12, AC-23: Project context holds docs in effective order (agent, then skills, dedup), grouped by type', async () => {
     const repoId = await newRepo();
     const agentId = await newAgent();
     const skillId = await newSkill();
@@ -126,9 +126,11 @@ d('Project Context in review runs (Testcontainers pg)', () => {
     const user: string = trace.prompt_assembly.user;
     expect(user).toContain('## Project context');
     const at = (m: string) => user.indexOf(m);
-    expect(at('ALPHA-MARKER')).toBeGreaterThan(-1);
-    expect(at('ALPHA-MARKER')).toBeLessThan(at('BRAVO-MARKER'));
-    expect(at('BRAVO-MARKER')).toBeLessThan(at('CHARLIE-MARKER'));
+    // Effective order a (specs), b (docs), c (specs) → groups by first appearance: specs a, c; then docs b.
+    expect(at('ALPHA-MARKER')).toBeGreaterThan(at('### specs'));
+    expect(at('ALPHA-MARKER')).toBeLessThan(at('CHARLIE-MARKER'));
+    expect(at('CHARLIE-MARKER')).toBeLessThan(at('### docs'));
+    expect(at('### docs')).toBeLessThan(at('BRAVO-MARKER'));
     expect(user.match(/BRAVO-MARKER/g)).toHaveLength(1);
     expect(trace.specs_read).toEqual(['specs/a.md', 'docs/b.md', 'specs/c.md']);
     expect(trace.prompt_tokens.specs).toBeGreaterThan(0);

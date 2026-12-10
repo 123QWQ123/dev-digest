@@ -21,5 +21,12 @@ export interface ProjectDocsSource {
   read(cloneRoot: string, rel: string): Promise<string | null>;
 }
 
-/** Directories never searched for project documents (vendored / generated / VCS). */
-export const PROJECT_DOCS_EXCLUDED_DIRS: readonly string[] = ['.git', 'node_modules', 'vendor'];
+/** Directories never searched for project documents (VCS / vendored / build output). */
+export const PROJECT_DOCS_EXCLUDED_DIRS: readonly string[] = [
+  '.git',
+  'node_modules',
+  'vendor',
+  'dist',
+  'build',
+  '.next',
+];

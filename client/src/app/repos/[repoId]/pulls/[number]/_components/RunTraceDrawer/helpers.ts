@@ -27,18 +27,32 @@ export function formatTokens(tokensIn: number, tokensOut: number): string {
   return `${(tokensIn / 1000).toFixed(0)}k→${(tokensOut / 1000).toFixed(1)}k`;
 }
 
-const UNTRUSTED_OPEN = /^<untrusted source="[^"]*">\n/;
+/** Optional `### <type>` sub-heading, then the opening delimiter with the document's label. */
+const DOC_OPEN = /^\n*(?:### [^\n]*\n)?<untrusted source="([^"]*)">\n/;
 const UNTRUSTED_CLOSE = "\n</untrusted>";
+
+/** The label reviewer-core writes for a path (`wrapUntrusted` replaces these characters). */
+export function projectContextLabel(path: string): string {
+  return path.replace(/["<>&\r\n]/g, "_");
+}
 
 /**
  * Split the stored `## Project context` block (`prompt_assembly.specs`) back into one
- * text per injected document. Each document is `<untrusted source="path">\n…\n</untrusted>`;
- * content escapes a literal `</untrusted>` and labels hold no quote or newline, so
- * splitting on the closing line is unambiguous. Returns null when the block does not
- * hold exactly `includedCount` documents (the caller then shows the raw block).
+ * text per injected document, keyed by its label. Each document is
+ * `<untrusted source="path">\n…\n</untrusted>`, optionally preceded by a `### <type>`
+ * group heading; content escapes a literal `</untrusted>` and labels hold no quote or
+ * newline, so splitting on the closing line is unambiguous. Documents are grouped by type
+ * in the prompt, so their order may differ from the trace entries: match them by label.
+ * Returns null when the block does not hold exactly `includedCount` well-formed documents
+ * (the caller then shows the raw block).
  */
-export function splitProjectContextBlock(specs: string, includedCount: number): string[] | null {
+export function splitProjectContextBlock(specs: string, includedCount: number): Map<string, string> | null {
   const segments = specs.split(UNTRUSTED_CLOSE).slice(0, -1);
-  const texts = segments.map((seg, i) => (i === 0 ? seg : seg.replace(/^\n+/, "")).replace(UNTRUSTED_OPEN, ""));
-  return texts.length === includedCount ? texts : null;
+  const out = new Map<string, string>();
+  for (const seg of segments) {
+    const m = DOC_OPEN.exec(seg);
+    if (!m) return null;
+    out.set(m[1]!, seg.slice(m[0].length));
+  }
+  return segments.length === includedCount && out.size === includedCount ? out : null;
 }

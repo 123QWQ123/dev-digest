@@ -83,3 +83,18 @@ export function optimisticSet(
   });
   return { ...current, items, total_tokens: sumTokens(items.map((i) => ({ ...i, attached: true }))) };
 }
+
+/**
+ * The "Serializes as" preview: the attached, present documents grouped under a `### <type>`
+ * sub-heading per type, groups in order of first appearance, attach order kept inside a group
+ * (the same grouping reviewer-core uses for `## Project context`).
+ */
+export function serializedPreview(rows: AttachRowModel[], heading: string): string {
+  const groups = new Map<string, string[]>();
+  for (const r of rows) {
+    if (!r.attached || r.missing) continue;
+    const type = r.type ?? "docs";
+    groups.set(type, [...(groups.get(type) ?? []), r.path]);
+  }
+  return [heading, ...[...groups].flatMap(([type, paths]) => [`### ${type}`, ...paths])].join("\n");
+}

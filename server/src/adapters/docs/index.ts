@@ -11,18 +11,22 @@ import {
 /** Upper bound of simultaneous readdir/lstat calls during a listing. */
 const FS_CONCURRENCY = 24;
 
-/** Minimal counting semaphore: `limit(fn)` runs `fn` once a slot is free. Only wrap leaf calls (never a recursion). */
-function createLimiter(max: number): <T>(fn: () => Promise<T>) => Promise<T> {
+/**
+ * Minimal counting semaphore: `limit(fn)` runs `fn` once a slot is free. Only wrap leaf calls (never a recursion).
+ * A released slot is handed straight to the next waiter (`active` stays put), so no caller can slip in between.
+ */
+export function createLimiter(max: number): <T>(fn: () => Promise<T>) => Promise<T> {
   let active = 0;
   const waiting: (() => void)[] = [];
   return async <T>(fn: () => Promise<T>): Promise<T> => {
     if (active >= max) await new Promise<void>((r) => waiting.push(r));
-    active++;
+    else active++;
     try {
       return await fn();
     } finally {
-      active--;
-      waiting.shift()?.();
+      const next = waiting.shift();
+      if (next) next();
+      else active--;
     }
   };
 }

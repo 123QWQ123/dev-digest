@@ -153,8 +153,9 @@ export class RepoIntelService implements RepoIntel {
       return { status: 'degraded', filesIndexed: 0, filesSkipped: 0, durationMs: Date.now() - startedAt, reason: 'no_clone' };
     }
     const ref: RepoRef = { owner: repo.owner, name: repo.name };
+    let head: string;
     try {
-      await this.container.git.sync(ref, repo.defaultBranch);
+      ({ head } = await this.container.git.sync(ref, repo.defaultBranch));
     } catch (err) {
       return {
         status: 'degraded',
@@ -167,10 +168,28 @@ export class RepoIntelService implements RepoIntel {
     // An incremental pass keeps `partial` forever, so a non-full index (partial,
     // degraded, failed) is rebuilt in full — otherwise Resync could never repair it.
     const state = await this.repo.tryGetIndexState(repoId);
-    if (state && state.status !== 'full') {
-      return runFullIndex(this.container, this.repo, { repoId });
-    }
-    return runIncremental(this.container, this.repo, { repoId });
+    const result =
+      state && state.status !== 'full'
+        ? await runFullIndex(this.container, this.repo, { repoId })
+        : await runIncremental(this.container, this.repo, { repoId });
+    // The last sync is recorded only when the resync job completes (AC-22): the clone moved
+    // and the index pass returned without throwing. A failed/degraded IndexResult still
+    // counts as completed; if the index pass throws, the job ends failed and nothing is recorded.
+    await this.repo.recordSync(repoId, head, new Date());
+    return result;
+  }
+
+  /**
+   * Enqueue a resync, or join the queued/running one of the same repo so two
+   * concurrent resyncs never `git sync` the same clone at once. The in-process slot in
+   * `jobs.enqueueOnce` (shared with the Project Context reindex) closes the window between
+   * the lookup and the enqueue.
+   */
+  async enqueueResync(workspaceId: string, repoId: string): Promise<string> {
+    const active = await this.repo.activeJobId(workspaceId, repoId, RESYNC_JOB_KIND);
+    if (active) return active;
+    const job = await this.container.jobs.enqueueOnce(workspaceId, RESYNC_JOB_KIND, { repoId }, repoId);
+    return job.id;
   }
 
   /**
@@ -189,7 +208,12 @@ export class RepoIntelService implements RepoIntel {
       await this.refreshIndex((payload as IndexPayload).repoId);
     });
     this.container.jobs.register(RESYNC_JOB_KIND, async (payload) => {
-      await this.resyncRepo((payload as IndexPayload).repoId);
+      const result = await this.resyncRepo((payload as IndexPayload).repoId);
+      // Fail the job row when the clone did not move, so the Project Context page
+      // can tell a failed resync from a finished one. Fixed texts: the raw git
+      // error stays out of `jobs.error`.
+      if (result.reason === 'no_clone') throw new Error('resync_no_clone');
+      if (result.reason?.startsWith('sync_failed')) throw new Error('resync_sync_failed');
     });
   }
 

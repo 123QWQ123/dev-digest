@@ -1,5 +1,6 @@
 import type { Container } from '../../platform/container.js';
 import { createProjectContextBudgetReader } from '../settings/index.js';
+import { RESYNC_JOB_KIND } from '../repo-intel/types.js';
 import { ContextRepository } from './repository.js';
 import { ContextService, type ContextLogger } from './service.js';
 
@@ -10,6 +11,8 @@ const tokenCache = new Map<string, number | null>();
 export function createContextService(
   container: Pick<Container, 'db' | 'config' | 'docs' | 'tokenizer' | 'agentsRepo'>,
   log: ContextLogger,
+  /** Only the routes start jobs; the run / brief resolvers need no job runner. */
+  jobs?: Container['jobs'],
 ): ContextService {
   return new ContextService(
     {
@@ -22,6 +25,17 @@ export function createContextService(
       effectiveSkills: async (agentId) =>
         (await container.agentsRepo.effectiveSkills(agentId)).map((l) => ({ id: l.skill.id, name: l.skill.name })),
       tokenCache,
+      // Fresh per call: routes build the service once per app, so no state leaks between apps.
+      reindex: {
+        jobKind: RESYNC_JOB_KIND,
+        enqueue: async (workspaceId, repoId) => {
+          if (!jobs) throw new Error('reindex needs the job runner');
+          return jobs.enqueueOnce(workspaceId, RESYNC_JOB_KIND, { repoId }, repoId);
+        },
+        now: () => Date.now(),
+        starts: new Map(),
+        pending: new Map(),
+      },
       log,
     },
     new ContextRepository(container.db),

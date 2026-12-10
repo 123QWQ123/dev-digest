@@ -36,3 +36,10 @@ describe("formatTokensCompact", () => {
     expect(formatTokensCompact(v)).toBe(out);
   });
 });
+
+describe("formatTokensCompact rounding", () => {
+  it("R1-5: picks the unit after rounding (999_600 → 1M, not 1000K)", () => {
+    expect(formatTokensCompact(999_600)).toBe("1M");
+    expect(formatTokensCompact(999_400)).toBe("999K");
+  });
+});

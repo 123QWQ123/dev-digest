@@ -30,30 +30,41 @@ flowchart TD
   AGENTS["/agents"] --> AGENT["/agents/:id<br/>editor (config)"]
   SETTINGS["/settings/:section<br/>API keys · models"]
   CONV["/repos/:repoId/conventions<br/>extract · accept · create skill"]
-  CTX["/repos/:repoId/context<br/>project documents catalog"]
+  CTX["/repos/:repoId/context<br/>project documents reader"]
 
   PULLS -->|"GET /repos/:id/pulls · /repos/:id/index-state"| API
   PR -->|"GET /pulls/:id · /reviews · /pulls/:id/comments · /pulls/:id/smart-diff<br/>POST /pulls/:id/review · /findings/:id/(accept|dismiss)"| API
   AGENTS -->|"/agents · /agents/:id"| API
   SETTINGS -->|"/settings · /providers"| API
   CONV -->|"/repos/:id/conventions(/extract|/skill) · PATCH /conventions/:id"| API
-  CTX -->|"GET /repos/:id/context(/file) · attachments GET · PUT"| API
+  CTX -->|"GET /repos/:id/context(/file|/sync) · POST /repos/:id/context/reindex · attachments GET · PUT"| API
 ```
 
 ### Project Context
 
-Spec: [`specs/2026-12-09-project-context.md`](../specs/2026-12-09-project-context.md); server side in
+Specs: [`specs/2026-12-09-project-context.md`](../specs/2026-12-09-project-context.md),
+[`specs/2026-12-10-project-context-reader.md`](../specs/2026-12-10-project-context-reader.md) (SPEC-05, the reader); server side in
 [`server/src/modules/context/README.md`](../server/src/modules/context/README.md).
 
-- `/repos/[repoId]/context` (`src/app/repos/[repoId]/context/page.tsx`) is a read-only catalog
-  (`ContextCatalog`) of the repo's documents and which agents and skills attach each; nav entry
-  "Project Context" in `src/vendor/ui/nav.ts:26`.
+- `/repos/[repoId]/context` (`src/app/repos/[repoId]/context/page.tsx`) is a two-pane reader
+  (`ContextReader`): a left panel of the repo's documents (filter, active item marked, **Resync**
+  button) and a reading pane with a toolbar (path, type, tokens, attached agents / skills) and
+  **Preview** / **Edit** tabs, plus a footer with the file / token totals and the last clone sync
+  (relative time · short SHA). Nav entry "Project Context" in `src/vendor/ui/nav.ts:26`.
+- The shown document is in the URL (`?path=`, written with `router.replace`; the first document when
+  missing). **Edit is an unsaved in-browser draft**: it lives only in page state (no request, no
+  storage); `useDraftGuard` asks before it is lost (another document, Resync, an in-app link) and arms
+  the browser's leave-page prompt.
+- **Resync** is `useContextResync` (`POST /repos/:id/context/reindex` starts or joins the repo's resync
+  job, ≤ 1 start per repo per 30 s → 429): it polls `GET /repos/:id/context/sync` while a job is queued /
+  running (also one started elsewhere or before a reload) and, when it is done, invalidates the list,
+  the document texts, the attachments and the sync state.
 - A **Context** tab in the Agent editor and in the Skill detail renders the shared
   `ContextAttachTab` (`src/components/project-context/`) to attach and order documents; the
   preview uses `DocPreviewModal`.
 - Settings has a Project Context section (`SettingsProjectContext`) for `project_context_budget`.
 - The run trace drawer shows a `ProjectContextSection` (included / over budget / missing).
-- Hooks: `src/lib/hooks/context.ts`.
+- Hooks: `src/lib/hooks/context.ts` (`useContextFiles`, `useContextFile`, `useContextSyncState`, `useContextResync`, attachments).
 
 ### PR page — Files changed (M3 Smart Diff)
 

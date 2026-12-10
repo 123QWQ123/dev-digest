@@ -26,5 +26,6 @@ export function formatTokensCompact(n: number): string {
   if (v < 1_000) return String(v);
   const scaled = (x: number, unit: string) =>
     `${x < 10 ? x.toFixed(1).replace(/\.0$/, "") : Math.round(x)}${unit}`;
-  return v < 1_000_000 ? scaled(v / 1_000, "K") : scaled(v / 1_000_000, "M");
+  // Pick the unit after rounding: 999_600 → 999.6K rounds to "1000K", so it is "1M".
+  return Math.round(v / 1_000) < 1_000 ? scaled(v / 1_000, "K") : scaled(v / 1_000_000, "M");
 }
