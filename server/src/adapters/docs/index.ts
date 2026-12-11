@@ -102,6 +102,25 @@ export class FsProjectDocsSource implements ProjectDocsSource {
     }
   }
 
+  async write(cloneRoot: string, rel: string, content: string): Promise<boolean> {
+    // Only a file the listing would show: inside the clone, no symlink on the path, regular file.
+    if (!(await this.statMarkdown(cloneRoot, rel))) return false;
+    let handle: Awaited<ReturnType<typeof open>> | undefined;
+    try {
+      const target = join(await realpath(cloneRoot), rel);
+      // No O_CREAT: a file removed since the stat is not re-created. O_NOFOLLOW refuses a swapped-in link.
+      handle = await open(target, fsConstants.O_WRONLY | fsConstants.O_NOFOLLOW);
+      if (!(await handle.stat()).isFile()) return false;
+      await handle.truncate(0);
+      await handle.write(content, 0, 'utf8');
+      return true;
+    } catch {
+      return false;
+    } finally {
+      await handle?.close().catch(() => undefined);
+    }
+  }
+
   /**
    * Read through one handle opened with O_NOFOLLOW so a file swapped for a symlink after
    * `statMarkdown` is refused (ELOOP) instead of followed; the size/type check is made on

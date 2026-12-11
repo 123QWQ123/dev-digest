@@ -43,6 +43,9 @@
 - 2026-12-10 · Diff file cards use `role="group"` + `aria-label`, not `region`: existing tests count `region` roles as the Smart Diff groups (`src/components/diff-viewer/FileCard/FileCard.tsx:126`)
 - 2026-12-10 · `@next/next/no-html-link-for-pages` also lints test files: an `<a href="/repos/r1/pulls">` in a link-interception test fails lint because the href matches a real page. Use an href that matches no route (`src/app/repos/[repoId]/context/_components/ContextReader/useDraftGuard.test.tsx`)
 - 2026-12-10 · A hook test whose mocked `get` always returns a `running` job never ends the resync: the refetch after `done` re-reads the mock. Switch the mock to `done` before moving the cache (`src/lib/hooks/context.test.tsx`)
+- 2026-12-11 · Supersedes 2026-12-09 (vendor `Checkbox`) for on/off rows: the vendor `Toggle` takes `ariaLabel` and renders `role="switch"` + `aria-checked`, so `getByRole("switch", { name })` works in RTL and `toHaveAttribute("aria-checked", …)` checks it. The Context tab rows use it (`src/components/project-context/ContextAttachTab/_components/AttachRow/AttachRow.tsx`, `src/vendor/ui/primitives/Toggle.tsx`)
+
+- 2026-12-11 · client has no prettier config, but its code is written at width 120: a bare `npx prettier --write` (default 80) rewraps untouched lines and bloats the diff (here ~700 noise lines that pr-self-review had to re-review). If you format, use `npx prettier --print-width 120 --object-wrap collapse <files>`, and only on files you changed (`client/package.json` has no format script)
 
 ## Recurring Errors & Fixes
 - 2026-11-25 · `MISSING_MESSAGE: Could not resolve prReview.x` right after adding a key to `messages/en/*.json` while `next dev` runs — not a code bug: `loadMessages` reads the JSON with `readFileSync`, outside the webpack graph, so HMR hot-swaps the component but the open tab keeps the old messages. Fix: full page reload; confirm with `curl -s 127.0.0.1:3000/ | grep <key>` (`src/i18n/request.ts:16`)
@@ -65,5 +68,6 @@
 - 2026-12-04 · Smart Diff self-review fixes: `reviewRanFor` (findings.ts) and `diffSummary` (helpers.ts) pure helpers with tests, DiffToolbar `styles.ts`, FindingCard test on `userEvent`; MSW rewrite / 8 DiffTab props deferred
 - 2026-12-09 · SPEC-01 Project Context: `/repos/[repoId]/context` catalog (+ token-total footer), Context tabs in agent/skill editors (`components/project-context/`), Settings → Review budget, trace section "Project context — attached specs"
 - 2026-12-10 · SPEC-04 PR Brief: Overview PR Brief section (banner on `VerdictBanner` slots, Risk areas, Review focus), `usePrBrief`/`useGenerateBrief` (409 → poll, never resend), Files changed deep link `?file=&line=` matched against `pr.files`
+- 2026-12-11 · Project Context aligned with the L05 lab video: Edit tab saves to the local clone (`useSaveContextFile`), no token cap (Settings "Review" removed, soft >20k notice), Context tab rows are switches with `#n` and a full-width filter
 
 ## Open Questions

@@ -5,9 +5,10 @@
 
 import React from "react";
 import { useTranslations } from "next-intl";
-import { Badge, EmptyState, ErrorState, Skeleton } from "@devdigest/ui";
+import { EmptyState, ErrorState, Skeleton } from "@devdigest/ui";
 import { useContextAttachments, useContextFiles, useSetContextAttachments } from "@/lib/hooks/context";
 import { useActiveRepo } from "@/lib/repo-context";
+import { PROJECT_CONTEXT_LARGE_TOKENS } from "@/lib/project-context";
 import type { ContextOwnerKind } from "@/lib/types";
 import { DocPreviewModal } from "../DocPreviewModal";
 import { AttachRow } from "./_components/AttachRow";
@@ -15,7 +16,7 @@ import { SKELETON_ROWS } from "./constants";
 import {
   attachedPaths,
   buildRows,
-  droppedPaths,
+  effectiveTokens,
   matchesFilter,
   move,
   optimisticSet,
@@ -73,7 +74,7 @@ export function ContextAttachTab({
   const reorderable = filter.trim() === "";
   const visible = rows.filter((r) => matchesFilter(r.path, filter));
   const firstUnattached = visible.findIndex((r) => !r.attached);
-  const dropped = droppedPaths(current.effective);
+  const runTokens = effectiveTokens(current.effective);
 
   // The failed save is rolled back by the hook; `save.isError` drives the message.
   const commit = (next: string[]) => save.mutate({ paths: next, optimistic: optimisticSet(current, next, rows) });
@@ -86,24 +87,24 @@ export function ContextAttachTab({
     <div style={s.wrap}>
       <div style={s.header}>
         <h2 style={s.h2}>{t("attach.title")}</h2>
-        <span role="status" aria-live="polite">
-          <Badge color="var(--accent)" bg="var(--accent-bg)">
-            {t("attach.count", { attached: paths.length, total: files.data.length })}
-          </Badge>
+        <span role="status" aria-live="polite" style={s.count}>
+          {t("attach.count", { attached: paths.length, total: files.data.length })}
         </span>
-        <input
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-          placeholder={t("filterPlaceholder")}
-          aria-label={t("filterPlaceholder")}
-          style={s.filter}
-        />
       </div>
-      <p style={s.hint}>{t("attach.hint")}</p>
+      <p style={s.hint} role="status" aria-live="polite">
+        <span>{t("attach.total", { count: sumTokens(rows) })}</span> {t("attach.injectedNote")}
+      </p>
+      <input
+        value={filter}
+        onChange={(e) => setFilter(e.target.value)}
+        placeholder={t("filterPlaceholder")}
+        aria-label={t("filterPlaceholder")}
+        style={s.filter}
+      />
 
-      {dropped.length > 0 && (
+      {runTokens > PROJECT_CONTEXT_LARGE_TOKENS && (
         <p role="status" style={s.warning}>
-          {t("attach.budgetWarning", { budget: current.budget, paths: dropped.join(", ") })}
+          {t("attach.largeNotice", { tokens: runTokens.toLocaleString("en-US") })}
         </p>
       )}
       {save.isError && (
@@ -150,10 +151,6 @@ export function ContextAttachTab({
           );
         })}
       </div>
-
-      <p style={s.footer} role="status" aria-live="polite">
-        {t("attach.total", { count: sumTokens(rows) })}
-      </p>
 
       {variant === "skill" && (
         <div style={s.serializes}>

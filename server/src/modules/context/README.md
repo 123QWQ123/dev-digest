@@ -2,7 +2,8 @@
 
 Lets a user attach repo documents (markdown under `specs/`, `docs/`, `insights/`) to an agent or a
 skill. On a review run the attached documents of the agent and its effective skills are injected into
-the prompt as untrusted `## Project context` blocks, within a workspace token budget.
+the prompt as untrusted `## Project context` blocks, all of them (no token cap). The Project Context
+page can save an edited document's text into the local clone (`PUT .../file`).
 
 Spec: [`specs/2026-12-09-project-context.md`](../../../../specs/2026-12-09-project-context.md).
 Plan and review history: [`docs/plans/2026-12-09-project-context.md`](../../../../docs/plans/2026-12-09-project-context.md).
@@ -13,9 +14,9 @@ module internals and the run-time flow.
 
 | File | Role |
 |------|------|
-| `routes.ts` | the six HTTP routes: list, file, two attachment routes, `POST .../reindex`, `GET .../sync` |
-| `service.ts` | `ContextService`: listing, single file, attachments, `resolveForRun`, `reindex`, `syncState` |
-| `domain.ts` | pure rules: `isContextDoc`, `docTypeFor`, `resolveEffective`, `applyBudget`, `decideReindex` |
+| `routes.ts` | the seven HTTP routes: list, file (GET read, PUT save), two attachment routes, `POST .../reindex`, `GET .../sync` |
+| `service.ts` | `ContextService`: listing, single file, `saveFile`, attachments, `resolveForRun`, `reindex`, `syncState` |
+| `domain.ts` | pure rules: `isContextDoc`, `docTypeFor`, `resolveEffective`, `toEntries`, `decideReindex` |
 | `repository.ts` | access to `project_context_attachments`, plus read-only `jobs` / last-sync lookups (always scoped by `workspace_id`) |
 | `ports.ts` | `ProjectDocsSource` port; fs implementation in `src/adapters/docs/index.ts` |
 | `index.ts` | `createProjectContextResolver`, the only surface other modules use (the review executor) |
@@ -50,9 +51,9 @@ sequenceDiagram
   Svc->>Svc: effective set (agent first, then skills, first path wins)
   loop each document in order
     Svc->>Fs: read(path) (roots re-checked, no symlink, 2 MB, strict UTF-8)
-    Svc->>Svc: skip if missing or total + tokens > budget, then continue
+    Svc->>Svc: missing (unreadable / gone) → status missing, else included
   end
-  Svc-->>Ex: included, entries (included / over_budget / missing), totalTokens
+  Svc-->>Ex: included, entries (included / missing), totalTokens
   Ex->>Core: specs = included paths and text
   Core-->>Ex: prompt with untrusted blocks under ## Project context
   Ex->>Ex: trace: prompt_assembly.project_context = entries, specs_read = included paths
@@ -63,12 +64,10 @@ Details:
 1. **Effective set.** Agent documents first, then each effective skill's documents in skill order
    (skill link and skill both enabled). A path repeated later keeps its first position
    (`domain.ts:42-55`).
-2. **Budget.** Setting `project_context_budget` (default 8000, integer 0-100 000; an invalid stored
-   value falls back to 8000): `settings/compose.ts:27-42`, schema in
-   `src/vendor/shared/contracts/platform.ts:89-100`. Documents are walked in order with a running
-   total. A document that would exceed the budget is `over_budget` and skipped, and later (smaller)
-   documents are still tried. Budget 0 drops every readable document. An unreadable or vanished
-   document is `missing` and does not count (`domain.ts:67-78`).
+2. **No cap.** Every readable document is `included` with its token count; an unreadable or vanished
+   one is `missing` with 0 tokens (`toEntries`, `domain.ts`). The former workspace budget
+   (`project_context_budget`, `over_budget`) was removed in SPEC-01 rev 6; `over_budget` stays in the
+   trace contract only so older traces still parse.
 3. **Prompt.** The executor passes `specs: [{ label: path, content, group: type }]` only when at
    least one document is included (`run-executor.ts:247-250`). `assemblePrompt` renders them as one
    `<untrusted source="<path>">` block each under `## Project context`, gathered under one
@@ -101,6 +100,16 @@ newest resync job (status and finish time only, never `jobs.error`).
 The resync job handler fails the job when `resyncRepo` reports `no_clone` or `sync_failed:*`; the
 degraded `IndexResult` of `resyncRepo` itself is unchanged. The throttle state (`starts`, `pending`) is
 built per `createContextService` call, so it is per app, never module-level.
+
+## Edit-in-place (save)
+
+`PUT /repos/:id/context/file { path, content }` (SPEC-05 rev 3) replaces the text of a document that is
+already in the listing. `saveFile` runs the same path checks as the file read (`requireDoc`: normalized
+path, a context root, `statMarkdown` = regular file with no symlink on the path), rejects text over
+2 MiB or containing NUL (`invalid_content`), then `ProjectDocsSource.write` opens the file with
+`O_WRONLY | O_NOFOLLOW` and **no `O_CREAT`**, so it never creates a file and never follows a link
+swapped in after the check. No git commit or push and no LLM call. The next run reads the saved text
+(runs always read the clone at run start); a resync (`git reset --hard`) discards it.
 
 ## Security notes
 

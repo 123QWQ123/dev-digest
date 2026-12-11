@@ -44,6 +44,7 @@
 - 2026-12-10 · The global error handler echoes `e.message` for any non-`AppError` (`src/app.ts:176`). A service with a fixed-message contract (brief 502, AC-47) must catch post-call failures (e.g. a DB error in upsert) and throw its own `AppError` — a bare rethrow leaks the raw text to the client (`src/modules/brief/service.ts`)
 - 2026-12-10 · `buildApp` now runs `JobStore.failOrphaned()` on every build (all `queued`/`running` jobs → `failed`, `orphaned_on_boot`). In `*.it` tests insert seeded running-job fixtures AFTER `buildApp`, and every `JobStore` fake must implement `failOrphaned` (`src/app.ts:91`)
 - 2026-12-10 · `createContextService` is also called by reviews/brief composes with a narrow `Pick<Container,…>`; widening that `Pick` for one route breaks their typecheck. Pass route-only deps (the job runner) as an extra optional argument instead (`src/modules/context/compose.ts`)
+- 2026-12-11 · Removing a key from `SettingsKnown` needs no migration but does NOT delete stored values: `Settings` is `.passthrough()`, so the old row (e.g. `project_context_budget`) is still returned by `GET /settings` and still accepted by `PUT`. Make the consumer ignore it and pin that with a test (`context-run.it` "legacy budget setting stored") rather than relying on the contract (`src/vendor/shared/contracts/platform.ts:100`)
 
 ## Tool & Library Notes
 - 2026-11-24 · `pnpm db:migrate` dumps Postgres NOTICE objects (`extension "vector" already exists`, `relation "__drizzle_migrations" already exists`) that look like errors — benign; success is the final `✓ migrations applied` line (`src/db/migrate.ts:45`)
@@ -90,6 +91,7 @@
 - 2026-12-10 · SPEC-04 PR Brief (`docs/plans/2026-12-09-pr-brief.md`): `brief` module (GET/POST `/pulls/:id/brief`, one bounded `risk_brief` call ≤ 8000 cl100k, grounding, in-flight lock, 10/min), SHA-bound detail snapshot (0019), paginated GitHub files; 3 review rounds
 - 2026-12-10 · SPEC-05 Project Context reader: `POST /repos/:id/context/reindex` (join + 30 s throttle), `GET /repos/:id/context/sync`, `repos.last_synced_*` (migration 0020), resync job fails on no_clone/sync_failed, boot orphan reaper, `JobRunner.enqueueOnce`
 - 2026-12-11 · prompt-audit fixes: Anthropic adapter on SDK 1.20 with structured outputs, no temperature, max_tokens 16k; MCP `get_conventions` description matches its contract (`src/adapters/llm/anthropic.ts`)
+- 2026-12-11 · Project Context aligned with the L05 lab video: no token cap (SPEC-01 rev 6, budget + Settings "Review" removed) and edit-in-place `PUT /repos/:id/context/file` (SPEC-05 rev 3, `O_WRONLY|O_NOFOLLOW`, no create) (`src/modules/context/service.ts`)
 
 ## Open Questions
 - 2026-11-28 · `skills.it.test.ts` "a review renders only effective skills…" failed once in a full `pnpm test` with `trace.prompt_assembly` undefined (`:305`), passed in isolation and on rerun — likely the trace read races the run under parallel testcontainers load; `waitForPrRuns` returning `done` may precede the trace write (`test/skills.it.test.ts:305`)

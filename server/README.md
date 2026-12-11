@@ -83,7 +83,7 @@ flowchart TB
   end
   subgraph Intel["Repo intelligence"]
     repoIntel["repo-intel<br/>/repos/:id/index-state · /resync"]
-    context["context<br/>/repos/:id/context(/file|/sync|/reindex) · /context/attachments/:kind/:ownerId"]
+    context["context<br/>/repos/:id/context(/file GET·PUT|/sync|/reindex) · /context/attachments/:kind/:ownerId"]
   end
   subgraph Platform["Platform"]
     settings["settings<br/>/settings · /providers"]
@@ -161,7 +161,8 @@ returns the same `/blast` map.
 |-------|------|----------|
 | `GET /repos/:id/context` | — | `SpecFile[]`: path, size, tokens, type, `attached_to` (no content) |
 | `GET /repos/:id/context/file?path=` | — | `SpecFile` with `content` (full text) |
-| `GET /repos/:id/context/attachments/:kind/:ownerId` | — | `ContextAttachmentSet`: `items`, `total_tokens`, `budget`, `effective` (what a run would inject) |
+| `PUT /repos/:id/context/file` | `{ path, content }` (content ≤ 2 MiB UTF-8, no NUL) | `SpecFile` with the saved `content` and new `tokens`; replaces an existing listed document's text in the local clone (no create, no git commit/push, no LLM). `400` `invalid_path` / `invalid_content`, `422` `file_unwritable`. A later resync (`reset --hard`) discards it |
+| `GET /repos/:id/context/attachments/:kind/:ownerId` | — | `ContextAttachmentSet`: `items`, `total_tokens`, `effective` (what a run would inject; no token cap) |
 | `PUT /repos/:id/context/attachments/:kind/:ownerId` | `{ paths: string[] }` (max 1000, array order = order) | `ContextAttachmentSet` (replaces the set) |
 | `POST /repos/:id/context/reindex` | — (no body) | `202` `ContextReindexResponse`: `{ job_id, joined }`; starts the repo-intel resync job or joins a queued/running one |
 | `GET /repos/:id/context/sync` | — | `ContextSyncState`: `last_synced_at`, `last_synced_sha` (null = never recorded), `job` (newest resync job: `id`, `status`, `finished_at`, or null) |
@@ -180,8 +181,8 @@ job records the repo's last sync (`repos.last_synced_at`, `last_synced_sha`). On
 `queued`/`running` job is failed as `orphaned_on_boot`. Spec:
 [`specs/2026-12-10-project-context-reader.md`](../specs/2026-12-10-project-context-reader.md).
 
-Settings key `project_context_budget` (via `GET/PUT /settings`): token budget for attached documents
-injected into a review, integer 0-100 000, default 8000, `0` injects none.
+There is no project-context token cap: a run injects every readable attached document (SPEC-01 rev 6).
+A `project_context_budget` key stored by an older version stays in the settings bag and is ignored.
 
 ## Environment
 

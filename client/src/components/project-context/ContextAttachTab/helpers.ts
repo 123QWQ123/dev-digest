@@ -59,9 +59,12 @@ export function matchesFilter(path: string, q: string): boolean {
   return !needle || path.toLowerCase().includes(needle);
 }
 
-/** Paths a run would leave out because they don't fit the budget. */
-export function droppedPaths(effective: ProjectContextEntry[]): string[] {
-  return effective.filter((e) => e.status === "over_budget").map((e) => e.path);
+/**
+ * Tokens a run would inject for this owner (agent: own + effective skills' docs, deduped).
+ * No cap is applied (SPEC-01 rev 6), so every included entry counts.
+ */
+export function effectiveTokens(effective: ProjectContextEntry[]): number {
+  return effective.reduce((n, e) => (e.status === "included" ? n + e.tokens : n), 0);
 }
 
 /** Split a path into dimmed folder + file name for display. */

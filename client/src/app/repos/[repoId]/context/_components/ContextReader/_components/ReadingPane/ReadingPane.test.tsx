@@ -23,7 +23,20 @@ type FileView = Parameters<typeof ReadingPane>[0]["file"];
 const loaded: FileView = { text: TEXT, isLoading: false, error: null, onRetry: vi.fn() };
 
 /** The page owns the draft; this harness plays that role. */
-function Harness({ doc = DOC, file = loaded, onDiscard }: { doc?: SpecFile; file?: FileView; onDiscard?: () => void }) {
+type SaveView = Parameters<typeof ReadingPane>[0]["save"];
+const idle: SaveView = { onSave: vi.fn(), isSaving: false, failed: false, saved: false };
+
+function Harness({
+  doc = DOC,
+  file = loaded,
+  onDiscard,
+  save = idle,
+}: {
+  doc?: SpecFile;
+  file?: FileView;
+  onDiscard?: () => void;
+  save?: SaveView;
+}) {
   const [draft, setDraft] = React.useState<string | null>(null);
   return (
     <NextIntlClientProvider locale="en" messages={{ context: contextMessages }}>
@@ -36,6 +49,7 @@ function Harness({ doc = DOC, file = loaded, onDiscard }: { doc?: SpecFile; file
           onDiscard?.();
           setDraft(null);
         }}
+        save={save}
       />
     </NextIntlClientProvider>
   );
@@ -44,9 +58,11 @@ function Harness({ doc = DOC, file = loaded, onDiscard }: { doc?: SpecFile; file
 afterEach(cleanup);
 
 describe("ReadingPane", () => {
-  it("AC-2 / AC-9 / AC-10: toolbar shows path, type, tokens and attached agents/skills; Preview is the default tab and renders markdown", () => {
+  it("AC-2 / AC-9 / AC-10: the title row has the file name, Preview/Edit and 'Used by' with the attached names; path, type and tokens below; Preview renders markdown", () => {
     render(<Harness />);
 
+    expect(screen.getByText("a.md")).toBeInTheDocument();
+    expect(screen.getByText("Used by 1 agent")).toBeInTheDocument();
     const toolbar = screen.getByRole("group", { name: "Attached to" });
     expect(within(toolbar).getByText("reviewer")).toBeInTheDocument();
     expect(within(toolbar).getByText("house-rules")).toBeInTheDocument();
@@ -76,7 +92,9 @@ describe("ReadingPane", () => {
     const user = userEvent.setup();
     const onRetry = vi.fn();
     const view = render(
-      <Harness file={{ text: undefined, isLoading: false, error: new ApiError("x", 422, "file_unreadable"), onRetry }} />,
+      <Harness
+        file={{ text: undefined, isLoading: false, error: new ApiError("x", 422, "file_unreadable"), onRetry }}
+      />,
     );
 
     expect(screen.getByRole("alert")).toHaveTextContent("This document can’t be shown (too large or not valid text).");
@@ -96,10 +114,10 @@ describe("ReadingPane", () => {
     render(<Harness />);
 
     await user.click(screen.getByRole("tab", { name: "Edit" }));
-    const field = screen.getByRole("textbox", { name: "Draft text" });
+    const field = screen.getByRole("textbox", { name: "Document text" });
     expect(field).toHaveValue(TEXT);
     expect(field).toHaveAccessibleDescription(
-      "Draft only. Changes are not saved anywhere and are lost when you switch documents, resync or reload.",
+      "Save writes the text to this repo’s local clone only: no commit, no push. Reviews use the saved text from the next run. A resync resets the clone to the upstream branch and discards saved edits.",
     );
   });
 
@@ -108,18 +126,18 @@ describe("ReadingPane", () => {
     const onDiscard = vi.fn();
     render(<Harness onDiscard={onDiscard} />);
 
-    expect(screen.queryByText("Unsaved draft")).not.toBeInTheDocument();
+    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
     await user.click(screen.getByRole("tab", { name: "Edit" }));
-    await user.type(screen.getByRole("textbox", { name: "Draft text" }), "\n\n## Added");
+    await user.type(screen.getByRole("textbox", { name: "Document text" }), "\n\n## Added");
     await user.click(screen.getByRole("tab", { name: "Preview" }));
 
-    expect(screen.getByText("Unsaved draft")).toBeInTheDocument();
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Added" })).toBeInTheDocument();
     expect(screen.getByText("100 tokens")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Discard draft" }));
+    await user.click(screen.getByRole("button", { name: "Discard changes" }));
     expect(onDiscard).toHaveBeenCalledTimes(1);
-    expect(screen.queryByText("Unsaved draft")).not.toBeInTheDocument();
+    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Added" })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Rules" })).toBeInTheDocument();
   });
@@ -129,24 +147,49 @@ describe("ReadingPane", () => {
     render(<Harness file={{ ...loaded, text: "abc" }} />);
 
     await user.click(screen.getByRole("tab", { name: "Edit" }));
-    const field = screen.getByRole("textbox", { name: "Draft text" });
+    const field = screen.getByRole("textbox", { name: "Document text" });
     await user.type(field, "d");
     await user.click(screen.getByRole("tab", { name: "Preview" }));
-    expect(screen.getByText("Unsaved draft")).toBeInTheDocument();
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
     await user.click(screen.getByRole("tab", { name: "Edit" }));
-    await user.type(screen.getByRole("textbox", { name: "Draft text" }), "{Backspace}");
+    await user.type(screen.getByRole("textbox", { name: "Document text" }), "{Backspace}");
     await user.click(screen.getByRole("tab", { name: "Preview" }));
-    expect(screen.queryByText("Unsaved draft")).not.toBeInTheDocument();
+    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
   });
 
-  it("AC-21: typing a draft sends no request and writes nothing to local or session storage", async () => {
+  it("SPEC-05 AC-21 (rev 3): Save appears only with unsaved changes and calls onSave; while saving Save and Discard are disabled", async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn();
+    const { rerender } = render(<Harness save={{ ...idle, onSave }} />);
+    expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "Edit" }));
+    await user.type(screen.getByRole("textbox", { name: "Document text" }), " more");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(onSave).toHaveBeenCalledTimes(1);
+
+    rerender(<Harness save={{ ...idle, onSave, isSaving: true }} />);
+    expect(screen.getByRole("button", { name: "Saving…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Discard changes" })).toBeDisabled();
+  });
+
+  it("SPEC-05 AC-21 (rev 3): a failed save shows role=alert; a saved state is announced politely", () => {
+    const { rerender } = render(<Harness save={{ ...idle, failed: true }} />);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Couldn’t save the document. Your changes are still here. Try again.",
+    );
+    rerender(<Harness save={{ ...idle, saved: true }} />);
+    expect(screen.getByText("Saved to the local clone.")).toBeInTheDocument();
+  });
+
+  it("AC-21 (rev 3): typing sends no request and writes nothing to local or session storage until Save", async () => {
     const user = userEvent.setup();
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     const setItem = vi.spyOn(Storage.prototype, "setItem");
     render(<Harness />);
 
     await user.click(screen.getByRole("tab", { name: "Edit" }));
-    await user.type(screen.getByRole("textbox", { name: "Draft text" }), "secret draft words");
+    await user.type(screen.getByRole("textbox", { name: "Document text" }), "secret draft words");
 
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(setItem).not.toHaveBeenCalled();

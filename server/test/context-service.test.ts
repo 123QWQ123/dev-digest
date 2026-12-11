@@ -17,12 +17,17 @@ class CountingDocs implements ProjectDocsSource {
   async read(_root: string, rel: string): Promise<string | null> {
     return this.files[rel] ?? null;
   }
+  async write(_root: string, rel: string, content: string): Promise<boolean> {
+    if (!(rel in this.files)) return false;
+    this.files[rel] = content;
+    return true;
+  }
 }
 
 const agent: OwnerInfo = { kind: 'agent', id: 'a1', name: 'Agent' };
 const repoRow = { id: 'r1', workspaceId: 'w1', clonePath: '/clone' } as RepoRow;
 
-function setup(files: Record<string, string | null>, budget = 10_000, tokenCache = new Map<string, number | null>()) {
+function setup(files: Record<string, string | null>, tokenCache = new Map<string, number | null>()) {
   const docs = new CountingDocs(files);
   let saved: string[] = [];
   const repo = {
@@ -39,7 +44,6 @@ function setup(files: Record<string, string | null>, budget = 10_000, tokenCache
     roots: ['specs', 'docs'],
     docs,
     tokenizer: { count: (text: string) => text.length },
-    readBudget: async () => budget,
     enabledAgentIds: async () => [],
     effectiveSkills: async () => [],
     tokenCache,
@@ -90,7 +94,7 @@ describe('ContextService: R3-6 token cache', () => {
   it('R3-6: at capacity the oldest entry is evicted (LRU), a hit refreshes its entry, nothing is cleared wholesale', async () => {
     const cache = new Map<string, number | null>([['r1:specs/a.md:4:0', 4]]);
     for (let i = 1; i < 20_000; i++) cache.set(`dummy:${i}`, 1);
-    const { svc } = setup({ 'specs/a.md': '# a\n', 'specs/b.md': '# b' }, 10_000, cache);
+    const { svc } = setup({ 'specs/a.md': '# a\n', 'specs/b.md': '# b' }, cache);
 
     await svc.list('w1', 'r1');
 
@@ -106,7 +110,7 @@ describe('ContextService: R5-2 bounded run-time reads', () => {
   it('R5-2: resolveForRun reads at most 16 documents at once and keeps order and statuses', async () => {
     const files: Record<string, string | null> = {};
     for (let i = 0; i < 50; i++) files[`specs/d${String(i).padStart(2, '0')}.md`] = i === 7 ? null : `# doc ${i}`;
-    const { svc, docs } = setup(files, 10_000);
+    const { svc, docs } = setup(files);
     const paths = Object.keys(files);
     await svc.setAttachments('w1', 'r1', 'agent', 'a1', paths);
 
@@ -148,7 +152,6 @@ describe('ContextService: reindex and sync state', () => {
       roots: ['specs'],
       docs,
       tokenizer: { count: (text: string) => text.length },
-      readBudget: async () => 1000,
       enabledAgentIds: async () => [],
       effectiveSkills: async () => [],
       tokenCache: new Map(),
@@ -321,7 +324,6 @@ function setupForBrief(files: Record<string, string | null>, attached: string[])
     roots: ['specs', 'docs'],
     docs,
     tokenizer: { count: (text: string) => text.length },
-    readBudget: async () => 10_000,
     enabledAgentIds: async () => ['a1'],
     effectiveSkills: async () => [],
     tokenCache: new Map(),

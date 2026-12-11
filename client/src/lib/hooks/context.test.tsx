@@ -25,7 +25,6 @@ const setOf = (paths: string[]): ContextAttachmentSet => ({
   owner: { kind: "agent", id: "a1", name: "A" },
   items: paths.map((path) => ({ path, tokens: 1, missing: false, type: "specs" })),
   total_tokens: paths.length,
-  budget: 100,
   effective: [],
 });
 

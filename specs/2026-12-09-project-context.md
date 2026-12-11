@@ -20,10 +20,12 @@ check which document text the model actually received.
   skill (skill editor → Context tab; every agent that uses the skill inherits them).
 - Goal: show the token cost of the attached set before a run.
 - Goal: at run time, read the attached documents from the repo and inject their full text into the
-  prompt as an untrusted `## Project context` block, within a workspace token budget (default 8 000).
+  prompt as an untrusted `## Project context` block. *(rev 6: no token cap; the token count is only a
+  visible estimate.)*
 - Goal: the run trace's Prompt assembly shows a "Project context — attached specs" section where
   every attached document can be opened and read in full, exactly as it was sent.
-- Non-goal: editing or creating documents inside DevDigest (read-only; the repo is the source of truth).
+- Non-goal: creating documents inside DevDigest. *(Editing an existing document's text in the local
+  clone was added by SPEC-05 rev 3; there is still no commit, push or new file.)*
 - Non-goal: automatic selection of documents by PR content. Selection is manual. An automatic
   selector is a separate feature.
 - Non-goal: embeddings or semantic retrieval of chunks (`code_chunks.source='spec'`). Whole documents
@@ -81,9 +83,10 @@ check which document text the model actually received.
 - **AC-9** (verify: test) WHILE a Context tab shows N attached of M documents, the header shall show
   "N of M attached", and the footer shall show the sum of the attached documents' token counts as
   "≈ T tokens".
-- **AC-10** (verify: test) WHERE the attached documents' total exceeds the workspace project-context
-  budget, the Context tab shall show a warning naming the budget and the documents that would be
-  dropped at run time under AC-13.
+- **AC-10** (verify: test) WHERE the effective documents' total (agent tab: own + effective skills'
+  documents; skill tab: own) exceeds 20 000 tokens, the Context tab shall show a soft notice
+  `context.attach.largeNotice` naming that total. The notice drops nothing: every document is still
+  injected (AC-13). *(rev 6: was a budget warning listing dropped documents.)*
 - **AC-11** (verify: test) IF an attached path no longer exists in the clone, THEN the Context tab
   shall show that attachment with a "missing" marker and a Remove action, and the attachment shall not
   count towards the token total.
@@ -98,11 +101,11 @@ check which document text the model actually received.
   order: first the agent's attachments for R, in the agent's order, then the attachments for R of each
   effective skill (link enabled AND skill enabled), in the agent's skill order. A path that appears
   more than once is included only at its first position.
-- **AC-13** (verify: test) IF the effective documents' total exceeds the workspace budget (Settings,
-  default 8 000 tokens), THEN the run shall walk the documents in order, include each one whose tokens
-  fit in the remaining budget, and drop each one that does not fit with reason `over_budget`, then
-  continue with the next document (e.g. budget 8 000, documents 5 000 / 4 000 / 2 000 → included /
-  over_budget / included).
+- **AC-13** (verify: test) WHEN a run resolves its effective documents, it shall include every readable
+  one in full, whatever their total token count, with status `included` and its token count (e.g.
+  documents 50 000 / 40 000 / 20 000 → included / included / included). There is no token cap.
+  A `project_context_budget` value stored before rev 6 shall be ignored. *(rev 6: was a workspace
+  budget that dropped documents as `over_budget`.)*
 - **AC-23** (verify: test) The `## Project context` block shall group the included documents by type
   under one `### specs` / `### docs` / `### insights` sub-heading per type present: groups in the
   order their first document appears in the AC-12 order, documents inside a group in the AC-12 order.
@@ -112,15 +115,14 @@ check which document text the model actually received.
   the run shall continue without it (reason `missing`) and shall not fail.
 - **AC-15** (verify: test) Each injected document shall be wrapped as untrusted data with its repo
   path as the label, behind the existing injection guard.
-- **AC-16** (verify: test) WHEN the workspace project-context budget is saved in Settings, it shall
-  accept whole numbers from 0 to 100 000 tokens. With 0, no document is injected (reason
-  `over_budget` for every document).
+- ~~**AC-16**~~ removed in rev 6: there is no project-context budget, and the Settings section
+  "Review" that held it is gone.
 
 ### Trace (Prompt assembly)
 - **AC-17** (verify: test) WHEN a run included or dropped at least one project-context document, its
   trace's Prompt assembly shall show a section titled "Project context — attached specs". The section
   shall list every document with its path, its source (agent or skill name), its token count and its
-  status (`included` / `over_budget` / `missing`).
+  status (`included` / `missing`; `over_budget` appears only on traces stored before rev 6).
 - **AC-18** (verify: test) WHEN the user expands an included document in that section, the trace
   shall show the full text exactly as it was injected into that run, and that text shall not change if
   the repo file changes later.
@@ -140,7 +142,9 @@ check which document text the model actually received.
 - `README.md` at the repo root or a `.md` outside the three folders → not listed (non-goal).
 - Many documents (> 200) → the list stays scrollable. The "Filter documents…" field narrows it by path
   substring (case-insensitive). The filter changes only what is shown, never the attachments.
-- Single document larger than the budget → listed and attachable. AC-10 warns, and AC-13 drops it at run time.
+- Very large attached set (e.g. several 20 000-token plans) → all of it is injected (AC-13); AC-10
+  shows the soft notice. Provider context limits are not checked here; a run that exceeds the
+  model's context fails like any oversized prompt. *(rev 6.)*
 - Same path attached both to the agent and to one of its skills → counted once in the agent's
   token total (AC-9 for the agent tab shows its own attachments; the effective total is in the AC-10 warning).
 - Agent with attachments only for repo A reviews a PR of repo B → no project context (AC-19).
@@ -163,7 +167,7 @@ check which document text the model actually received.
 - client: Project Context page `/repos/[repoId]/context` with a new "Project Context" sidebar item in
   the WORKSPACE group (only the active-key mapping exists today, not the item);
   new **Context** tab in the agent editor (next to Config / Skills / Stats) and in the skill editor
-  (next to Config / Preview / Versions); budget field in a new Settings section "Review"; new section in the RunTraceDrawer
+  (next to Config / Preview / Versions); new section in the RunTraceDrawer
   Prompt assembly.
 - server: new `context` module. The search roots are server configuration: env
   `PROJECT_CONTEXT_ROOTS` (comma-separated folder names), default `specs,docs,insights`.
@@ -175,8 +179,8 @@ check which document text the model actually received.
     `specs`, and writes trace entries.
 - reviewer-core: renders `specs` as delimiter-wrapped `## Project context`, labelled by path, with
   one `### <type>` sub-heading per document type (AC-23).
-- DB: new attachment storage (owner kind agent|skill, owner id, repo id, path, position) and a
-  workspace budget setting. Attachments store paths only, never document text. Deleting an agent,
+- DB: new attachment storage (owner kind agent|skill, owner id, repo id, path, position). (rev 6: the
+  workspace budget setting is gone.) Attachments store paths only, never document text. Deleting an agent,
   skill or repo removes its attachments.
 - Trace contract: `specs_read` is filled with the included paths. `PromptAssembly` gains a per-document
   metadata list (path, source, tokens, status), without the text. The full text shown by AC-18 comes
@@ -206,7 +210,7 @@ flowchart LR
 ## Non-functional
 - Performance: `GET /repos/:id/context` p95 ≤ 1 s for a repo with ≤ 500 markdown files totalling
   ≤ 5 MB (analysis). Resolving context adds ≤ 300 ms to run start (analysis).
-- Cost: 0 extra LLM calls. Prompt input grows by at most the budget (default 8 000 tokens).
+- Cost: 0 extra LLM calls. Prompt input grows by the tokens of the attached documents, uncapped (rev 6).
 - Security: paths are accepted only when they are in the AC-1 listing of that repo. Traversal (`..`,
   absolute paths) and symlinks resolving outside the clone are rejected with 400 / not listed. Document
   text is untrusted (AC-15).
@@ -221,7 +225,6 @@ flowchart LR
 - Markdown files of the repo → [deterministic: local clone file system]
 - Token counts → [deterministic: existing tokenizer behind `POST /tokens/count`]
 - Effective skill set and order for an agent → [reused: M2 skills effective set]
-- Budget → [deterministic: workspace setting, default 8 000]
 - No model output is used. [new: 0 LLM calls]
 
 ## Untrusted inputs
@@ -282,6 +285,18 @@ flowchart LR
 - rev 5 (2026-12-10): post-review follow-ups, decided by the user. AC-23 added: `## Project context`
   is grouped by document type with `### specs/docs/insights` sub-headings, also in the "Serializes as"
   preview. AC-1 edge: `dist/`, `build/` and `.next/` are excluded from the scan too.
+- rev 6 (2026-12-11): aligned with the L05 lab video ("no hard token limit, only a visible
+  estimate"), decided by the user. AC-13 no longer caps (every readable document is included); AC-10
+  becomes a soft notice above 20 000 effective tokens; AC-16 and the Settings section "Review" are
+  removed; `over_budget` stays in the trace contract only for traces stored earlier. Reason: the
+  default 8 000-token budget silently dropped typical documents (plans in `docs/plans/` are 14–22 k
+  tokens each).
+
+- rev 7 (2026-12-11): Context tab layout aligned with the L05 lab video screenshot, decided by the
+  user. Each row is a switch (`role="switch"`, named by the path) instead of a checkbox, with the file
+  name over its folder and the attach position `#n`. The filter is its own full-width row. The AC-9
+  token total moves from the footer to the line under the title ("≈ T tokens attached · injected …").
+  Behaviour is unchanged.
 
 ## Sources
 - L05 lab step 2: recursive reader over `specs/ docs/ insights/` with configurable roots and

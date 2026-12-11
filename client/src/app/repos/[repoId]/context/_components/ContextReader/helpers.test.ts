@@ -1,15 +1,13 @@
 import { describe, it, expect } from "vitest";
 import type { SpecFile } from "@/lib/types";
-import { filterDocs, resolveSelection, selectionUrl, sumTokens, truncateStart } from "./helpers";
+import { filterDocs, resolveSelection, selectionUrl, splitDocPath, sumTokens } from "./helpers";
 
 const doc = (path: string, tokens = 1): SpecFile => ({ path, tokens, type: "docs" });
 
-describe("truncateStart", () => {
-  it("keeps short paths and cuts long ones from the start so the file name stays", () => {
-    expect(truncateStart("docs/a.md", 20)).toBe("docs/a.md");
-    expect(truncateStart("docs/adr/0007-long-title.md", 12)).toBe("…ng-title.md");
-    expect(truncateStart("docs/adr/0007-long-title.md", 12)).toHaveLength(12);
-    expect(truncateStart("abcdef", 1)).toBe("abcdef");
+describe("splitDocPath", () => {
+  it("splits a path into file name and folder (trailing slash); a root file has no folder", () => {
+    expect(splitDocPath("docs/adr/b.md")).toEqual({ name: "b.md", dir: "docs/adr/" });
+    expect(splitDocPath("README.md")).toEqual({ name: "README.md", dir: "" });
   });
 });
 

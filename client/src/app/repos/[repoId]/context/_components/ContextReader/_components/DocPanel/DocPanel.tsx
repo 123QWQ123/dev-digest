@@ -2,35 +2,51 @@
 
 import React from "react";
 import { useTranslations } from "next-intl";
+import { Icon } from "@devdigest/ui";
 import { DocTypeBadge } from "@/components/project-context";
 import type { ContextResyncPhase } from "@/lib/hooks/context";
 import type { SpecFile } from "@/lib/types";
-import { PANEL_PATH_MAX } from "../../constants";
-import { truncateStart } from "../../helpers";
+import { splitDocPath } from "../../helpers";
 import { ResyncControl } from "../ResyncControl";
 import { s } from "./styles";
 
-/** Left panel: filter, Resync, and the flat list of documents with the active one marked. */
+/**
+ * Left panel (full height): page heading + repo, filter and Resync, the flat list of documents
+ * (file name over its folder, type badge) with the active one boxed, and the totals footer.
+ */
 export function DocPanel({
+  heading,
+  repoName,
   docs,
   selectedPath,
   filter,
   onFilterChange,
   onSelect,
   resync,
+  footer,
 }: {
+  heading: React.ReactNode;
+  repoName: string | null;
   docs: SpecFile[];
   selectedPath: string | null;
   filter: string;
   onFilterChange: (value: string) => void;
   onSelect: (path: string) => void;
   resync: { phase: ContextResyncPhase; retryAfterS: number | null; onResync: () => void };
+  footer?: React.ReactNode;
 }) {
   const t = useTranslations("context");
   return (
     <section aria-label={t("reader.panelLabel")} style={s.panel}>
       <div style={s.header}>
-        <ResyncControl {...resync} />
+        {heading}
+        {repoName && (
+          <span className="mono" style={s.repo}>
+            {repoName}
+          </span>
+        )}
+      </div>
+      <div style={s.tools}>
         <input
           value={filter}
           onChange={(e) => onFilterChange(e.target.value)}
@@ -38,6 +54,7 @@ export function DocPanel({
           aria-label={t("filterPlaceholder")}
           style={s.filter}
         />
+        <ResyncControl {...resync} />
       </div>
       {docs.length === 0 ? (
         <p style={s.hint}>{t("noMatch")}</p>
@@ -45,6 +62,7 @@ export function DocPanel({
         <ul style={s.list}>
           {docs.map((d) => {
             const active = d.path === selectedPath;
+            const { name, dir } = splitDocPath(d.path);
             return (
               <li key={d.path}>
                 <button
@@ -55,17 +73,29 @@ export function DocPanel({
                   style={s.item(active)}
                   onClick={() => onSelect(d.path)}
                 >
-                  <span className="mono" style={s.path}>
-                    {truncateStart(d.path, PANEL_PATH_MAX)}
+                  <Icon.FileText size={14} style={s.icon(active)} />
+                  <span style={s.text}>
+                    <span className="mono" style={s.name}>
+                      {name}
+                    </span>
+                    <span style={s.meta}>
+                      <span className="mono" style={s.dir}>
+                        {dir || "/"}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span style={s.tokens}>{t("tokens", { count: d.tokens })}</span>
+                    </span>
                   </span>
-                  <DocTypeBadge type={d.type} />
-                  <span style={s.tokens}>{t("tokens", { count: d.tokens })}</span>
+                  <span style={s.badge}>
+                    <DocTypeBadge type={d.type} />
+                  </span>
                 </button>
               </li>
             );
           })}
         </ul>
       )}
+      {footer && <div style={s.footer}>{footer}</div>}
     </section>
   );
 }

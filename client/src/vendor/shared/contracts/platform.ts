@@ -85,9 +85,6 @@ export const FEATURE_MODELS: FeatureModelDef[] = [
  * through SecretsProvider (.env in MVP). Settings is a flat key/value bag,
  * surfaced as a typed object for the well-known keys.
  */
-/** Default workspace token budget for the injected `## Project context` block. */
-export const PROJECT_CONTEXT_BUDGET_DEFAULT = 8000;
-
 export const SettingsKnown = z.object({
   polling_interval_min: z.number().int().min(1).default(5),
   theme: z.enum(['dark', 'light']).default('dark'),
@@ -96,8 +93,6 @@ export const SettingsKnown = z.object({
   automatic_reviews: z.boolean().default(false),
   /** Per-feature model overrides (provider+model), keyed by FeatureModelId. */
   feature_models: z.record(FeatureModelId, FeatureModelChoice).default({}),
-  /** Token budget for attached project-context documents injected into a review (0 = inject none). */
-  project_context_budget: z.number().int().min(0).max(100_000).default(PROJECT_CONTEXT_BUDGET_DEFAULT),
 });
 export type SettingsKnown = z.infer<typeof SettingsKnown>;
 
@@ -298,9 +293,7 @@ export const ContextAttachmentSet = z.object({
   items: z.array(ContextAttachment),
   /** Tokens of the owner's own non-missing docs. */
   total_tokens: z.number().int(),
-  /** Workspace budget. */
-  budget: z.number().int(),
-  /** What a run would inject (agent: agent + effective skills; skill: own), budget applied. */
+  /** What a run would inject (agent: agent + effective skills; skill: own). No token cap. */
   effective: z.array(ProjectContextEntry),
 });
 export type ContextAttachmentSet = z.infer<typeof ContextAttachmentSet>;
@@ -309,6 +302,16 @@ export const SetContextAttachmentsInput = z.object({
   paths: z.array(z.string().min(1).max(1024)).max(1000),
 });
 export type SetContextAttachmentsInput = z.infer<typeof SetContextAttachmentsInput>;
+
+/** Max bytes (UTF-8) of a document saved from the Project Context Edit tab (= the 2 MiB read cap). */
+export const CONTEXT_FILE_MAX_BYTES = 2 * 1024 * 1024;
+
+/** `PUT /repos/:id/context/file`: replace the text of an existing project document in the local clone. */
+export const SaveContextFileInput = z.object({
+  path: z.string().min(1).max(1024),
+  content: z.string().max(CONTEXT_FILE_MAX_BYTES),
+});
+export type SaveContextFileInput = z.infer<typeof SaveContextFileInput>;
 
 /** Status of a repo-intel resync job as the Project Context page sees it. */
 export const ContextSyncJobStatus = z.enum(['queued', 'running', 'done', 'failed']);

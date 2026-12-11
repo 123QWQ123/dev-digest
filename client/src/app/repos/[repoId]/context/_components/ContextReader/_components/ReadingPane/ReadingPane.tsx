@@ -9,15 +9,20 @@ import { SKELETON_LINE_WIDTHS } from "./constants";
 import { DraftEditor } from "./_components/DraftEditor";
 import { PaneToolbar } from "./_components/PaneToolbar";
 import { ReaderTabs } from "./_components/ReaderTabs";
+import { UsedBy } from "./_components/UsedBy";
+import { splitDocPath } from "../../helpers";
 import { s } from "./styles";
 
 type FileView = { text: string | undefined; isLoading: boolean; error: unknown; onRetry: () => void };
 
 type Tab = "preview" | "edit";
 
+/** Save state of the open document's edits (Edit tab writes to the local clone). */
+export type SaveView = { onSave: () => void; isSaving: boolean; failed: boolean; saved: boolean };
+
 /**
- * Right pane: toolbar, Preview / Edit tabs. The draft is owned by the page (lifted state) and
- * never leaves it: no request, no storage.
+ * Right pane: toolbar, Preview / Edit tabs. The edit buffer is owned by the page (lifted state);
+ * Save writes it to the repo's local clone (no commit, no push), nothing is kept in browser storage.
  */
 export function ReadingPane({
   doc,
@@ -25,12 +30,14 @@ export function ReadingPane({
   draft,
   onDraftChange,
   onDiscardDraft,
+  save,
 }: {
   doc: SpecFile;
   file: FileView;
   draft: string | null;
   onDraftChange: (text: string) => void;
   onDiscardDraft: () => void;
+  save: SaveView;
 }) {
   const t = useTranslations("context");
   const [tab, setTab] = React.useState<Tab>("preview");
@@ -54,15 +61,10 @@ export function ReadingPane({
     );
   } else if (file.error) {
     const unreadable = file.error instanceof ApiError && file.error.status === 422;
-    preview = (
-      <ErrorState
-        body={unreadable ? t("preview.loadError") : t("reader.loadFailed")}
-        onRetry={file.onRetry}
-      />
-    );
+    preview = <ErrorState body={unreadable ? t("preview.loadError") : t("reader.loadFailed")} onRetry={file.onRetry} />;
   } else {
     preview = (
-      <div className="skill-prose" style={s.body}>
+      <div className="skill-prose" style={s.prose}>
         <Markdown>{dirty ? draft : (file.text ?? "")}</Markdown>
       </div>
     );
@@ -70,21 +72,48 @@ export function ReadingPane({
 
   return (
     <section style={s.pane} aria-label={doc.path}>
-      <PaneToolbar doc={doc} />
-      {dirty && (
-        <div style={s.draftRow}>
-          <Badge color="var(--warn)">{t("reader.unsavedDraft")}</Badge>
-          <Button kind="ghost" size="sm" onClick={onDiscardDraft}>
-            {t("reader.discardDraft")}
-          </Button>
+      <ReaderTabs
+        tabs={tabs}
+        value={active}
+        onChange={(id) => setTab(id as Tab)}
+        label={t("reader.tabsLabel")}
+        leading={
+          <span className="mono" style={s.fileName}>
+            {splitDocPath(doc.path).name}
+          </span>
+        }
+        trailing={<UsedBy doc={doc} />}
+      >
+        <div style={s.body}>
+          <PaneToolbar doc={doc} />
+          {dirty && (
+            <div style={s.draftRow}>
+              <Badge color="var(--warn)">{t("reader.unsavedDraft")}</Badge>
+              <Button
+                kind="primary"
+                size="sm"
+                icon="Check"
+                loading={save.isSaving}
+                disabled={save.isSaving}
+                onClick={save.onSave}
+              >
+                {save.isSaving ? t("reader.saving") : t("reader.save")}
+              </Button>
+              <Button kind="ghost" size="sm" disabled={save.isSaving} onClick={onDiscardDraft}>
+                {t("reader.discardDraft")}
+              </Button>
+            </div>
+          )}
+          <div aria-live="polite" style={s.status}>
+            {save.saved && t("reader.saved")}
+          </div>
+          {save.failed && (
+            <p role="alert" style={s.error}>
+              {t("reader.saveError")}
+            </p>
+          )}
+          {active === "edit" ? <DraftEditor value={draft ?? file.text ?? ""} onChange={onDraftChange} /> : preview}
         </div>
-      )}
-      <ReaderTabs tabs={tabs} value={active} onChange={(id) => setTab(id as Tab)} label={t("reader.tabsLabel")}>
-        {active === "edit" ? (
-          <DraftEditor value={draft ?? file.text ?? ""} onChange={onDraftChange} />
-        ) : (
-          preview
-        )}
       </ReaderTabs>
     </section>
   );

@@ -3,7 +3,7 @@ import {
   isContextDoc,
   docTypeFor,
   resolveEffective,
-  applyBudget,
+  toEntries,
   sumTokens,
   decideReindex,
 } from '../src/modules/context/domain.js';
@@ -54,20 +54,20 @@ describe('context domain', () => {
   const src = { kind: 'agent' as const, name: 'A' };
   const doc = (path: string, tokens: number, missing = false) => ({ path, tokens, missing, source: src });
 
-  it('AC-13: budget 8000, [5000,4000,2000] → included, over_budget, included', () => {
-    const out = applyBudget([doc('a', 5000), doc('b', 4000), doc('c', 2000)], 8000);
-    expect(out.map((e) => e.status)).toEqual(['included', 'over_budget', 'included']);
-    expect(out[1]!.tokens).toBe(4000);
+  it('AC-13 (rev 6): no token cap — [50000, 40000, 20000] are all included with their tokens', () => {
+    const out = toEntries([doc('a', 50_000), doc('b', 40_000), doc('c', 20_000)]);
+    expect(out.map((e) => e.status)).toEqual(['included', 'included', 'included']);
+    expect(out.map((e) => e.tokens)).toEqual([50_000, 40_000, 20_000]);
+    expect(out.some((e) => e.status === 'over_budget')).toBe(false);
   });
 
-  it('AC-13: a missing doc is marked missing and not counted against the budget', () => {
-    const out = applyBudget([doc('a', 5000), doc('gone', 0, true), doc('c', 3000)], 8000);
-    expect(out.map((e) => e.status)).toEqual(['included', 'missing', 'included']);
-  });
-
-  it('AC-16: budget 0 drops every doc', () => {
-    const out = applyBudget([doc('a', 10), doc('b', 20)], 0);
-    expect(out.map((e) => e.status)).toEqual(['over_budget', 'over_budget']);
+  it('AC-13 (rev 6): a missing doc is marked missing with 0 tokens; order is kept', () => {
+    const out = toEntries([doc('a', 5000), doc('gone', 7, true), doc('c', 3000)]);
+    expect(out.map((e) => [e.path, e.status, e.tokens])).toEqual([
+      ['a', 'included', 5000],
+      ['gone', 'missing', 0],
+      ['c', 'included', 3000],
+    ]);
   });
 
   it('AC-9: sumTokens ignores missing docs', () => {

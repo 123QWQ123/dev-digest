@@ -4,7 +4,7 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { s } from "./styles";
 
-/** Unsaved-draft textarea: labelled, with the "Draft only" notice as its description. */
+/** Edit textarea: labelled, with the "saved to the local clone, resync discards" notice as its description. */
 export function DraftEditor({ value, onChange }: { value: string; onChange: (text: string) => void }) {
   const t = useTranslations("context.reader");
   const id = React.useId();
@@ -14,7 +14,7 @@ export function DraftEditor({ value, onChange }: { value: string; onChange: (tex
         {t("editLabel")}
       </label>
       <p id={`${id}-notice`} style={s.notice}>
-        {t("draftNotice")}
+        {t("editNotice")}
       </p>
       <textarea
         id={`${id}-area`}

@@ -47,14 +47,15 @@ Specs: [`specs/2026-12-09-project-context.md`](../specs/2026-12-09-project-conte
 [`server/src/modules/context/README.md`](../server/src/modules/context/README.md).
 
 - `/repos/[repoId]/context` (`src/app/repos/[repoId]/context/page.tsx`) is a two-pane reader
-  (`ContextReader`): a left panel of the repo's documents (filter, active item marked, **Resync**
-  button) and a reading pane with a toolbar (path, type, tokens, attached agents / skills) and
+  (`ContextReader`, full-height like the L05 design): a left panel headed with the page title and repo name
+  (filter, **Resync**, file name over folder, active item boxed, totals footer at the bottom) and a reading pane with a toolbar (path, type, tokens, attached agents / skills) and
   **Preview** / **Edit** tabs, plus a footer with the file / token totals and the last clone sync
   (relative time · short SHA). Nav entry "Project Context" in `src/vendor/ui/nav.ts:26`.
 - The shown document is in the URL (`?path=`, written with `router.replace`; the first document when
-  missing). **Edit is an unsaved in-browser draft**: it lives only in page state (no request, no
-  storage); `useDraftGuard` asks before it is lost (another document, Resync, an in-app link) and arms
-  the browser's leave-page prompt.
+  missing). **Edit** keeps the changed text in page state (no browser storage) until
+  **Save**, which calls `useSaveContextFile` (`PUT /repos/:id/context/file`) and writes it into the
+  repo's local clone (no commit, no push; a resync discards it). `useDraftGuard` asks before unsaved
+  changes are lost (another document, Resync, an in-app link) and arms the browser's leave-page prompt.
 - **Resync** is `useContextResync` (`POST /repos/:id/context/reindex` starts or joins the repo's resync
   job, ≤ 1 start per repo per 30 s → 429): it polls `GET /repos/:id/context/sync` while a job is queued /
   running (also one started elsewhere or before a reload) and, when it is done, invalidates the list,
@@ -62,9 +63,11 @@ Specs: [`specs/2026-12-09-project-context.md`](../specs/2026-12-09-project-conte
 - A **Context** tab in the Agent editor and in the Skill detail renders the shared
   `ContextAttachTab` (`src/components/project-context/`) to attach and order documents; the
   preview uses `DocPreviewModal`.
-- Settings has a Project Context section (`SettingsProjectContext`) for `project_context_budget`.
-- The run trace drawer shows a `ProjectContextSection` (included / over budget / missing).
-- Hooks: `src/lib/hooks/context.ts` (`useContextFiles`, `useContextFile`, `useContextSyncState`, `useContextResync`, attachments).
+- The Context tab shows a soft "large context" notice above `PROJECT_CONTEXT_LARGE_TOKENS` (20 000) effective
+  tokens; nothing is capped (SPEC-01 rev 6).
+- The run trace drawer shows a `ProjectContextSection` (included / missing; `over budget` only on traces
+  stored before rev 6).
+- Hooks: `src/lib/hooks/context.ts` (`useContextFiles`, `useContextFile`, `useContextSyncState`, `useContextResync`, `useSaveContextFile`, attachments).
 
 ### PR page — Files changed (M3 Smart Diff)
 

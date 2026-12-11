@@ -20,7 +20,7 @@ vi.mock("@/lib/repo-context", () => ({ useActiveRepo: () => ({ repoId: "r1" }) }
 vi.mock("@/lib/hooks/context", () => ({
   useContextFiles: () => ({ data: [{ path: "specs/a.md", tokens: 10, type: "specs" }], isLoading: false, isError: false }),
   useContextAttachments: () => ({
-    data: { repo_id: "r1", owner: { kind: "agent", id: "ag1", name: "x" }, items: [], total_tokens: 0, budget: 8000, effective: [] },
+    data: { repo_id: "r1", owner: { kind: "agent", id: "ag1", name: "x" }, items: [], total_tokens: 0, effective: [] },
     isLoading: false,
     isError: false,
   }),
@@ -86,7 +86,7 @@ describe("A2 Agent Editor (smoke)", () => {
   it("AC-6: the Context tab is listed and ?tab=context shows the attach list for this agent", () => {
     renderWithIntl(<AgentEditor agent={AGENT} tab="context" onTab={() => {}} />);
     expect(screen.getByRole("button", { name: "Context" })).toBeInTheDocument();
-    expect(screen.getByRole("checkbox", { name: "specs/a.md" })).not.toBeChecked();
+    expect(screen.getByRole("switch", { name: "specs/a.md" })).not.toBeChecked();
     expect(screen.getByText("0 of 1 attached")).toBeInTheDocument();
   });
 });

@@ -206,7 +206,7 @@ export class ReviewRunExecutor {
       }
 
       // Project Context: documents attached to this agent (and its effective skills) for this
-      // repo, within the workspace budget. The resolver never throws; a failure = no context.
+      // repo, all of them (no token cap). The resolver never throws; a failure = no context.
       const projectContext = await this.projectContext(
         workspaceId,
         pull.repoId,
@@ -216,11 +216,10 @@ export class ReviewRunExecutor {
       if (projectContext.error) {
         runLog.info(`Project context unavailable, continuing without it: ${projectContext.error}`);
       } else if (projectContext.entries.length > 0) {
-        const over = projectContext.entries.filter((e) => e.status === 'over_budget').length;
         const missing = projectContext.entries.filter((e) => e.status === 'missing').length;
         runLog.info(
-          `Project context: ${projectContext.included.length} included, ${over + missing} dropped ` +
-            `(${over} over budget, ${missing} missing), ${projectContext.totalTokens} tokens`,
+          `Project context: ${projectContext.included.length} spec(s) injected, ${missing} missing, ` +
+            `${projectContext.totalTokens} tokens`,
         );
       }
 

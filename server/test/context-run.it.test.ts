@@ -26,7 +26,7 @@ const DIFF = `diff --git a/src/a.ts b/src/a.ts
 
 const EMPTY_REVIEW: Review = { verdict: 'approve', summary: 'ok', score: 100, findings: [] };
 
-/** Project Context at run time: injection, order, budget, trace metadata (real Postgres + fs adapter). */
+/** Project Context at run time: injection, order, no token cap, edit-in-place, trace metadata (real Postgres + fs adapter). */
 d('Project Context in review runs (Testcontainers pg)', () => {
   let pg: PgFixture;
   let workspaceId: string;
@@ -91,7 +91,6 @@ d('Project Context in review runs (Testcontainers pg)', () => {
   const attach = (repoId: string, kind: 'agent' | 'skill', id: string, paths: string[]) =>
     app.inject({ method: 'PUT', url: `/repos/${repoId}/context/attachments/${kind}/${id}`, payload: { paths } });
 
-  const setBudget = (n: number) => app.inject({ method: 'PUT', url: '/settings', payload: { project_context_budget: n } });
 
   /** Review a fresh PR of `repoId` with `agentId`; returns the run's trace. */
   async function review(repoId: string, agentId: string): Promise<Json> {
@@ -161,38 +160,33 @@ d('Project Context in review runs (Testcontainers pg)', () => {
     for (const e of pc) expect(e.tokens).toBeGreaterThan(0);
   });
 
-  it('AC-13: over-budget doc absent from prompt, listed in trace; later docs still tried', async () => {
+  it('AC-13 (rev 6): no token cap — a large doc is injected, even with a legacy budget setting stored', async () => {
     const repoId = await newRepo();
     const agentId = await newAgent();
-    const list = (await json('GET', `/repos/${repoId}/context`)) as unknown as Json[];
-    const tok = (p: string) => list.find((x) => x.path === p)!.tokens as number;
-    const budget = tok('specs/a.md') + tok('specs/c.md');
-    expect(tok('docs/big.md')).toBeGreaterThan(budget);
+    // A budget saved before rev 6 stays in the settings bag (passthrough) and must be ignored.
+    await app.inject({ method: 'PUT', url: '/settings', payload: { project_context_budget: 1 } });
     await attach(repoId, 'agent', agentId, ['specs/a.md', 'docs/big.md', 'specs/c.md']);
-    await setBudget(budget);
-    try {
-      const trace = await review(repoId, agentId);
-      expect(trace.prompt_assembly.project_context.map((e: Json) => e.status)).toEqual(['included', 'over_budget', 'included']);
-      expect(trace.prompt_assembly.user).not.toContain('BIG-MARKER');
-      expect(trace.prompt_assembly.user).toContain('CHARLIE-MARKER');
-      expect(trace.specs_read).toEqual(['specs/a.md', 'specs/c.md']);
-    } finally {
-      await setBudget(8000);
-    }
+    const trace = await review(repoId, agentId);
+    expect(trace.prompt_assembly.project_context.map((e: Json) => e.status)).toEqual(['included', 'included', 'included']);
+    expect(trace.prompt_assembly.user).toContain('BIG-MARKER');
+    expect(trace.prompt_assembly.user).toContain('CHARLIE-MARKER');
+    expect(trace.specs_read).toEqual(['specs/a.md', 'docs/big.md', 'specs/c.md']);
   });
 
-  it('AC-16: budget 0 → no block, every entry over_budget', async () => {
+  it('SPEC-05 AC-26: text saved from the Edit tab is what the next run injects', async () => {
     const repoId = await newRepo();
     const agentId = await newAgent();
-    await attach(repoId, 'agent', agentId, ['specs/a.md', 'docs/b.md']);
-    await setBudget(0);
-    try {
-      const trace = await review(repoId, agentId);
-      expect(trace.prompt_assembly.user).not.toContain('## Project context');
-      expect(trace.prompt_assembly.project_context.map((e: Json) => e.status)).toEqual(['over_budget', 'over_budget']);
-    } finally {
-      await setBudget(8000);
-    }
+    await writeFile(join(clone, 'specs/edit-run.md'), '# Before\nOLD-MARKER');
+    await attach(repoId, 'agent', agentId, ['specs/edit-run.md']);
+    const saved = await app.inject({
+      method: 'PUT',
+      url: `/repos/${repoId}/context/file`,
+      payload: { path: 'specs/edit-run.md', content: '# After\nNEW-MARKER' },
+    });
+    expect(saved.statusCode).toBe(200);
+    const trace = await review(repoId, agentId);
+    expect(trace.prompt_assembly.user).toContain('NEW-MARKER');
+    expect(trace.prompt_assembly.user).not.toContain('OLD-MARKER');
   });
 
   it('AC-14: missing attached doc → run done, status missing', async () => {
