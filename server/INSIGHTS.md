@@ -58,6 +58,7 @@
 - 2026-12-09 · `scripts/agent-check.sh <pkg> test <file>` takes package-relative paths (`test/context.it.test.ts`); a repo-root path (`server/test/…`) matches nothing and still prints ✅, because vitest runs with `--passWithNoTests` — several "green" it-runs in the Project Context run were empty. Always check the "N passed" count is > 0 (`../scripts/agent-check.sh:101`)
 - 2026-12-10 · Abort is per adapter: `StructuredRequest.signal` must be passed as the SDK's per-request option AND the retry predicate must check it (`isRetryable: !signal.aborted && isTransient(err)`), else a 429 backoff starts a new request after the abort (`src/adapters/llm/openai.ts:118`, `src/adapters/github/octokit.ts:115`)
 - 2026-12-10 · `vi.useFakeTimers()` hangs Octokit requests (its throttling plugin waits on faked timers); fake only timeouts: `vi.useFakeTimers({ toFake: ['setTimeout','clearTimeout'] })` (`test/github-octokit-files.test.ts:75`)
+- 2026-12-11 · `@anthropic-ai/sdk` 1.x `zodOutputFormat` (`helpers/zod`) imports `zod/v4` and does not accept this repo's Zod 3 schemas. For structured outputs pass our own JSON Schema: `output_config: { format: { type: 'json_schema', schema: toJsonSchema(...).schema } }` and keep `parseWithRepair` for validation (`src/adapters/llm/anthropic.ts`)
 
 ## Recurring Errors & Fixes
 - 2026-11-27 · Moving a tolerant `Schema.parse(req.body ?? {})` into `schema: { body }` turned an empty-body POST from 400 into 422: with fastify-type-provider-zod a missing body reaches the validator as `null`, so `Schema.default({})` never applies. Use `z.preprocess((v) => v ?? {}, Schema)` (`src/modules/reviews/routes.ts:21`)
@@ -65,6 +66,7 @@
 - 2026-12-03 · Intent test expecting the scope filter to drop findings saw `out_of_scope_dropped = 0`: a PR body under 40 chars counts as no meaningful description → confidence `low` → filter intentionally skipped. Fixture bodies for filter tests must be ≥40 chars (`../reviewer-core/src/intent/confidence.ts:11`)
 - 2026-12-03 · A test that parks an intent derivation (gated mock) must release it in `finally`: the in-flight map is module-level in `intent/compose.ts`, shared by every app the test file builds, so a leaked entry makes later tests get 409 `intent_in_progress` (`src/modules/intent/compose.ts:10`)
 - 2026-12-09 · New docs on `main` did not appear in Project Context after `POST /repos/:id/refresh`: refresh re-enqueues the clone job, which on an existing clone only `fetch`es (checkout stays put). Only `POST /repos/:id/resync` runs `git.sync` → `reset --hard origin/<branch>`, so use resync whenever the clone's files must move (`src/adapters/git/simple-git.ts:188`, `:226`)
+- 2026-12-11 · Anthropic adapter 400s on Claude 4.7+/5.x: `temperature` (removed on those models, and on API version 2026-10-21 for all) and forced `tool_choice: {type:'tool'}` (400 on Opus 5.5 / Sonnet 5.5 / Fable 5.2). Also a repair turn must never replay a `tool_use` block without its `tool_result` — that is a 400 on every model. Fixed with SDK 1.20 + structured outputs; `test/llm-adapters-signal.test.ts` pins the request shape (`src/adapters/llm/anthropic.ts`)
 
 ## Session Notes
 - 2026-11-24 · M1 run cost: persisted engine `costUsd` into `agent_runs.cost_usd` (migration 0010), exposed on RunSummary / RunStats / PrMeta
@@ -87,6 +89,7 @@
 - 2026-12-09 · SPEC-01 Project Context (`specs/2026-12-09-project-context.md`, plan `docs/plans/2026-12-09-project-context.md`): `context` module, migration 0018 attachments, docs adapter, run-time `## Project context` injection + trace metadata; 4 review rounds, AC-20 demo pending
 - 2026-12-10 · SPEC-04 PR Brief (`docs/plans/2026-12-09-pr-brief.md`): `brief` module (GET/POST `/pulls/:id/brief`, one bounded `risk_brief` call ≤ 8000 cl100k, grounding, in-flight lock, 10/min), SHA-bound detail snapshot (0019), paginated GitHub files; 3 review rounds
 - 2026-12-10 · SPEC-05 Project Context reader: `POST /repos/:id/context/reindex` (join + 30 s throttle), `GET /repos/:id/context/sync`, `repos.last_synced_*` (migration 0020), resync job fails on no_clone/sync_failed, boot orphan reaper, `JobRunner.enqueueOnce`
+- 2026-12-11 · prompt-audit fixes: Anthropic adapter on SDK 1.20 with structured outputs, no temperature, max_tokens 16k; MCP `get_conventions` description matches its contract (`src/adapters/llm/anthropic.ts`)
 
 ## Open Questions
 - 2026-11-28 · `skills.it.test.ts` "a review renders only effective skills…" failed once in a full `pnpm test` with `trace.prompt_assembly` undefined (`:305`), passed in isolation and on rerun — likely the trace read races the run under parallel testcontainers load; `waitForPrRuns` returning `done` may precede the trace write (`test/skills.it.test.ts:305`)

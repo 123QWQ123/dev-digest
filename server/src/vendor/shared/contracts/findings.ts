@@ -4,7 +4,7 @@ import { z } from 'zod';
  * Review / Findings contracts.
  * These Zod schemas are the single source of truth for:
  *  - API request/response validation,
- *  - LLM structured output (`response_format` / forced tool-use),
+ *  - LLM structured output (`response_format` / Anthropic `output_config.format`),
  *  - shared web↔api types.
  */
 

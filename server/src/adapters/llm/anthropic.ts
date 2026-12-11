@@ -14,7 +14,8 @@ import { estimateCost, staticPricing } from './pricing.js';
 import { ExternalServiceError } from '../../platform/errors.js';
 
 const DEFAULT_TIMEOUT = 60_000;
-const DEFAULT_MAX_TOKENS = 4096;
+// Thinking counts toward max_tokens (always on for Claude Opus 5.5), so leave room for it.
+const DEFAULT_MAX_TOKENS = 16_000;
 
 /** Anthropic has no embeddings API; embeddings come from the OpenAI Embedder. */
 function splitSystem(messages: ChatMessage[]): {
@@ -31,11 +32,20 @@ function splitSystem(messages: ChatMessage[]): {
   return { system, rest };
 }
 
+function textOf(content: Anthropic.ContentBlock[]): string {
+  return content
+    .filter((b): b is Anthropic.TextBlock => b.type === 'text')
+    .map((b) => b.text)
+    .join('');
+}
+
 /**
  * Anthropic LLMProvider.
  * - listModels: dynamic via GET /models.
- * - completeStructured: FORCED tool-use (single tool, input_schema = our JSON
- *   schema, tool_choice forces it), parse tool_use.input, Zod validate + reprompt.
+ * - completeStructured: structured outputs (`output_config.format` = our JSON
+ *   schema), parse the text block, Zod validate + reprompt. No forced tool use:
+ *   `tool_choice` any/tool is a 400 on Claude Opus 5.5 / Sonnet 5.5 / Fable 5.2.
+ * - No `temperature`: a 400 on Claude 4.7+ and on API version 2026-10-21.
  * - embed: NOT supported (throws) — use the OpenAI Embedder for vectors.
  */
 export class AnthropicProvider implements LLMProvider {
@@ -48,7 +58,6 @@ export class AnthropicProvider implements LLMProvider {
 
   async listModels(): Promise<ModelInfo[]> {
     return withRetry(async () => {
-      // SDK 0.33 exposes models.list()
       const res = await this.client.models.list();
       return res.data.map((m) => ({
         id: m.id,
@@ -70,12 +79,8 @@ export class AnthropicProvider implements LLMProvider {
       system: system || undefined,
       messages: rest,
       max_tokens: req.maxTokens ?? DEFAULT_MAX_TOKENS,
-      temperature: req.temperature ?? 0.2,
     });
-    const text = res.content
-      .filter((b): b is Anthropic.TextBlock => b.type === 'text')
-      .map((b) => b.text)
-      .join('');
+    const text = textOf(res.content);
     const tokensIn = res.usage.input_tokens;
     const tokensOut = res.usage.output_tokens;
     return {
@@ -89,7 +94,6 @@ export class AnthropicProvider implements LLMProvider {
 
   async completeStructured<T>(req: StructuredRequest<T>): Promise<StructuredResult<T>> {
     const jsonSchema = toJsonSchema(req.schema, req.schemaName);
-    const toolName = req.schemaName.replace(/[^a-zA-Z0-9_-]/g, '_');
     const maxRetries = req.maxRetries ?? 2;
     const { system, rest } = splitSystem(req.messages);
     const messages: Anthropic.MessageParam[] = [...rest];
@@ -110,15 +114,7 @@ export class AnthropicProvider implements LLMProvider {
                 system: system || undefined,
                 messages,
                 max_tokens: req.maxTokens ?? DEFAULT_MAX_TOKENS,
-                temperature: req.temperature ?? 0,
-                tools: [
-                  {
-                    name: toolName,
-                    description: `Return the result as ${req.schemaName}.`,
-                    input_schema: jsonSchema.schema as Anthropic.Tool.InputSchema,
-                  },
-                ],
-                tool_choice: { type: 'tool', name: toolName },
+                output_config: { format: { type: 'json_schema', schema: jsonSchema.schema } },
               },
               req.signal ? { signal: req.signal } : undefined,
             ),
@@ -130,10 +126,7 @@ export class AnthropicProvider implements LLMProvider {
       tokensIn += res.usage.input_tokens;
       tokensOut += res.usage.output_tokens;
 
-      const toolUse = res.content.find(
-        (b): b is Anthropic.ToolUseBlock => b.type === 'tool_use',
-      );
-      lastRaw = toolUse ? JSON.stringify(toolUse.input) : '';
+      lastRaw = textOf(res.content);
 
       const parsed = parseWithRepair(req.schema, lastRaw);
       if (parsed.ok) {
@@ -147,7 +140,8 @@ export class AnthropicProvider implements LLMProvider {
           attempts: attempt,
         };
       }
-      messages.push({ role: 'assistant', content: res.content });
+      // Plain text, not res.content: replaying blocks (e.g. thinking) is not needed for a repair turn.
+      messages.push({ role: 'assistant', content: lastRaw || '(empty response)' });
       messages.push({
         role: 'user',
         content: parsed.repromptMessage,

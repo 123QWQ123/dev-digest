@@ -28,7 +28,7 @@ const okOpenAI = {
   usage: { prompt_tokens: 1, completion_tokens: 1 },
 };
 const okAnthropic = {
-  content: [{ type: 'tool_use', input: { ok: true } }],
+  content: [{ type: 'text', text: '{"ok":true}' }],
   usage: { input_tokens: 1, output_tokens: 1 },
 };
 
@@ -90,5 +90,36 @@ describe('AC-44: LLM adapters honour StructuredRequest.signal', () => {
     ac.abort(new Error('deadline'));
     await expect(p).rejects.toThrow('deadline');
     release();
+  });
+});
+
+describe('anthropic adapter: request shape accepted by Claude 5.x', () => {
+  it('completeStructured uses structured outputs, no forced tool_choice and no temperature', async () => {
+    const create = vi.fn().mockResolvedValue(okAnthropic);
+    const out = await anthropic(create).completeStructured({ ...base, temperature: 0.3 });
+    expect(out.data).toEqual({ ok: true });
+    const body = create.mock.calls[0]![0] as Record<string, unknown>;
+    expect(body).not.toHaveProperty('temperature');
+    expect(body).not.toHaveProperty('tool_choice');
+    expect(body).not.toHaveProperty('tools');
+    expect(body.output_config).toMatchObject({ format: { type: 'json_schema' } });
+  });
+
+  it('complete sends no temperature', async () => {
+    const create = vi.fn().mockResolvedValue(okAnthropic);
+    await anthropic(create).complete({ model: 'm', messages: base.messages, temperature: 0.7 });
+    expect(create.mock.calls[0]![0]).not.toHaveProperty('temperature');
+  });
+
+  it('repair turn replays the invalid output as assistant text, never a tool_use without tool_result', async () => {
+    const create = vi
+      .fn()
+      .mockResolvedValueOnce({ ...okAnthropic, content: [{ type: 'text', text: '{"nope":1}' }] })
+      .mockResolvedValueOnce(okAnthropic);
+    const out = await anthropic(create).completeStructured({ ...base, maxRetries: 1 });
+    expect(out.attempts).toBe(2);
+    const second = create.mock.calls[1]![0] as { messages: Array<{ role: string; content: unknown }> };
+    expect(second.messages.at(-2)).toEqual({ role: 'assistant', content: '{"nope":1}' });
+    expect(second.messages.at(-1)!.role).toBe('user');
   });
 });
