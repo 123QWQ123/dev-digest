@@ -24,6 +24,13 @@ import { toJsonSchema, parseWithRepair } from './structured.js';
 
 const NOT_SUPPORTED = 'OpenRouterProvider only implements completeStructured';
 
+/**
+ * Output cap when the request sets none. Without max_tokens OpenRouter reserves credits for the
+ * model's whole output limit (e.g. 65 536 on Claude Sonnet 5.5) and answers 402 on a small balance.
+ * A review answer is ~1.5k tokens; the rest is room for reasoning, which counts toward the cap.
+ */
+export const DEFAULT_MAX_TOKENS = 16_000;
+
 export interface OpenRouterProviderOptions {
   /** OpenAI-compatible base URL (default: OpenRouter). */
   baseURL?: string;
@@ -72,8 +79,9 @@ export class OpenRouterProvider implements LLMProvider {
           {
           model: req.model,
           messages,
-          temperature: req.temperature ?? 0,
-          ...(req.maxTokens ? { max_tokens: req.maxTokens } : {}),
+          // Claude 4.7+ rejects temperature; with require_parameters OpenRouter would find no endpoint.
+          ...(acceptsTemperature(req.model) ? { temperature: req.temperature ?? 0 } : {}),
+          max_tokens: req.maxTokens ?? DEFAULT_MAX_TOKENS,
           response_format: {
             type: 'json_schema',
             json_schema: { name: req.schemaName, schema: jsonSchema.schema, strict: true },
@@ -182,6 +190,19 @@ export class OpenRouterProvider implements LLMProvider {
   async embed(_texts: string[]): Promise<number[][]> {
     throw new Error(NOT_SUPPORTED);
   }
+}
+
+/**
+ * False for Anthropic Claude 4.7 and later (`anthropic/claude-opus-4.7`, `anthropic/claude-sonnet-5.5`, …):
+ * they accept only the default sampling, and OpenRouter lists no `temperature` in their
+ * `supported_parameters`. Older Claude ids and every other vendor keep it.
+ */
+export function acceptsTemperature(id: string): boolean {
+  const m = /^anthropic\/claude-[a-z]+-(\d+)(?:\.(\d+))?/.exec(id);
+  if (!m) return true;
+  const major = Number(m[1]);
+  const minor = Number(m[2] ?? 0);
+  return major < 4 || (major === 4 && minor < 7);
 }
 
 /** OpenRouter model ids usable only through the Batch API (e.g. `anthropic/claude-haiku-5.5:batch`). */
