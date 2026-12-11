@@ -21,8 +21,9 @@ Run by hand after a workflow (never from a hook, never automatically). Analytics
   started with `/clear` keeps its predecessor in a `derived-from` record; the script follows it.
   The predecessor is often unrelated work: count only the sessions that belong to the analysed
   workflow (or pass `--no-follow`).
-- `--plan <path>`: the plan the run executed. Its `## Run state`, `## Review round N` and
-  `## Run summary` sections are the source for rounds, findings and regressions.
+- `--plan <path>`: the plan the run executed. The `## Run state`, `## Review round N` and
+  `## Run summary` sections of its run file `<plan-name>.run.md` (older runs: of the plan itself)
+  are the source for rounds, findings and regressions.
 
 ## Steps
 

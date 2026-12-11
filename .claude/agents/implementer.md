@@ -120,7 +120,8 @@ How to apply:
       submit disabled until the data loaded (`ux-states-a11y`, "Form backed by a query").
    d. Run the task's "Verify" command (normally `./scripts/agent-check.sh <pkg> test related
       <changed files>`); fix and re-run until green, within the fix budget.
-   e. Append to the plan's `## Implementation log`:
+   e. Append to `## Implementation log` of the **run file** when the prompt names one
+      (`docs/plans/<name>.run.md`, under `/run-plan`), otherwise of the plan:
       `- T<n> ✅|⚠️|⛔ <YYYY-MM-DD HH:MM> — files: ...; verify: <cmd> → <pass|fail summary>`
       Write the log entry right after each task, so progress survives a lost session.
 4. **Final checks, once,** for every touched package only: `./scripts/agent-check.sh <pkg>`
@@ -160,11 +161,12 @@ The main session may resume you (or start you) with a fix list after the reviews
 findings, `/code-review` findings, plan-verifier misses.
 Treat each item as a task: change only what the item needs, apply the covering skills (the fix list
 names them per file; report them under "Skills applied"), verify with `test related` (and the AC
-test it names), log it in the plan as `F<n>` under
-`## Implementation log — fix round <N>`. An item you disagree with → do not change it, explain why.
+test it names), log it as `F<n>` under `## Implementation log — fix round <N>` in the run file the
+prompt names (or the plan, if none). An item you disagree with → do not change it, explain why.
 A regression test for a fixed bug is run before the fix: report "red before fix" (test name + the
 failing assertion line); a test that was green before the fix does not prove the bug.
-In a fix round you never change the plan Status, `## Run state` or the `## Review round` tables —
+In a fix round you never change the plan Status, `## Run state` or the `## Review round` tables
+(run file) —
 the main session owns them; report a per-item status (fixed / declined + reason / blocked).
 
 ## Stop and escalate (return a BLOCKED/PARTIAL report) when

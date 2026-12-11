@@ -17,8 +17,8 @@ Status per item: `proposed` → `applied (<commit>)` / `rejected (<reason>)`. Ed
 | 5 | Fix-round items on concurrency: state the invariant, the timeout/cancel behaviour and a fake-timer test before the fix | `prompts.md` (implementer — fix round) | SPEC-05 chain R2-2 → R3-4 → R4-1 | applied (87019f2) |
 | 6 ★ | Fix-round prompt lists the `routing.json` skills for the files in the fix list and requires "Skills applied"; each regression test needs "red before fix" evidence (test name + failing assertion) | `prompts.md` | SPEC-01 fix round 2 and SPEC-05 fix round 3 skipped skills; 1 of 4 regression tests proven red | applied (87019f2) |
 | 7 | Start a dependent group as soon as its prerequisite tasks are committed when the plan says so (e.g. G2 after T1) | `SKILL.md` R1 | SPEC-05: G2 waited for the whole G1 (287 s) | applied (87019f2) |
-| 8 | Keep `## Run state`, `## Review round N` and the implementation logs in a sibling `<plan>.run.md` | `review-rounds.md`, `SKILL.md` | implementers re-read the growing plan: G2/G3 9.2–9.5 M each (SPEC-04) | proposed |
-| 17 | Architecture-reviewer only in round 1; in re-review rounds start it only when the fix round added or changed imports | `SKILL.md` R2 | 0 findings in all rounds of SPEC-01 (4), SPEC-04 (3), SPEC-05 (3); ~0.3–0.4 M per run (SPEC-01 retro, not in its proposal list) | proposed |
+| 8 | Keep `## Run state`, `## Review round N` and the implementation logs in a sibling `<plan>.run.md` | `review-rounds.md`, `SKILL.md` | implementers re-read the growing plan: G2/G3 9.2–9.5 M each (SPEC-04) | applied (retro-8-17 commit) |
+| 17 | Architecture-reviewer only in round 1; in re-review rounds start it only when the fix round added or changed imports | `SKILL.md` R2 | 0 findings in all rounds of SPEC-01 (4), SPEC-04 (3), SPEC-05 (3); ~0.3–0.4 M per run (SPEC-01 retro, not in its proposal list) | applied (retro-8-17 commit) |
 
 ## B. Agents — `.claude/agents/*.md`, skills
 

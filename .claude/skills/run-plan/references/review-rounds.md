@@ -1,7 +1,34 @@
-# Review rounds — state in the plan file
+# Review rounds — state in the run file
 
-`/run-plan` keeps its state in the plan, under the Implementation log. Only the main session edits
-these sections.
+`/run-plan` keeps its state in the **run file** `docs/plans/<plan-name>.run.md`, next to the plan, so
+the plan stays the size the planner wrote and agents that read it do not re-read a growing log.
+The main session creates it at R0 and edits `## Run state`, `## Review round N`, `## Follow-ups` and
+`## Run summary`; implementers append only their `## Implementation log …` entries. The plan's own
+`## Implementation log` stays empty in a `/run-plan` run (it is used when an implementer runs without
+`/run-plan`).
+
+## Run file template
+
+```markdown
+# Run: <plan title>
+Plan: docs/plans/<plan-name>.md · Spec: specs/<file>.md
+
+## Run state
+(see below)
+
+## Implementation log
+<!-- group implementers append T<n> lines here -->
+
+## Implementation log — fix round 1
+<!-- added per fix round -->
+
+## Review round 1
+(see below)
+
+## Follow-ups
+
+## Run summary
+```
 
 ## Run state
 

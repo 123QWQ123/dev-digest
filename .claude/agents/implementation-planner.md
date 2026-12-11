@@ -174,7 +174,8 @@ main session records the choice in the plan.
 
 Path: `docs/plans/<YYYY-MM-DD>-<kebab-slug>.md` (today's date from `date +%F`). If a file with the
 same slug exists, read it first and either update it (revision bump) or pick a new slug — never
-silently discard an existing plan that has an Implementation log.
+silently discard an existing plan that has an Implementation log or a run file
+(`docs/plans/<name>.run.md`, written by `/run-plan`).
 
 **Revision after a spec change** (the spec has a new `## Revisions` line, e.g. a review finding
 changed WHAT): update the same plan — Revision +1, Status `DRAFT`; add or change tasks only for the

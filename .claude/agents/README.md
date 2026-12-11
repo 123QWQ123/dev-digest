@@ -27,7 +27,8 @@ user which model to use.
 `spec-creator` and `implementation-planner` are run manually. The implementation half is one manual
 command, in a new chat: **`/run-plan <plan>`** (implementation → review and fix rounds →
 verification, [`../skills/run-plan/`](../skills/run-plan/SKILL.md)). The run state (round, findings,
-decisions, commits) lives in the plan file, so `/run-plan --resume` continues after a lost session.
+decisions, commits, implementation logs) lives in a run file next to the plan
+(`docs/plans/<plan-name>.run.md`), so `/run-plan --resume` continues after a lost session.
 `test-writer` is not part of the pipeline for now (token cost): the implementer writes the AC tests
 spec-first.
 
@@ -54,7 +55,7 @@ request (+ designs) ──► spec-creator ──► specs/<YYYY-MM-DD>-<feature
    ─── new chat: /run-plan <plan> (the plan file is the hand-off) ───
                      implementer ×N task groups (one package per group; independent groups in
                           │      parallel) ──► AC test cases from the spec first, then code + tests,
-                          │      Implementation log; main session commits each group (user asks)
+                          │      log in <plan>.run.md; main session commits each group (user asks)
                           ▼
      ┌────────────────────┴─────────────────────────┐   in parallel, neither edits code
      ▼                                              ▼
@@ -101,7 +102,8 @@ main session applies them (INSIGHTS.md edits, skills via `skill-creator`, AGENTS
 or hands docs to `doc-writer` and specs to `spec-creator`.
 Only `spec-creator` and `implementation-planner` can spawn agents, and only `researcher` (hook-enforced); the others cannot. Agents return reports to the main session; only
 the implementer (or the main session) writes to a plan. The main session appends a one-line summary
-of each test-writer / plan-verifier report to the plan's Implementation log.
+of each test-writer / plan-verifier report to the plan's Implementation log (under `/run-plan`: to
+the run file `docs/plans/<plan-name>.run.md`, which holds the run state, review rounds and logs).
 
 ## Shared skill map
 
@@ -243,7 +245,7 @@ later by `/pr-self-review`, so a plan, its implementation and the review all fol
 - **Output:**
   - edits to code and tests;
   - the plan's Status moved `IN PROGRESS` → `DONE` or `BLOCKED`, and one line per task appended to
-    `## Implementation log`;
+    `## Implementation log` (of the run file `<plan-name>.run.md` under `/run-plan`, else of the plan);
   - its final message, an Implementation Report: status, tasks, changed files, skills applied, checks
     with results, deviations, blockers, notes for the reviewers, and `INSIGHTS.md` candidates
     (the main session records them with `engineering-insights`).
@@ -457,8 +459,8 @@ Claude Code rows above (tool allowlists, hooks as the real limit, fresh context,
 - the exact tool sets and the blocked command and path lists in the guard hook, the read-only
   allowlist, fail-closed roles and the hook self-test;
 - one `routing.json` as the skill map for planning, implementation, tests and review;
-- the plan Status lifecycle and the Implementation log; only the implementer or the main session
-  writes to a plan;
+- the plan Status lifecycle and the Implementation log (under `/run-plan` in a sibling run file
+  `<plan-name>.run.md`); only the implementer or the main session writes to a plan or its run file;
 - the rule to stop after 3 failed fix attempts;
 - spec-driven flow: the six clarification categories, EARS acceptance criteria with stable AC-IDs,
   `[NEEDS CLARIFICATION]` instead of guesses, spec Status `draft → approved → implemented`, every plan
