@@ -72,7 +72,8 @@ export class OpenRouterProvider implements LLMProvider {
           {
           model: req.model,
           messages,
-          temperature: req.temperature ?? 0,
+          // Claude 4.7+ rejects temperature; with require_parameters OpenRouter would find no endpoint.
+          ...(acceptsTemperature(req.model) ? { temperature: req.temperature ?? 0 } : {}),
           ...(req.maxTokens ? { max_tokens: req.maxTokens } : {}),
           response_format: {
             type: 'json_schema',
@@ -182,6 +183,19 @@ export class OpenRouterProvider implements LLMProvider {
   async embed(_texts: string[]): Promise<number[][]> {
     throw new Error(NOT_SUPPORTED);
   }
+}
+
+/**
+ * False for Anthropic Claude 4.7 and later (`anthropic/claude-opus-4.7`, `anthropic/claude-sonnet-5.5`, …):
+ * they accept only the default sampling, and OpenRouter lists no `temperature` in their
+ * `supported_parameters`. Older Claude ids and every other vendor keep it.
+ */
+export function acceptsTemperature(id: string): boolean {
+  const m = /^anthropic\/claude-[a-z]+-(\d+)(?:\.(\d+))?/.exec(id);
+  if (!m) return true;
+  const major = Number(m[1]);
+  const minor = Number(m[2] ?? 0);
+  return major < 4 || (major === 4 && minor < 7);
 }
 
 /** OpenRouter model ids usable only through the Batch API (e.g. `anthropic/claude-haiku-5.5:batch`). */

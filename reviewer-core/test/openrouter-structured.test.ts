@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { z } from 'zod';
-import { OpenRouterProvider } from '../src/llm/openrouter.js';
+import { OpenRouterProvider, acceptsTemperature } from '../src/llm/openrouter.js';
 
 const Out = z.object({ ok: z.boolean() });
 
@@ -76,5 +76,30 @@ describe('OpenRouterProvider.completeStructured signal', () => {
     };
     await expect(p.completeStructured({ ...base, signal: ac.signal, maxRetries: 2 })).rejects.toBeDefined();
     expect(calls).toBe(1);
+  });
+});
+
+describe('OpenRouterProvider.completeStructured temperature (Claude 4.7+ rejects it)', () => {
+  it.each([
+    ['anthropic/claude-sonnet-5.5', false],
+    ['anthropic/claude-opus-4.7', false],
+    ['anthropic/claude-haiku-5.5', false],
+    ['anthropic/claude-fable-5.2', false],
+    ['anthropic/claude-sonnet-4.6', true],
+    ['anthropic/claude-haiku-4.5', true],
+    ['deepseek/deepseek-v4-flash', true],
+  ])('%s → temperature sent: %s', async (model, sent) => {
+    const p = new OpenRouterProvider('k');
+    const { bodies } = stubCreate(p);
+    await p.completeStructured({ ...base, model, temperature: 0.2, requireParameters: true });
+    if (sent) expect(bodies[0]?.temperature).toBe(0.2);
+    else expect(bodies[0]).not.toHaveProperty('temperature');
+  });
+
+  it('acceptsTemperature: only Anthropic Claude 4.7 and later are excluded', () => {
+    expect(acceptsTemperature('anthropic/claude-opus-5')).toBe(false);
+    expect(acceptsTemperature('anthropic/claude-opus-4.6')).toBe(true);
+    expect(acceptsTemperature('anthropic/claude-3.7-sonnet')).toBe(true);
+    expect(acceptsTemperature('openai/gpt-4.1')).toBe(true);
   });
 });

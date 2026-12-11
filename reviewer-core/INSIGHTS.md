@@ -20,8 +20,10 @@
 
 ## Recurring Errors & Fixes
 - 2026-12-03 · `test/run.test.ts` imports the server's adapter mocks, so anything those mocks import by package name must resolve here too: after `parseUnifiedDiff` moved into this package, the server mocks import `@devdigest/reviewer-core` and the whole file failed to load until `vitest.config.ts` aliased that name to `src/index.ts` (`vitest.config.ts:11`)
+- 2026-12-11 · Claude 4.7+ via OpenRouter (`anthropic/claude-opus-4.7`, `…-sonnet-5.5`, `…-haiku-5.5`, `…-fable-5.2`): `supported_parameters` has no `temperature`, so with `provider.require_parameters: true` (brief, intent) OpenRouter finds no endpoint, and Anthropic itself 400s on it. `completeStructured` sends `temperature` only when `acceptsTemperature(model)` (`src/llm/openrouter.ts`)
 
 ## Session Notes
+- 2026-12-11 · OpenRouter provider drops `temperature` for Claude 4.7+; `docs/agent-prompts/choosing-a-model.md` table moved to Claude 5.5 with OpenRouter prices of that day (`src/llm/openrouter.ts`)
 
 ## Open Questions
 - 2026-11-27 · AGENTS.md says "NO I/O here", but `OpenRouterProvider` lives in reviewer-core and calls `fetch` (`/models`, completions); server's container imports it from `@devdigest/reviewer-core`. Decide: move it to `server/src/adapters/llm/` (onion: adapters are infra) or document it as the one sanctioned exception (`src/llm/openrouter.ts:124`)

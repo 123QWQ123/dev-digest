@@ -31,16 +31,19 @@ tokens) as surfaced by the studio's model list; verify live before relying on th
 | Model | in / out ($/M) | ~$/run | Notes |
 |---|---|---|---|
 | `deepseek/deepseek-v4-flash` *(current default)* | 0.09 / 0.18 | **~$0.0015** | Fast, nearly free. Severity inflation + weak instruction-following. |
-| `deepseek/deepseek-v3.2` | 0.23 / 0.34 | ~$0.003 | Cheap step up, decent reasoning. |
-| `deepseek/deepseek-chat-v3.1` | 0.21 / 0.79 | ~$0.004 | Solid budget reviewer. |
-| **`deepseek/deepseek-v4-pro`** ⭐ | 0.435 / 0.87 | **~$0.006** | **Best cheap upgrade.** Same family/provider → drop-in (no prompt or format change), 1M context, clearly stronger reasoning. Start here. |
-| `anthropic/claude-haiku-4.5` | 1 / 5 | ~$0.02 | Cheapest Claude; good at holding the rubric. |
-| `google/gemini-2.5-pro` | 1.25 / 10 | ~$0.03 | Strong, good value. |
+| `anthropic/claude-haiku-5.5` | 0.10 / 0.50 | ~$0.002 | Cheapest Claude. Not yet compared on our reviews — A/B it before relying on it. |
+| `deepseek/deepseek-v3.2` | 0.28 / 0.42 | ~$0.004 | Cheap step up, decent reasoning. |
+| `deepseek/deepseek-chat-v3.1` | 0.25 / 0.95 | ~$0.004 | Solid budget reviewer. |
+| **`deepseek/deepseek-v4-pro`** ⭐ | 0.53 / 1.56 | **~$0.009** | **Best cheap upgrade.** Same family/provider → drop-in (no prompt or format change), 1M context, clearly stronger reasoning. Start here. |
 | `openai/gpt-4.1` | 2 / 8 | ~$0.035 | Reliable instruction-following. |
-| **`anthropic/claude-sonnet-4.6`** ⭐ | 3 / 15 | **~$0.05** | **Quality benchmark.** Best severity calibration, lowest false-positive rate of the practical options. Use to see what a great review looks like. |
-| `anthropic/claude-opus-4.8` | 5 / 25 | ~$0.10 | Top-tier reasoning; overkill for routine review, useful as a gold-standard reference. |
+| **`anthropic/claude-sonnet-5.5`** ⭐ | 2 / 10 | **~$0.04** | **Quality benchmark candidate.** Successor of `claude-sonnet-4.6` (3 / 15), which had the best severity calibration and lowest false-positive rate here; 5.5 itself is not yet compared on our reviews. |
+| `anthropic/claude-opus-5.5` | 4 / 20 | ~$0.08 | Top-tier reasoning; overkill for routine review, useful as a gold-standard reference. |
 
-(All ~40× the default still lands at ≈5 cents/run — trivial for evaluating quality.)
+Prices checked against the OpenRouter model list on 2026-12-11. Claude 4.7 and later
+accept only default sampling: the OpenRouter provider sends them no `temperature`
+(`reviewer-core/src/llm/openrouter.ts`, `acceptsTemperature`).
+
+(Even the priciest row stays under 10 cents/run — trivial for evaluating quality.)
 
 ## Recommendation
 
@@ -48,8 +51,8 @@ tokens) as surfaced by the studio's model list; verify live before relying on th
    changes; everything else (prompts, structured output, context) is identical. This
    alone should remove most of the severity-inflation wobble. ~4× the cost, still a
    fraction of a cent per run.
-2. **Quality benchmark → `anthropic/claude-sonnet-4.6`.** Switch one agent to it and
-   compare side by side. If the quality jump is worth ~$0.05/run for your use, make
+2. **Quality benchmark → `anthropic/claude-sonnet-5.5`.** Switch one agent to it and
+   compare side by side. If the quality jump is worth ~$0.04/run for your use, make
    it the default for the gating agents (e.g. Security).
 3. **Mixed strategy.** Cheap model for advisory/Performance passes, a strong model
    for the agent that actually blocks merge (Security). Cost follows importance.
