@@ -117,7 +117,7 @@ New arrays, objects, and functions created inline in JSX props break `React.memo
 - Use utility classes for all styling — no inline `style={}` objects
 - Use responsive prefixes (`sm:`, `md:`, `lg:`) for responsive design
 - Extract repeated class combinations into reusable components (Button, Card, Badge)
-- Prefer the project's `components/ui/` over recreating common elements
+- Prefer the project's design kit `@devdigest/ui` (`client/src/vendor/ui`) over recreating common elements
 
 ## Error Boundaries (HIGH)
 
@@ -168,7 +168,7 @@ New arrays, objects, and functions created inline in JSX props break `React.memo
 
 ### Feature-Based Structure
 - Colocate component + hook + helpers + tests per feature
-- Shared utilities go in `utils/` or `components/ui/`
+- Shared utilities go in `utils/`; shared UI comes from `@devdigest/ui` (`client/src/vendor/ui`)
 
 ### File Quality
 - Order: imports, constants, helpers, component, exports
