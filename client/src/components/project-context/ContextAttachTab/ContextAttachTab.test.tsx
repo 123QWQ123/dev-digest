@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
-import { render, screen, cleanup, waitFor, within } from "@testing-library/react";
+import { render, screen, cleanup, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -25,7 +25,6 @@ const setOf = (over: Partial<ContextAttachmentSet> = {}): ContextAttachmentSet =
   owner: OWNER,
   items: [],
   total_tokens: 0,
-  budget: 8000,
   effective: [],
   ...over,
 });
@@ -76,7 +75,7 @@ describe("ContextAttachTab", () => {
 
     serve(setOf());
     await user.click(screen.getByRole("button", { name: "Retry" }));
-    expect(await screen.findByRole("checkbox", { name: "specs/a.md" })).toBeInTheDocument();
+    expect(await screen.findByRole("switch", { name: "specs/a.md" })).toBeInTheDocument();
   });
 
   it("AC-6: ticking saves the set for (agent, repo); AC-8: arrows reorder and save", async () => {
@@ -86,7 +85,7 @@ describe("ContextAttachTab", () => {
     const user = userEvent.setup();
     renderTab();
 
-    await user.click(await screen.findByRole("checkbox", { name: "docs/b.md" }));
+    await user.click(await screen.findByRole("switch", { name: "docs/b.md" }));
     expect(put).toHaveBeenLastCalledWith(PUT_URL, { paths: ["specs/a.md", "docs/b.md"] });
     expect(sentPaths()).toEqual([["specs/a.md", "docs/b.md"]]);
   });
@@ -110,24 +109,59 @@ describe("ContextAttachTab", () => {
     expect(screen.getByText("≈ 300 tokens")).toBeInTheDocument();
   });
 
-  it("AC-10: the warning names the budget and the documents that would be dropped", async () => {
+  it("AC-10 (rev 6): above 20 000 effective tokens a soft notice shows the total; nothing is dropped", async () => {
     const src = { kind: "agent" as const, name: "reviewer" };
     serve(
       setOf({
-        budget: 250,
-        items: [item("specs/a.md", 100, "specs"), item("docs/b.md", 200, "docs")],
-        total_tokens: 300,
+        items: [item("specs/a.md", 15000, "specs"), item("docs/b.md", 9000, "docs")],
+        total_tokens: 24000,
         effective: [
-          { path: "specs/a.md", source: src, tokens: 100, status: "included" },
-          { path: "docs/b.md", source: src, tokens: 200, status: "over_budget" },
+          { path: "specs/a.md", source: src, tokens: 15000, status: "included" },
+          { path: "docs/b.md", source: src, tokens: 9000, status: "included" },
         ],
       }),
     );
     renderTab();
 
-    const warning = await screen.findByText(/exceed the project-context budget of 250 tokens/);
-    expect(warning).toHaveTextContent("docs/b.md");
-    expect(warning).not.toHaveTextContent("specs/a.md");
+    const notice = await screen.findByText(/Large context: about 24,000 tokens/);
+    expect(notice).toHaveTextContent("All of them are sent");
+    expect(screen.queryByText(/budget/i)).not.toBeInTheDocument();
+  });
+
+  it("AC-9 (rev 7): under the title the attached tokens and the injection note are shown; the filter is its own full-width row", async () => {
+    serve(setOf({ items: [item("specs/a.md", 100, "specs")], total_tokens: 100 }));
+    renderTab();
+
+    expect(await screen.findByRole("heading", { name: "Project Context" })).toBeInTheDocument();
+    expect(screen.getByText("1 of 3 attached")).toBeInTheDocument();
+    const note = screen.getByText(/injected in full, in this order, as an untrusted block/);
+    expect(note).toHaveTextContent("≈ 100 tokens attached");
+    expect(screen.getByRole("textbox", { name: "Filter by path…" })).toHaveStyle({ width: "100%" });
+  });
+
+  it("AC-6 (rev 7): each row is a switch named by the path, with the attach position #n for attached rows", async () => {
+    serve(setOf({ items: [item("specs/a.md", 100, "specs")], total_tokens: 100 }));
+    renderTab();
+
+    expect(await screen.findByRole("switch", { name: "specs/a.md" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("switch", { name: "docs/b.md" })).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByText("#1")).toBeInTheDocument();
+    expect(screen.queryByText("#2")).not.toBeInTheDocument();
+  });
+
+  it("AC-10 (rev 6): at or below 20 000 effective tokens there is no notice", async () => {
+    const src = { kind: "agent" as const, name: "reviewer" };
+    serve(
+      setOf({
+        items: [item("specs/a.md", 20000, "specs")],
+        total_tokens: 20000,
+        effective: [{ path: "specs/a.md", source: src, tokens: 20000, status: "included" }],
+      }),
+    );
+    renderTab();
+
+    expect(await screen.findByText("1 of 3 attached")).toBeInTheDocument();
+    expect(screen.queryByText(/Large context/)).not.toBeInTheDocument();
   });
 
   it("AC-11: a missing attachment shows a marker and Remove, is excluded from the total, and rides along in saves", async () => {
@@ -143,7 +177,7 @@ describe("ContextAttachTab", () => {
     expect(await screen.findByText("missing")).toBeInTheDocument();
     expect(screen.getByText("≈ 100 tokens")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("checkbox", { name: "docs/b.md" }));
+    await user.click(screen.getByRole("switch", { name: "docs/b.md" }));
     expect(sentPaths()[0]).toEqual(["specs/a.md", "gone.md", "docs/b.md"]);
 
     await user.click(screen.getByRole("button", { name: "Remove gone.md" }));
@@ -156,13 +190,13 @@ describe("ContextAttachTab", () => {
     const user = userEvent.setup();
     renderTab();
 
-    const b = await screen.findByRole("checkbox", { name: "docs/b.md" });
+    const b = await screen.findByRole("switch", { name: "docs/b.md" });
     expect(b).not.toBeChecked();
     await user.click(b);
 
     expect(await screen.findByText(contextMessages.attach.saveError)).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole("checkbox", { name: "docs/b.md" })).not.toBeChecked());
-    expect(screen.getByRole("checkbox", { name: "specs/a.md" })).toBeChecked();
+    await waitFor(() => expect(screen.getByRole("switch", { name: "docs/b.md" })).not.toBeChecked());
+    expect(screen.getByRole("switch", { name: "specs/a.md" })).toBeChecked();
     expect(screen.getByText("1 of 3 attached")).toBeInTheDocument();
     const attachmentGets = () => get.mock.calls.filter((c) => String(c[0]).includes("/context/attachments/")).length;
     expect(attachmentGets()).toBeGreaterThanOrEqual(2); // initial load + refetch after the failure
@@ -174,7 +208,7 @@ describe("ContextAttachTab", () => {
     renderTab();
 
     await user.type(await screen.findByLabelText("Filter by path…"), "B.MD");
-    expect(screen.queryByRole("checkbox", { name: "specs/a.md" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("switch", { name: "specs/a.md" })).not.toBeInTheDocument();
     expect(screen.getByLabelText("Move docs/b.md up")).toBeDisabled();
     expect(screen.getByText("2 of 3 attached")).toBeInTheDocument();
     expect(put).not.toHaveBeenCalled();
@@ -185,8 +219,8 @@ describe("ContextAttachTab", () => {
     renderTab("skill");
 
     expect(await screen.findByText("Serializes as")).toBeInTheDocument();
-    const block = screen.getByText(/## Project context/);
-    expect(within(block.parentElement as HTMLElement).getByText(/specs\/a\.md/, { selector: "pre" })).toBeInTheDocument();
+    const pre = screen.getByText(/## Project context/, { selector: "pre" });
+    expect(pre).toHaveTextContent("specs/a.md");
   });
 
   it("AC-23: the skill variant groups the serialized paths under ### <type> sub-headings", async () => {

@@ -26,7 +26,6 @@ vi.mock("@/lib/hooks/context", () => ({
       owner: { kind: "skill", id: "sk1", name: "x" },
       items: [{ path: "docs/b.md", tokens: 20, missing: false, type: "docs" }],
       total_tokens: 20,
-      budget: 8000,
       effective: [],
     },
     isLoading: false,
@@ -59,8 +58,8 @@ describe("SkillDetail Context tab", () => {
       </NextIntlClientProvider>,
     );
     expect(screen.getByRole("button", { name: "Context" })).toBeInTheDocument();
-    expect(screen.getByRole("checkbox", { name: "docs/b.md" })).toBeChecked();
-    expect(screen.getByRole("checkbox", { name: "specs/a.md" })).not.toBeChecked();
+    expect(screen.getByRole("switch", { name: "docs/b.md" })).toBeChecked();
+    expect(screen.getByRole("switch", { name: "specs/a.md" })).not.toBeChecked();
     expect(screen.getByText("Serializes as")).toBeInTheDocument();
   });
 });

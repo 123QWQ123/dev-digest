@@ -418,4 +418,10 @@ export class MockProjectDocsSource implements ProjectDocsSource {
   async read(_cloneRoot: string, rel: string): Promise<string | null> {
     return this.files[rel] ?? null;
   }
+
+  async write(_cloneRoot: string, rel: string, content: string): Promise<boolean> {
+    if (this.files[rel] === undefined) return false;
+    this.files[rel] = content;
+    return true;
+  }
 }

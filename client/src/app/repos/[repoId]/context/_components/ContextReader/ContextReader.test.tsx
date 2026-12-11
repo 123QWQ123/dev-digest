@@ -92,7 +92,7 @@ const item = async (path: string) =>
 /** Types into the Edit tab so the draft differs from the shown document. */
 async function makeDraft(user: ReturnType<typeof userEvent.setup>, extra = " edited") {
   await user.click(screen.getByRole("tab", { name: "Edit" }));
-  await user.type(await screen.findByRole("textbox", { name: "Draft text" }), extra);
+  await user.type(await screen.findByRole("textbox", { name: "Document text" }), extra);
 }
 
 beforeEach(() => {
@@ -204,7 +204,11 @@ describe("ContextReader", () => {
 
     // the sync-state read that follows the start already reports the job as done
     state.list = [B, A, NEW];
-    state.sync = { last_synced_at: "2026-12-10T11:00:00.000Z", last_synced_sha: "1234567abcdef", job: { id: JOB, status: "done", finished_at: null } };
+    state.sync = {
+      last_synced_at: "2026-12-10T11:00:00.000Z",
+      last_synced_sha: "1234567abcdef",
+      job: { id: JOB, status: "done", finished_at: null },
+    };
     await user.click(screen.getByRole("button", { name: "Resync" }));
     expect(api.post).toHaveBeenCalledWith("/repos/r1/context/reindex");
 
@@ -240,7 +244,11 @@ describe("ContextReader", () => {
   });
 
   it("AC-24: opening while a resync job runs shows Resyncing… with a disabled button", async () => {
-    state.sync = { last_synced_at: null, last_synced_sha: null, job: { id: JOB, status: "running", finished_at: null } };
+    state.sync = {
+      last_synced_at: null,
+      last_synced_sha: null,
+      job: { id: JOB, status: "running", finished_at: null },
+    };
     renderReader();
 
     expect(await screen.findByRole("button", { name: "Resyncing…" })).toBeDisabled();
@@ -257,10 +265,10 @@ describe("ContextReader", () => {
     await makeDraft(user);
 
     await user.click(screen.getByRole("button", { name: "docs/adr/b.md" }));
-    expect(screen.getByRole("dialog")).toHaveTextContent("Discard your unsaved draft?");
+    expect(screen.getByRole("dialog")).toHaveTextContent("Discard your unsaved changes?");
     await user.click(screen.getByRole("button", { name: "Keep editing" }));
     expect(nav.replace).not.toHaveBeenCalled();
-    expect(screen.getByRole("textbox", { name: "Draft text" })).toHaveValue("# Rules A\n\nbody a edited");
+    expect(screen.getByRole("textbox", { name: "Document text" })).toHaveValue("# Rules A\n\nbody a edited");
     expect(screen.getByRole("button", { name: "docs/adr/b.md" })).toHaveFocus();
 
     await user.click(screen.getByRole("button", { name: "Resync" }));
@@ -272,7 +280,7 @@ describe("ContextReader", () => {
     await user.click(screen.getByRole("button", { name: "Discard" }));
     expect(nav.replace).toHaveBeenCalledWith("?path=docs%2Fadr%2Fb.md");
     expect(await screen.findByRole("heading", { name: "Decision B" })).toBeInTheDocument();
-    expect(screen.queryByText("Unsaved draft")).not.toBeInTheDocument();
+    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
   });
 
   it("AC-20: an in-app link click with a dirty draft asks first and navigates only after Discard", async () => {
@@ -301,7 +309,50 @@ describe("ContextReader", () => {
     expect(nav.replace).toHaveBeenCalledWith("?path=docs%2Fadr%2Fb.md");
   });
 
-  it("AC-21: typing a draft sends no request and writes no browser storage", async () => {
+  it("SPEC-05 AC-21 / AC-25 (rev 3): Save PUTs the text to the clone; Preview then shows the saved text with no unsaved badge", async () => {
+    const user = userEvent.setup();
+    nav.setParams("path=specs%2Fa.md");
+    api.put.mockImplementation((_url: string, body: { path: string; content: string }) =>
+      Promise.resolve({ ...A, tokens: 120, content: body.content }),
+    );
+    renderReader();
+    await screen.findByRole("heading", { name: "Rules A" });
+    await makeDraft(user, "\n\n## Saved part");
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(api.put).toHaveBeenCalledWith("/repos/r1/context/file", {
+      path: "specs/a.md",
+      content: "# Rules A\n\nbody a\n\n## Saved part",
+    });
+    expect(await screen.findByText("Saved to the local clone.")).toBeInTheDocument();
+    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Preview" }));
+    expect(screen.getByRole("heading", { name: "Saved part" })).toBeInTheDocument();
+    // The list is refetched for the new token count.
+    expect(api.get.mock.calls.filter(([u]) => u === "/repos/r1/context").length).toBeGreaterThan(1);
+    // Switching documents after a save asks nothing: no unsaved changes remain.
+    await user.click(screen.getByRole("button", { name: "docs/adr/b.md" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    // The save status belongs to the saved document: it does not follow onto another one.
+    expect(await screen.findByRole("region", { name: "docs/adr/b.md" })).toBeInTheDocument();
+    expect(screen.queryByText("Saved to the local clone.")).not.toBeInTheDocument();
+  });
+
+  it("SPEC-05 AC-21 (rev 3): a failed save keeps the changes and shows the save error", async () => {
+    const user = userEvent.setup();
+    nav.setParams("path=specs%2Fa.md");
+    api.put.mockRejectedValue(new ApiError("nope", 422));
+    renderReader();
+    await screen.findByRole("heading", { name: "Rules A" });
+    await makeDraft(user, " kept");
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t save the document.");
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Document text" })).toHaveValue("# Rules A\n\nbody a kept");
+  });
+
+  it("AC-21 (rev 3): typing sends no request and writes no browser storage until Save", async () => {
     const user = userEvent.setup();
     nav.setParams("path=specs%2Fa.md");
     const fetchSpy = vi.spyOn(globalThis, "fetch");

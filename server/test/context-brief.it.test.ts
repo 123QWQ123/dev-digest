@@ -69,14 +69,13 @@ d('Brief docs resolver (Testcontainers pg)', () => {
   const attach = (repoId: string, kind: 'agent' | 'skill', id: string, paths: string[]) =>
     app.inject({ method: 'PUT', url: `/repos/${repoId}/context/attachments/${kind}/${id}`, payload: { paths } });
 
-  it('AC-8: enabled agents + effective skills, deduped, path order, no review budget', async () => {
+  it('AC-8: enabled agents + effective skills, deduped, path order', async () => {
     const repoId = await newRepo();
     const agent = await newAgent();
     const skill = await newSkill();
     await app.inject({ method: 'PUT', url: `/agents/${agent}/skills`, payload: { items: [{ skill_id: skill, enabled: true }] } });
     await attach(repoId, 'agent', agent, ['specs/c.md', 'docs/b.md']);
     await attach(repoId, 'skill', skill, ['docs/b.md', 'specs/a.md', 'docs/big.md']);
-    await app.inject({ method: 'PUT', url: '/settings', payload: { project_context_budget: 10 } });
 
     const docs = await resolve(workspaceId, repoId);
     expect(docs.map((x) => x.path)).toEqual(['docs/b.md', 'docs/big.md', 'specs/a.md', 'specs/c.md']);

@@ -16,6 +16,7 @@ import {
   RunTrace,
   Settings,
   SettingsUpdate,
+  SaveContextFileInput,
   PromptAssembly,
   SpecFile,
   ContextAttachmentSet,
@@ -285,20 +286,19 @@ describe('platform DTOs', () => {
 });
 
 describe('project context contracts', () => {
-  it('AC-16: SettingsUpdate accepts budget 0 and 100000', () => {
-    expect(SettingsUpdate.parse({ project_context_budget: 0 }).project_context_budget).toBe(0);
-    expect(SettingsUpdate.parse({ project_context_budget: 100000 }).project_context_budget).toBe(100000);
+  it('AC-16 (rev 6): Settings has no project_context_budget default any more', () => {
+    expect(Settings.parse({})).not.toHaveProperty('project_context_budget');
   });
 
-  it('AC-16: SettingsUpdate rejects budget -1, 100001 and 1.5', () => {
-    for (const v of [-1, 100001, 1.5]) {
-      expect(SettingsUpdate.safeParse({ project_context_budget: v }).success).toBe(false);
-    }
+  it('AC-17: a trace stored before rev 6 with an over_budget entry still parses', () => {
+    const entry = { path: 'specs/a.md', source: { kind: 'agent', name: 'R' }, tokens: 10, status: 'over_budget' };
+    expect(PromptAssembly.safeParse({ system: 's', user: 'u', project_context: [entry] }).success).toBe(true);
   });
 
-  it('AC-16: Settings defaults the budget to 8000; SettingsUpdate leaves it unset', () => {
-    expect(Settings.parse({}).project_context_budget).toBe(8000);
-    expect(SettingsUpdate.parse({}).project_context_budget).toBeUndefined();
+  it('SPEC-05 AC-25: SaveContextFileInput needs a path and caps the text at 2 MiB', () => {
+    expect(SaveContextFileInput.safeParse({ path: 'specs/a.md', content: '' }).success).toBe(true);
+    expect(SaveContextFileInput.safeParse({ path: '', content: 'x' }).success).toBe(false);
+    expect(SaveContextFileInput.safeParse({ path: 'specs/a.md', content: 'x'.repeat(2 * 1024 * 1024 + 1) }).success).toBe(false);
   });
 
   it('AC-17: PromptAssembly without project_context (old trace) still parses', () => {
@@ -328,7 +328,6 @@ describe('project context contracts', () => {
         owner: { kind: 'skill', id, name: 'S' },
         items: [{ path: 'docs/gone.md', tokens: 0, missing: true, type: null }],
         total_tokens: 0,
-        budget: 8000,
         effective: [],
       }).success,
     ).toBe(true);

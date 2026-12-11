@@ -1,4 +1,4 @@
-import { PROJECT_CONTEXT_BUDGET_DEFAULT, type FeatureModelChoice, type FeatureModelId } from '@devdigest/shared';
+import type { FeatureModelChoice, FeatureModelId } from '@devdigest/shared';
 import type { Container } from '../../platform/container.js';
 import { SettingsRepository } from './repository.js';
 import { SettingsService, type SettingsPlatform } from './service.js';
@@ -19,25 +19,4 @@ export type FeatureModelResolver = (
 export function createFeatureModelResolver(container: Pick<Container, 'db'>): FeatureModelResolver {
   const settings = new SettingsRepository(container.db);
   return (workspaceId, id) => resolveFeatureModel(settings, workspaceId, id);
-}
-
-/** Workspace token budget for `## Project context`. */
-export type ProjectContextBudgetReader = (workspaceId: string) => Promise<number>;
-
-const PROJECT_CONTEXT_BUDGET_KEY = 'project_context_budget';
-const PROJECT_CONTEXT_BUDGET_MAX = 100_000;
-
-/**
- * Reads the budget setting for other modules (context). Settings rows carry no defaults, so the
- * default (8000) is applied here; a stored value that is not a whole number in 0–100000 falls back to it.
- */
-export function createProjectContextBudgetReader(container: Pick<Container, 'db'>): ProjectContextBudgetReader {
-  const settings = new SettingsRepository(container.db);
-  return async (workspaceId) => {
-    const rows = await settings.list(workspaceId);
-    const value = rows.find((r) => r.key === PROJECT_CONTEXT_BUDGET_KEY)?.value;
-    return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= PROJECT_CONTEXT_BUDGET_MAX
-      ? value
-      : PROJECT_CONTEXT_BUDGET_DEFAULT;
-  };
 }

@@ -21,12 +21,12 @@ function Harness({ onDiscard }: { onDiscard: () => void }) {
 afterEach(cleanup);
 
 describe("DiscardConfirm", () => {
-  it("AC-20: asks 'Discard your unsaved draft?', traps Tab, closes on Esc as Keep editing and returns focus to the trigger", async () => {
+  it("AC-20: asks 'Discard your unsaved changes?', traps Tab, closes on Esc as Keep editing and returns focus to the trigger", async () => {
     const user = userEvent.setup();
     render(<Harness onDiscard={vi.fn()} />);
 
     await user.click(screen.getByRole("button", { name: "trigger" }));
-    expect(screen.getByRole("dialog")).toHaveTextContent("Discard your unsaved draft?");
+    expect(screen.getByRole("dialog")).toHaveTextContent("Discard your unsaved changes?");
     const keep = screen.getByRole("button", { name: "Keep editing" });
     expect(keep).toHaveFocus();
 

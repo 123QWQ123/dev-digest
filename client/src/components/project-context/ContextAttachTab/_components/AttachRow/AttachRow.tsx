@@ -2,7 +2,7 @@
 
 import React from "react";
 import { useTranslations } from "next-intl";
-import { Badge, Icon } from "@devdigest/ui";
+import { Badge, Icon, Toggle } from "@devdigest/ui";
 import { DocTypeBadge } from "@/components/project-context/DocTypeBadge";
 import { splitPath, type AttachRowModel } from "../../helpers";
 import { s } from "../../styles";
@@ -18,7 +18,7 @@ export interface AttachRowDnd {
   onDragEnd: () => void;
 }
 
-/** One document row: checkbox (named by path), path, type, tokens, reorder, Preview. */
+/** One document row: drag grip, switch (named by path), name over folder, type, tokens, position, reorder, Preview. */
 export function AttachRow({
   row,
   index,
@@ -64,39 +64,15 @@ export function AttachRow({
       <span style={s.grip(canDrag)} aria-label={t("attach.dragHandle", { path: row.path })}>
         <Icon.Menu size={14} />
       </span>
-      <div style={{ ...s.arrows, visibility: canDrag ? "visible" : "hidden" }}>
-        <button
-          type="button"
-          style={s.arrowBtn}
-          aria-label={t("attach.moveUp", { path: row.path })}
-          disabled={!canDrag || index === 0}
-          onClick={() => onMove(index - 1)}
-        >
-          <Icon.ChevronDown size={12} style={{ transform: "rotate(180deg)" }} />
-        </button>
-        <button
-          type="button"
-          style={s.arrowBtn}
-          aria-label={t("attach.moveDown", { path: row.path })}
-          disabled={!canDrag || index === attachedCount - 1}
-          onClick={() => onMove(index + 1)}
-        >
-          <Icon.ChevronDown size={12} />
-        </button>
-      </div>
-      {/* Native checkbox: the vendor Checkbox can't carry an accessible name, and the path IS the name. */}
-      <input
-        type="checkbox"
-        checked={row.attached}
-        onChange={onToggle}
-        aria-label={row.path}
-        style={s.checkbox}
-      />
-      <span className="mono" style={s.pathWrap}>
-        <span style={s.dir}>{dir}</span>
+      <Toggle on={row.attached} onChange={onToggle} size={14} ariaLabel={row.path} />
+      <span style={s.pathWrap}>
         <span style={s.name}>{name}</span>
+        {dir && (
+          <span className="mono" style={s.dir}>
+            {dir.replace(/\/$/, "")}
+          </span>
+        )}
       </span>
-      <span style={{ flex: 1 }} />
       {row.missing ? (
         <>
           <Badge color="var(--warn)" icon="AlertTriangle">
@@ -110,7 +86,28 @@ export function AttachRow({
         <>
           {row.type && <DocTypeBadge type={row.type} />}
           <span style={s.tokens}>{t("tokens", { count: row.tokens })}</span>
-          <button type="button" style={s.textBtn} aria-label={t("preview.buttonFor", { path: row.path })} onClick={onPreview}>
+          {row.attached && index >= 0 && <span style={s.position}>#{index + 1}</span>}
+          <div style={{ ...s.arrows, visibility: canDrag ? "visible" : "hidden" }}>
+            <button
+              type="button"
+              style={s.arrowBtn}
+              aria-label={t("attach.moveUp", { path: row.path })}
+              disabled={!canDrag || index === 0}
+              onClick={() => onMove(index - 1)}
+            >
+              <Icon.ChevronDown size={12} style={{ transform: "rotate(180deg)" }} />
+            </button>
+            <button
+              type="button"
+              style={s.arrowBtn}
+              aria-label={t("attach.moveDown", { path: row.path })}
+              disabled={!canDrag || index === attachedCount - 1}
+              onClick={() => onMove(index + 1)}
+            >
+              <Icon.ChevronDown size={12} />
+            </button>
+          </div>
+          <button type="button" style={s.previewBtn} aria-label={t("preview.buttonFor", { path: row.path })} onClick={onPreview}>
             {t("preview.button")}
           </button>
         </>

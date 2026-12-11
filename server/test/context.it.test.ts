@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { mkdtemp, mkdir, writeFile, rm, chmod } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, rm, chmod, readFile, stat, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startPg, dockerAvailable, type PgFixture } from './helpers/pg.js';
@@ -17,7 +17,7 @@ type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-ex
 
 /**
  * Project Context API (real Postgres, real fs adapter over a temp clone): listing, file read,
- * attachment sets for agents and skills, budget view, and the traversal / tenancy guards.
+ * attachment sets for agents and skills, the effective view, edit-in-place saves, and the traversal / tenancy guards.
  */
 d('Project Context API (Testcontainers pg)', () => {
   let pg: PgFixture;
@@ -203,33 +203,66 @@ d('Project Context API (Testcontainers pg)', () => {
     expect(res.statusCode).toBe(404);
   });
 
-  it('AC-10: attachment view returns budget and effective statuses', async () => {
+  it('AC-10 (rev 6): the attachment view has no budget; every readable effective doc is included', async () => {
     const app = await makeApp();
     await put(app, 'agent', agentId, ['specs/a.md', 'docs/adr/b.md']);
-    const docs = (await app.inject({ method: 'GET', url: `/repos/${repoId}/context` })).json() as Json[];
-    const tokA = docs.find((x) => x.path === 'specs/a.md')!.tokens;
-    expect((await app.inject({ method: 'PUT', url: '/settings', payload: { project_context_budget: tokA } })).statusCode).toBe(200);
     const set = (await app.inject({ method: 'GET', url: attUrl('agent', agentId) })).json();
-    expect(set.budget).toBe(tokA);
+    expect(set).not.toHaveProperty('budget');
     expect(set.effective.map((e: Json) => [e.path, e.status])).toEqual([
       ['specs/a.md', 'included'],
-      ['docs/adr/b.md', 'over_budget'],
+      ['docs/adr/b.md', 'included'],
     ]);
-    await app.inject({ method: 'PUT', url: '/settings', payload: { project_context_budget: 8000 } });
-    expect((await app.inject({ method: 'GET', url: attUrl('agent', agentId) })).json().budget).toBe(8000);
   });
 
-  it('AC-16: PUT /settings accepts 0 and 100000, rejects -1, 100001, 1.5', async () => {
+  it('SPEC-05 AC-25: PUT /context/file writes the text to the clone and returns the new token count', async () => {
     const app = await makeApp();
-    const send = (v: number) => app.inject({ method: 'PUT', url: '/settings', payload: { project_context_budget: v } });
-    expect((await send(0)).statusCode).toBe(200);
-    expect((await send(100000)).statusCode).toBe(200);
-    for (const bad of [-1, 100001, 1.5]) {
-      const res = await send(bad);
-      expect(res.statusCode, String(bad)).toBeGreaterThanOrEqual(400);
-      expect(res.statusCode).toBeLessThan(500);
+    await writeFile(join(clone, 'specs/editable.md'), '# old');
+    const res = await app.inject({
+      method: 'PUT',
+      url: `/repos/${repoId}/context/file`,
+      payload: { path: 'specs/editable.md', content: '# new text\nwith a second line' },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ path: 'specs/editable.md', type: 'specs', content: '# new text\nwith a second line' });
+    expect(res.json().tokens).toBeGreaterThan(0);
+    expect(await readFile(join(clone, 'specs/editable.md'), 'utf8')).toBe('# new text\nwith a second line');
+    const read = await app.inject({ method: 'GET', url: `/repos/${repoId}/context/file?path=specs/editable.md` });
+    expect(read.json().content).toBe('# new text\nwith a second line');
+  });
+
+  it('SPEC-05 AC-25: PUT /context/file refuses paths outside the listing, new files and symlinks (400), clone untouched', async () => {
+    const app = await makeApp();
+    const save = (path: string) =>
+      app.inject({ method: 'PUT', url: `/repos/${repoId}/context/file`, payload: { path, content: 'PWNED' } });
+    for (const bad of ['../outside.md', '/etc/passwd', 'specs/../README.md', 'README.md', 'specs/not-there.md', 'specs/a.txt']) {
+      const res = await save(bad);
+      expect(res.statusCode, bad).toBe(400);
+      expect(res.json().error.code, bad).toBe('invalid_path');
     }
-    await send(8000);
+    await expect(stat(join(clone, 'specs/not-there.md'))).rejects.toThrow();
+    const outside = join(clone, '..', `ctx-outside-${Date.now()}.md`);
+    await writeFile(outside, 'secret');
+    await symlink(outside, join(clone, 'specs/link-out.md'));
+    try {
+      expect((await save('specs/link-out.md')).statusCode).toBe(400);
+      expect(await readFile(outside, 'utf8')).toBe('secret');
+    } finally {
+      await rm(join(clone, 'specs/link-out.md'), { force: true });
+      await rm(outside, { force: true });
+    }
+  });
+
+  it('SPEC-05 AC-25: PUT /context/file rejects a NUL byte (400) and an unknown repo (404)', async () => {
+    const app = await makeApp();
+    const nul = await app.inject({ method: 'PUT', url: `/repos/${repoId}/context/file`, payload: { path: 'specs/a.md', content: 'a\u0000b' } });
+    expect(nul.statusCode).toBe(400);
+    expect(nul.json().error.code).toBe('invalid_content');
+    const unknown = await app.inject({
+      method: 'PUT',
+      url: '/repos/11111111-1111-4111-8111-111111111111/context/file',
+      payload: { path: 'specs/a.md', content: 'x' },
+    });
+    expect(unknown.statusCode).toBe(404);
   });
 
   it('AC-11: attached path gone from clone → missing, 0 tokens; PUT keeps it', async () => {

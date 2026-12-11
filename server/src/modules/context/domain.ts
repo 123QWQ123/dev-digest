@@ -54,26 +54,21 @@ export function resolveEffective(agent: OwnerDocs | null, skills: readonly Owner
   return out;
 }
 
-export interface BudgetInput extends SourcedDoc {
+export interface EntryInput extends SourcedDoc {
   tokens: number;
   missing: boolean;
 }
 
 /**
- * Walk docs in order with a running total. A missing doc is `missing` (not counted); a doc that
- * would push the total over the budget is `over_budget` and skipped, later docs are still tried.
- * Budget 0 drops every non-missing doc.
+ * Status of each doc, in order. There is no token cap (SPEC-01 rev 6): every readable doc is
+ * `included`; an unreadable or vanished one is `missing` with 0 tokens.
  */
-export function applyBudget(docs: readonly BudgetInput[], budget: number): ProjectContextEntry[] {
-  let total = 0;
+export function toEntries(docs: readonly EntryInput[]): ProjectContextEntry[] {
   return docs.map((d) => {
     const base = { path: d.path, source: d.source };
-    if (d.missing) return { ...base, tokens: 0, status: 'missing' as const };
-    if (budget <= 0 || total + d.tokens > budget) {
-      return { ...base, tokens: d.tokens, status: 'over_budget' as const };
-    }
-    total += d.tokens;
-    return { ...base, tokens: d.tokens, status: 'included' as const };
+    return d.missing
+      ? { ...base, tokens: 0, status: 'missing' as const }
+      : { ...base, tokens: d.tokens, status: 'included' as const };
   });
 }
 

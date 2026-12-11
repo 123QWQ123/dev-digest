@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { ContextAttachment, SpecFile } from "@/lib/types";
-import { buildRows, droppedPaths, matchesFilter, move, serializedPreview, sumTokens, toggle, splitPath } from "./helpers";
+import { buildRows, effectiveTokens, matchesFilter, move, serializedPreview, sumTokens, toggle, splitPath } from "./helpers";
 
 const file = (path: string, tokens: number): SpecFile => ({ path, tokens, type: "docs" });
 const item = (path: string, tokens: number, missing = false): ContextAttachment => ({ path, tokens, missing, type: "docs" });
@@ -34,17 +34,18 @@ describe("ContextAttachTab helpers", () => {
     ).toBe(100);
   });
 
-  it("matchesFilter is a case-insensitive substring; droppedPaths keeps over_budget only; splitPath dims the folder", () => {
+  it("matchesFilter is a case-insensitive substring; effectiveTokens sums included entries only; splitPath dims the folder", () => {
     expect(matchesFilter("Docs/Arch.md", " arch ")).toBe(true);
     expect(matchesFilter("docs/a.md", "zzz")).toBe(false);
     const src = { kind: "agent" as const, name: "x" };
     expect(
-      droppedPaths([
-        { path: "a", source: src, tokens: 1, status: "included" },
-        { path: "b", source: src, tokens: 1, status: "over_budget" },
-        { path: "c", source: src, tokens: 1, status: "missing" },
+      effectiveTokens([
+        { path: "a", source: src, tokens: 10, status: "included" },
+        { path: "b", source: src, tokens: 5, status: "over_budget" },
+        { path: "c", source: src, tokens: 0, status: "missing" },
+        { path: "d", source: src, tokens: 7, status: "included" },
       ]),
-    ).toEqual(["b"]);
+    ).toBe(17);
     expect(splitPath("docs/adr/c.md")).toEqual({ dir: "docs/adr/", name: "c.md" });
     expect(splitPath("c.md")).toEqual({ dir: "", name: "c.md" });
   });

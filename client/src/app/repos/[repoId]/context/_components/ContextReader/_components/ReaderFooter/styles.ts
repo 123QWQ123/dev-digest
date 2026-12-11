@@ -7,7 +7,6 @@ export const s = {
     gap: 6,
     fontSize: 12,
     color: "var(--text-muted)",
-    marginTop: 14,
   } satisfies CSSProperties,
   refreshed: { position: "relative", display: "inline-block", cursor: "help" } satisfies CSSProperties,
   tip: {

@@ -19,6 +19,11 @@ export interface ProjectDocsSource {
   statMarkdown(cloneRoot: string, rel: string): Promise<ProjectDocFileInfo | null>;
   /** Full UTF-8 text, or `null` when unreadable (escape, missing, > 2 MB, binary, not UTF-8). */
   read(cloneRoot: string, rel: string): Promise<string | null>;
+  /**
+   * Replace the text of an EXISTING document (never creates a file). Same path rules as `statMarkdown`,
+   * no symlink followed. `false` when the path is not such a file or the write fails.
+   */
+  write(cloneRoot: string, rel: string, content: string): Promise<boolean>;
 }
 
 /** Directories never searched for project documents (VCS / vendored / build output). */

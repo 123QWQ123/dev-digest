@@ -139,6 +139,24 @@ export function useContextResync(repoId: string | null | undefined) {
   };
 }
 
+/**
+ * Save an edited document to the repo's local clone (Edit tab, SPEC-05 rev 3). On success the
+ * document's cached text is replaced by the saved one, and the list and attachment sets (token
+ * counts) are refetched.
+ */
+export function useSaveContextFile(repoId: string | null | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { path: string; content: string }) =>
+      api.put<SpecFile>(`/repos/${repoId}/context/file`, input),
+    onSuccess: (data) => {
+      qc.setQueryData(queryKeys.contextFile(repoId, data.path), data);
+      void qc.invalidateQueries({ queryKey: queryKeys.context(repoId) });
+      void qc.invalidateQueries({ queryKey: queryKeys.contextAttachmentsAll(repoId) });
+    },
+  });
+}
+
 export function useContextAttachments(
   repoId: string | null | undefined,
   kind: ContextOwnerKind,

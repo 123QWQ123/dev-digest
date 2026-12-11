@@ -1,16 +1,17 @@
 import { posix } from 'node:path';
-import type {
-  ContextAttachment,
-  ContextAttachmentSet,
-  ContextOwnerKind,
-  ContextReindexResponse,
-  ContextSyncState,
-  ProjectContextEntry,
-  SpecFile,
+import {
+  CONTEXT_FILE_MAX_BYTES,
+  type ContextAttachment,
+  type ContextAttachmentSet,
+  type ContextOwnerKind,
+  type ContextReindexResponse,
+  type ContextSyncState,
+  type ProjectContextEntry,
+  type SpecFile,
 } from '@devdigest/shared';
 import { AppError, NotFoundError } from '../../platform/errors.js';
 import { BRIEF_DOCS_MAX_CHARS, REINDEX_THROTTLE_MS } from './constants.js';
-import { applyBudget, decideReindex, docTypeFor, isContextDoc, resolveEffective, sumTokens, type OwnerDocs } from './domain.js';
+import { decideReindex, toEntries, docTypeFor, isContextDoc, resolveEffective, sumTokens, type OwnerDocs } from './domain.js';
 import { EMPTY_RUN_CONTEXT, groupAttachedTo, pathsOf, skillsWithPaths, type RunContextResult } from './helpers.js';
 import type { ContextRepository, OwnerInfo, RepoRow } from './repository.js';
 import type { ProjectDocsSource } from './ports.js';
@@ -41,8 +42,6 @@ export interface ContextDeps {
   roots: readonly string[];
   docs: ProjectDocsSource;
   tokenizer: { count(text: string): number };
-  /** Workspace token budget (default applied by the reader). */
-  readBudget: (workspaceId: string) => Promise<number>;
   /** Skills that reach the agent's prompt (link enabled AND skill enabled), in order. */
   effectiveSkills: (agentId: string) => Promise<{ id: string; name: string }[]>;
   /** Ids of the workspace's enabled agents. */
@@ -94,17 +93,41 @@ export class ContextService {
   async file(workspaceId: string, repoId: string, path: string): Promise<SpecFile> {
     const repo = await this.requireRepo(workspaceId, repoId);
     const root = repo.clonePath as string;
-    // One path, no clone walk: same rules as the listing (context root, regular file, no symlink).
-    // Only normalized paths (no `.`/`..`/empty segments, no backslash or leading `/`) can be in the listing.
-    const normalized = !path.includes('\\') && !path.startsWith('/') && posix.normalize(path) === path;
-    const type = normalized && isContextDoc(path, this.deps.roots) ? docTypeFor(path, this.deps.roots) : null;
-    const info = type ? await this.deps.docs.statMarkdown(root, path) : null;
-    if (!type || !info) throw new AppError('invalid_path', 'The path is not a project document of this repo', 400);
+    const { type, info } = await this.requireDoc(root, path);
     const content = await this.deps.docs.read(root, path);
     if (content === null) {
       throw new AppError('file_unreadable', 'The document cannot be read (too large or not UTF-8 text)', 422);
     }
     return { path, size: info.size, tokens: this.deps.tokenizer.count(content), type, content };
+  }
+
+  /**
+   * Edit-in-place (SPEC-05 rev 3): replace the text of an existing listed document in the local clone.
+   * No git commit/push and no LLM call; a later resync (`reset --hard`) discards the change.
+   */
+  async saveFile(workspaceId: string, repoId: string, path: string, content: string): Promise<SpecFile> {
+    const repo = await this.requireRepo(workspaceId, repoId);
+    const root = repo.clonePath as string;
+    const { type } = await this.requireDoc(root, path);
+    const bytes = Buffer.byteLength(content, 'utf8');
+    if (bytes > CONTEXT_FILE_MAX_BYTES || content.includes('\0')) {
+      throw new AppError('invalid_content', 'The text is too large or contains a NUL byte', 400);
+    }
+    if (!(await this.deps.docs.write(root, path, content))) {
+      throw new AppError('file_unwritable', 'The document could not be saved to the clone', 422);
+    }
+    this.deps.log.info({ repoId, path, bytes }, 'context file saved');
+    return { path, size: bytes, tokens: this.deps.tokenizer.count(content), type, content };
+  }
+
+  /** One path, no clone walk: same rules as the listing (context root, regular file, no symlink). */
+  private async requireDoc(root: string, path: string) {
+    // Only normalized paths (no `.`/`..`/empty segments, no backslash or leading `/`) can be in the listing.
+    const normalized = !path.includes('\\') && !path.startsWith('/') && posix.normalize(path) === path;
+    const type = normalized && isContextDoc(path, this.deps.roots) ? docTypeFor(path, this.deps.roots) : null;
+    const info = type ? await this.deps.docs.statMarkdown(root, path) : null;
+    if (!type || !info) throw new AppError('invalid_path', 'The path is not a project document of this repo', 400);
+    return { type, info };
   }
 
   // ---- resync (reindex) ----------------------------------------------------
@@ -252,7 +275,7 @@ export class ContextService {
 
   /**
    * Documents to inject into a review run. Reads only the attached paths (no full walk), re-checks
-   * each path against the roots, counts tokens and applies the workspace budget. Never throws:
+   * each path against the roots and counts tokens; no token cap (SPEC-01 rev 6). Never throws:
    * any failure yields an empty result with `error` set so the run continues without context.
    */
   async resolveForRun(
@@ -293,10 +316,8 @@ export class ContextService {
         );
         loaded.push(...batch);
       }
-      const budget = await this.deps.readBudget(workspaceId);
-      const entries = applyBudget(
+      const entries = toEntries(
         loaded.map((d) => ({ path: d.path, source: d.source, tokens: d.tokens, missing: d.content === null })),
-        budget,
       );
       const included = entries.flatMap((e, i) => {
         const content = loaded[i]!.content;
@@ -313,7 +334,7 @@ export class ContextService {
 
   /**
    * Documents for a PR brief: attachments of every enabled agent and of each one's effective skills,
-   * deduped, in path order. No review budget (the brief has its own token budget). Reads are batched
+   * deduped, in path order. The brief caps the documents itself (BRIEF_DOCS_MAX_CHARS). Reads are batched
    * to bound memory. Never throws: any failure yields `[]` so the brief is generated without documents.
    */
   async resolveForBrief(workspaceId: string, repoId: string): Promise<{ path: string; text: string }[]> {
@@ -422,7 +443,6 @@ export class ContextService {
     docs: readonly ListedDoc[],
     ownPaths: readonly string[],
   ): Promise<ContextAttachmentSet> {
-    const budget = await this.deps.readBudget(workspaceId);
     const byPath = new Map(docs.map((d) => [d.path, d]));
     const items: ContextAttachment[] = ownPaths.map((path) => {
       const d = byPath.get(path);
@@ -438,12 +458,11 @@ export class ContextService {
       const own: OwnerDocs = { name: owner.name, paths: ownPaths };
       effectiveDocs = resolveEffective(null, [own]);
     }
-    const effective: ProjectContextEntry[] = applyBudget(
+    const effective: ProjectContextEntry[] = toEntries(
       effectiveDocs.map((d) => {
         const doc = byPath.get(d.path);
         return { ...d, tokens: doc?.tokens ?? 0, missing: !doc?.readable };
       }),
-      budget,
     );
 
     return {
@@ -451,7 +470,6 @@ export class ContextService {
       owner: { kind: owner.kind, id: owner.id, name: owner.name },
       items,
       total_tokens: sumTokens(items),
-      budget,
       effective,
     };
   }

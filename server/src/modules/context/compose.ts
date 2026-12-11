@@ -1,5 +1,4 @@
 import type { Container } from '../../platform/container.js';
-import { createProjectContextBudgetReader } from '../settings/index.js';
 import { RESYNC_JOB_KIND } from '../repo-intel/types.js';
 import { ContextRepository } from './repository.js';
 import { ContextService, type ContextLogger } from './service.js';
@@ -20,7 +19,6 @@ export function createContextService(
       // Explicit getters: docs/tokenizer are lazy class getters, a spread would drop them.
       docs: container.docs,
       tokenizer: container.tokenizer,
-      readBudget: createProjectContextBudgetReader(container),
       enabledAgentIds: async (workspaceId) => (await container.agentsRepo.listEnabled(workspaceId)).map((a) => a.id),
       effectiveSkills: async (agentId) =>
         (await container.agentsRepo.effectiveSkills(agentId)).map((l) => ({ id: l.skill.id, name: l.skill.name })),

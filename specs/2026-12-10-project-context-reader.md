@@ -19,15 +19,16 @@ highlighted, Edit tab, panel toolbar with a refresh action, "refreshed" caption)
 - Goal: replace the page's list-and-modal with a two-pane reader. The left panel lists the documents
   and marks the active one. The right pane shows the selected document, with Preview and Edit tabs and
   a toolbar.
-- Goal: an Edit tab that is an unsaved, in-browser draft for any document.
+- Goal: an Edit tab that saves the edited text into the repo's local clone (rev 3; was an unsaved
+  in-browser draft).
 - Goal: a footer caption with the time (and commit) of the last clone sync.
 - Goal: `POST /repos/:id/context/reindex` plus a Resync action in the left panel header. Together they
   sync the clone to the upstream default branch, so that newly merged documents appear.
 - Non-goal: changing discovery rules, token counting, attachments, run-time injection or the trace
   (SPEC-01 AC-1, AC-2, AC-6 … AC-23 stay as they are).
-- Non-goal: saving edits anywhere. No write to the server, the clone, the GitHub repository or browser
-  storage. SPEC-01's "no editing or creating documents inside DevDigest" stays true: the Edit tab is an
-  explicitly unsaved draft (AC-18 … AC-21).
+- Non-goal: committing or pushing edits, creating files, or saving to the server DB or browser storage.
+  Save writes only to the local clone's working tree (AC-21, AC-25); a resync discards it. *(rev 3:
+  was "saving edits anywhere"; SPEC-01's read-only non-goal is narrowed accordingly.)*
 - Non-goal: Upload, "new file" / "new folder" and Download actions (shown in the reference design's
   panel toolbar). Documents stay read-only and come only from the clone. The clone is reset on every
   sync, and the API is local-only with no auth (decided by the user, rev 2).
@@ -42,8 +43,8 @@ highlighted, Edit tab, panel toolbar with a refresh action, "refreshed" caption)
   and closing a dialog.
 - As a maintainer, I merge `docs/adr/0007.md` on GitHub, press Resync on the Project Context page, and
   see the new document in the list.
-- As a spec author, I try a rewording of a rule in the Edit tab and check how it renders, knowing
-  nothing is saved.
+- As a spec author, I reword a rule in the Edit tab, save it, and the next review run uses the new
+  wording, knowing a resync resets it to the upstream text.
 
 ## Acceptance criteria (EARS)
 
@@ -102,23 +103,37 @@ highlighted, Edit tab, panel toolbar with a refresh action, "refreshed" caption)
   same repo (started by this route or by `POST /repos/:id/resync`) is queued or running, THEN the
   endpoint shall respond 202 with that job's id, and no second job shall start. *(rev 2: join the
   running job.)*
-### Edit tab (unsaved draft)
+### Edit tab (save to the local clone)
 - **AC-18** (verify: test) WHEN the user opens the Edit tab, the reading pane shall show a labelled
-  multi-line text field pre-filled with the document's current text. Above it, the pane shall show the
-  notice `context.reader.draftNotice` ("Draft only. Changes are not saved anywhere and are lost when
-  you switch documents, resync or reload."). *(new in rev 2.)*
-- **AC-19** (verify: test) WHILE the draft text differs from the document text, the Preview tab shall
-  render the draft and show the badge `context.reader.unsavedDraft` ("Unsaved draft") with a "Discard
-  draft" action that restores the document text. The toolbar token count stays the document's.
-  *(new in rev 2.)*
+  multi-line text field ("Document text") pre-filled with the document's current text. Its description
+  shall be the notice `context.reader.editNotice` ("Save writes the text to this repo’s local clone
+  only: no commit, no push. Reviews use the saved text from the next run. A resync resets the clone to
+  the upstream branch and discards saved edits."). *(rev 3: was the "Draft only" notice.)*
+- **AC-19** (verify: test) WHILE the edited text differs from the document text, the Preview tab shall
+  render the edited text and show the badge `context.reader.unsavedDraft` ("Unsaved changes") with a
+  Save action and a "Discard changes" action that restores the document text. The toolbar token count
+  stays the document's until a save.
 - **AC-20** (verify: test) IF the user selects another document, starts a resync, or follows an
-  in-app link while the draft differs from the document text, THEN the page shall ask
-  `context.reader.discardConfirm` ("Discard your unsaved draft?") with the actions "Discard" and "Keep
+  in-app link while there are unsaved changes, THEN the page shall ask
+  `context.reader.discardConfirm` ("Discard your unsaved changes?") with the actions "Discard" and "Keep
   editing", and the action shall go ahead only after "Discard". A browser reload or tab close shows the
-  browser's leave-page prompt. *(new in rev 2.)*
-- **AC-21** (verify: test) The Edit tab shall send no request that carries draft text, and shall write
-  no draft text to browser storage. *(new in rev 2.)*
-
+  browser's leave-page prompt.
+- **AC-21** (verify: test) WHEN the user activates Save, the client shall send
+  `PUT /repos/:id/context/file` with the path and the edited text, and nothing before that (typing
+  sends no request and writes no browser storage). While the request runs, Save and Discard are
+  disabled ("Saving…"). On success the pane shows the saved text with no unsaved badge, announces
+  `context.reader.saved` politely, and the list and attachment sets are refetched (new token count).
+  On failure it shows `context.reader.saveError` with `role="alert"` and keeps the edited text.
+  *(rev 3: was "the Edit tab sends no request".)*
+- **AC-25** (verify: test) WHEN `PUT /repos/:id/context/file` is called with a path from the AC-1
+  listing (same checks as the file read: normalized path, a context root, a regular file with no
+  symlink on its path) and text of at most 2 MiB UTF-8 without NUL, the server shall replace that
+  file's text in the local clone and return the document with its new token count. It shall never
+  create a file, follow a symlink, commit, push or call an LLM. Otherwise it responds 400
+  `invalid_path` / `invalid_content`, 404 for an unknown repo, 422 `repo_not_cloned` /
+  `file_unwritable`, and the clone is unchanged. *(new in rev 3.)*
+- **AC-26** (verify: test) WHEN a document was saved through AC-25 and a review run then injects it,
+  the run's `## Project context` shall contain the saved text. *(new in rev 3.)*
 
 ### Resync: sync record, throttle, reload
 - **AC-22** (verify: test) WHEN a clone job, a resync job or a reindex job of a repo completes
@@ -162,9 +177,10 @@ highlighted, Edit tab, panel toolbar with a refresh action, "refreshed" caption)
 - client: the Project Context page `/repos/[repoId]/context` changes layout: a left panel with a header
   Resync action, a reading pane with Preview and Edit tabs and a toolbar, and the footer. It reuses
   the existing list and file reads and the pre-declared but unused reindex hook (today typed
-  `IndexStatus`, which will change to the job response). The draft lives only in page state. The
+  `IndexStatus`, which will change to the job response). Unsaved edits live only in page state; Save calls `PUT /repos/:id/context/file` (rev 3). The
   Context tabs (`components/project-context/`) are unchanged.
-- server: the `context` module gains `POST /repos/:id/context/reindex`. It starts or joins the
+- server: the `context` module gains `POST /repos/:id/context/reindex` and (rev 3) `PUT /repos/:id/context/file`
+  (AC-25), which writes through `ProjectDocsSource.write` (no create, no symlink follow). It starts or joins the
   existing resync job, which repo-intel owns (`git.sync` + index). Job completion (clone, resync)
   records the last sync time and HEAD SHA. The listing and the file read are unchanged.
 - Shared contract: the reindex response (job id) and the last-sync fields for AC-12. Edit the server
@@ -203,8 +219,9 @@ sequenceDiagram
   bounded by the job timeout (120 s).
 - Cost: 0 LLM calls. At most 1 reindex start per repo per 30 s (AC-23).
 - Security: the API stays local-only with no auth. Reindex only syncs the read-only clone to the
-  upstream default branch (no commit, no push, no code execution). The draft never leaves the browser
-  tab (AC-21). Document and draft text are untrusted and rendered with the existing link-restricted
+  upstream default branch (no commit, no push, no code execution). Save writes only an existing,
+  listed document in the clone, under the same path guards as reads (AC-25); nothing is kept in browser
+  storage (AC-21). Document and draft text are untrusted and rendered with the existing link-restricted
   markdown renderer, never as raw HTML.
 - Accessibility: the left panel is a list of buttons or links reachable with Tab. The active item has
   `aria-current`. The tabs are keyboard-operable (arrow keys). The Edit field has a visible label and
@@ -221,7 +238,7 @@ sequenceDiagram
 - Document list and text → [reused: SPEC-01 `GET /repos/:id/context`, `GET /repos/:id/context/file`]
 - Clone sync + index → [reused: repo-intel resync job (`git.sync` fetch + reset --hard, incremental index)]
 - Last sync time and SHA → [deterministic: recorded on job completion (AC-22)]
-- Draft text → [deterministic: user input, browser-only]
+- Edited text → [deterministic: user input, saved to the local clone on Save (AC-25)]
 - [new: 0 LLM calls]
 
 ## Untrusted inputs
@@ -229,13 +246,14 @@ sequenceDiagram
   restricted links. Paths are shown as text.
 - `?path=` in the page URL → used only to look up a listed document. The client never requests a
   path that is not in the listing, and the server re-validates it (SPEC-01 Security).
-- Draft text typed by the user → rendered with the same restricted renderer, never sent or stored.
+- Text typed by the user → rendered with the same restricted renderer; sent only on Save, and written
+  only to the listed file in the clone (AC-25).
 
 ## Design review
 - Source: no design exists for the page. The `2026-12-09-project-context-folder` designs cover only the
   agent and skill tabs. Requirements come from the reviewer's text and the user's rev 2 answers.
 - Left panel contents → AC-1 (flat, by path).
-- "Edit" tab → AC-10, AC-18 … AC-21 (unsaved draft, decided by the user).
+- "Edit" tab → AC-10, AC-18 … AC-21, AC-25, AC-26 (rev 3: save to the local clone, decided by the user).
 - Panel toolbar from the reference design (path, "+", folder, Upload, refresh) → only refresh kept, as
   Resync (AC-13 … AC-17, AC-23, AC-24). "+", folder and Upload are non-goals.
 - Download → rejected (non-goal, AC-11 removed).
@@ -275,3 +293,13 @@ sequenceDiagram
   - Wording: the page action is "Resync", matching Blast Radius (same job). AC-5, AC-14 and AC-16
     message texts changed accordingly.
   - Not split (user decision).
+- rev 3 (2026-12-11): aligned with the L05 lab video (its spec's "Edit-in-place" AC-30 … AC-33),
+  decided by the user. The Edit tab saves into the local clone: AC-18 … AC-21 rewritten, AC-25
+  (`PUT /repos/:id/context/file`) and AC-26 (the next run uses the saved text) added. Goal, non-goal,
+  user story, security and provenance updated.
+- rev 4 (2026-12-11): page layout aligned with the L05 lab video screenshot, decided by the user. Full-
+  height left panel headed "PROJECT CONTEXT" (the page `h1`) with the repo name; items show a file
+  icon, the file name over its folder and tokens, an uppercase type badge, and the active item boxed
+  (border + background) instead of a left bar; the AC-12 footer sits at the bottom of the panel. The
+  reading pane puts the file name, the Preview / Edit tabs (pills) and "Used by N agents · names"
+  (AC-9) in one row, with path, type and tokens on a line below. Behaviour is unchanged.

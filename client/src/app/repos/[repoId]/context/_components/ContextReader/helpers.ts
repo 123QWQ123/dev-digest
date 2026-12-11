@@ -1,11 +1,5 @@
 import type { SpecFile } from "@/lib/types";
 
-/** Keeps the end of a long path (the file name stays visible): `…/adr/0007-title.md`. */
-export function truncateStart(path: string, max: number): string {
-  if (max < 2 || path.length <= max) return path;
-  return `…${path.slice(path.length - (max - 1))}`;
-}
-
 /** Case-insensitive path-substring filter (SPEC-01); an empty needle keeps everything. */
 export function filterDocs(docs: SpecFile[], filter: string): SpecFile[] {
   const needle = filter.trim().toLowerCase();
@@ -25,4 +19,10 @@ export function resolveSelection(requested: string | null, docs: SpecFile[]): { 
 /** `?path=` URL written by a selection (relative, so the route and other params are kept). */
 export function selectionUrl(path: string): string {
   return `?path=${encodeURIComponent(path)}`;
+}
+
+/** File name and its folder (with a trailing slash), e.g. "docs/adr/b.md" → { name: "b.md", dir: "docs/adr/" }. */
+export function splitDocPath(path: string): { name: string; dir: string } {
+  const i = path.lastIndexOf("/");
+  return i < 0 ? { name: path, dir: "" } : { name: path.slice(i + 1), dir: path.slice(0, i + 1) };
 }

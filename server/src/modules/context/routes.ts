@@ -5,7 +5,9 @@ import {
   ContextAttachmentSet,
   ContextOwnerKind,
   ContextReindexResponse,
-  ContextSyncState, SetContextAttachmentsInput,
+  ContextSyncState,
+  SaveContextFileInput,
+  SetContextAttachmentsInput,
   SpecFile,
 } from '@devdigest/shared';
 import { getContext } from '../_shared/context.js';
@@ -20,7 +22,9 @@ const FileQuery = z.object({ path: z.string().min(1).max(1024) });
  * Project Context — repo documents (specs/docs/insights markdown) attached to agents and skills.
  *   GET /repos/:id/context                              → document list (no content)
  *   GET /repos/:id/context/file?path=                   → one document with its full text
- *   GET /repos/:id/context/attachments/:kind/:ownerId   → the owner's attachment set + budget view
+ *   PUT /repos/:id/context/file { path, content }       → save an existing document's text to the local clone
+ *                                                         (400 invalid_path / invalid_content, 422 file_unwritable)
+ *   GET /repos/:id/context/attachments/:kind/:ownerId   → the owner's attachment set + effective view
  *   PUT /repos/:id/context/attachments/:kind/:ownerId   → replace the set (array order = order)
  *   POST /repos/:id/context/reindex                     → start or join the resync job (202 { job_id, joined });
  *                                                         429 reindex_throttled, 422 repo_not_cloned, 503 reindex_unavailable
@@ -45,6 +49,15 @@ export default async function contextRoutes(appBase: FastifyInstance) {
     async (req) => {
       const { workspaceId } = await getContext(app.container, req);
       return service.file(workspaceId, req.params.id, req.query.path);
+    },
+  );
+
+  app.put(
+    '/repos/:id/context/file',
+    { schema: { params: IdParams, body: SaveContextFileInput, response: { 200: SpecFile } } },
+    async (req) => {
+      const { workspaceId } = await getContext(app.container, req);
+      return service.saveFile(workspaceId, req.params.id, req.body.path, req.body.content);
     },
   );
 

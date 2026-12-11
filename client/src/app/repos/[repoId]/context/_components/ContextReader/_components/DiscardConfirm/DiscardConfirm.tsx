@@ -1,4 +1,4 @@
-/* DiscardConfirm — "Discard your unsaved draft?" dialog. Same focus handling as DocPreviewModal
+/* DiscardConfirm — "Discard your unsaved changes?" dialog. Same focus handling as DocPreviewModal
    (a second consumer, so a local copy for now): focus moves in, Tab is trapped, Esc = Keep
    editing, and focus returns to the control that triggered it. */
 "use client";

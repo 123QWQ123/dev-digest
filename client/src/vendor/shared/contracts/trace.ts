@@ -41,10 +41,14 @@ export type ToolCall = z.infer<typeof ToolCall>;
 export const ContextOwnerKind = z.enum(['agent', 'skill']);
 export type ContextOwnerKind = z.infer<typeof ContextOwnerKind>;
 
+/**
+ * `over_budget` is legacy: runs no longer apply a token cap (SPEC-01 rev 6), but traces stored
+ * before that keep the value, so the enum still accepts it.
+ */
 export const ProjectContextStatus = z.enum(['included', 'over_budget', 'missing']);
 export type ProjectContextStatus = z.infer<typeof ProjectContextStatus>;
 
-/** One attached repo document as seen by a run: where it came from and whether it fit the budget. */
+/** One attached repo document as seen by a run: where it came from and whether it was injected. */
 export const ProjectContextEntry = z.object({
   path: z.string(),
   source: z.object({ kind: ContextOwnerKind, name: z.string() }),
@@ -72,7 +76,7 @@ export const PromptAssembly = z.object({
   skills_used: z
     .array(z.object({ id: z.string(), name: z.string(), version: z.number().int() }))
     .optional(),
-  /** Attached project-context documents with budget status; absent on older traces / when none attached. */
+  /** Attached project-context documents with their status; absent on older traces / when none attached. */
   project_context: z.array(ProjectContextEntry).optional(),
 });
 export type PromptAssembly = z.infer<typeof PromptAssembly>;
