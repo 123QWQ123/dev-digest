@@ -24,6 +24,13 @@ import { toJsonSchema, parseWithRepair } from './structured.js';
 
 const NOT_SUPPORTED = 'OpenRouterProvider only implements completeStructured';
 
+/**
+ * Output cap when the request sets none. Without max_tokens OpenRouter reserves credits for the
+ * model's whole output limit (e.g. 65 536 on Claude Sonnet 5.5) and answers 402 on a small balance.
+ * A review answer is ~1.5k tokens; the rest is room for reasoning, which counts toward the cap.
+ */
+export const DEFAULT_MAX_TOKENS = 16_000;
+
 export interface OpenRouterProviderOptions {
   /** OpenAI-compatible base URL (default: OpenRouter). */
   baseURL?: string;
@@ -74,7 +81,7 @@ export class OpenRouterProvider implements LLMProvider {
           messages,
           // Claude 4.7+ rejects temperature; with require_parameters OpenRouter would find no endpoint.
           ...(acceptsTemperature(req.model) ? { temperature: req.temperature ?? 0 } : {}),
-          ...(req.maxTokens ? { max_tokens: req.maxTokens } : {}),
+          max_tokens: req.maxTokens ?? DEFAULT_MAX_TOKENS,
           response_format: {
             type: 'json_schema',
             json_schema: { name: req.schemaName, schema: jsonSchema.schema, strict: true },

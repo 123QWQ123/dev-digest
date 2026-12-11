@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { z } from 'zod';
-import { OpenRouterProvider, acceptsTemperature } from '../src/llm/openrouter.js';
+import { OpenRouterProvider, acceptsTemperature, DEFAULT_MAX_TOKENS } from '../src/llm/openrouter.js';
 
 const Out = z.object({ ok: z.boolean() });
 
@@ -101,5 +101,22 @@ describe('OpenRouterProvider.completeStructured temperature (Claude 4.7+ rejects
     expect(acceptsTemperature('anthropic/claude-opus-4.6')).toBe(true);
     expect(acceptsTemperature('anthropic/claude-3.7-sonnet')).toBe(true);
     expect(acceptsTemperature('openai/gpt-4.1')).toBe(true);
+  });
+});
+
+describe('OpenRouterProvider.completeStructured max_tokens', () => {
+  it('sends a default cap when the request sets none (OpenRouter would reserve credits for the model max)', async () => {
+    const p = new OpenRouterProvider('k');
+    const { bodies } = stubCreate(p);
+    await p.completeStructured(base);
+    expect(bodies[0]?.max_tokens).toBe(DEFAULT_MAX_TOKENS);
+    expect(DEFAULT_MAX_TOKENS).toBe(16_000);
+  });
+
+  it('keeps an explicit maxTokens', async () => {
+    const p = new OpenRouterProvider('k');
+    const { bodies } = stubCreate(p);
+    await p.completeStructured({ ...base, maxTokens: 2_000 });
+    expect(bodies[0]?.max_tokens).toBe(2_000);
   });
 });
