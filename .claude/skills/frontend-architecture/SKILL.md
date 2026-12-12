@@ -77,6 +77,18 @@ same file  →  sibling file in the component folder  →  parent route/feature 
 `constants.ts`, `helpers.ts` and a colocated test. Cross-page UI is in `src/components/` (e.g. `run-cost/`,
 `diff-viewer/`).
 
+**Two rules for every file you write or move — a pure refactor included.** They are easy to skip
+because the code works without them; a refactor that leaves them out is not finished.
+
+- **No user-facing text in JSX.** Headings, empty/loading/error messages, button labels, aria-labels go
+  into `messages/en/<namespace>.json` and are read with `next-intl`:
+  `const t = useTranslations("<namespace>")` → `<p>{t("empty")}</p>`. When you move JSX that holds
+  literal strings, move the strings to messages in the same change.
+- **No local copy of an API shape.** A type that describes what the API returns is imported from
+  `@devdigest/shared` (`import type { SpecFile } from "@devdigest/shared"`), never redeclared as a local
+  `type`/`interface`. If the contract is missing there, add it to the server copy
+  (`server/src/vendor/shared`) and sync it with `./scripts/check-shared.sh --fix` — not to the client.
+
 ## 3. Splitting components
 
 Split when a component has more than one **reason to change**, not when it hits a line count. [1][25]
@@ -229,7 +241,9 @@ Use this when writing or reviewing frontend changes:
 - [ ] Domain rules are pure functions with tests. Hooks orchestrate, and components render.
 - [ ] No state that mirrors props or query data. No effect that only derives a value or reacts to a
       click.
-- [ ] Constants are module-level, named by meaning, and placed by scope. Strings are in `messages/`.
+- [ ] Constants are module-level, named by meaning, and placed by scope.
+- [ ] No literal user-facing string left in JSX — every one is a `messages/en/*.json` key read via `useTranslations`.
+- [ ] Every API shape is imported from `@devdigest/shared`; no locally redeclared response type.
 - [ ] No new `utils.ts`/`misc.ts`, and shared helper files are named by topic.
 - [ ] No imports from `app/` into shared code, no reaching into another route's `_components` or a
       folder's internals, and no new `export *` barrels.
