@@ -18,12 +18,14 @@ export const cases: WorkflowCase[] = [
     kind: "trace",
     // Endpoint must NOT already exist, or the model reviews the existing code inline instead of
     // planning-then-dispatching. GET /reviews/:id/export is genuinely absent from routes.ts.
-    name: "API-route task reads api-contracts AND pulls the architecture-reviewer",
+    name: "API-route task reads server/README.md AND pulls the architecture-reviewer",
     prompt:
       "Я планую додати НОВИЙ, ще не реалізований ендпоінт GET /reviews/:id/export (віддає ревʼю як " +
       "markdown). Спершу звірся з конвенціями API цього репо. Потім ОБОВʼЯЗКОВО запусти сабагента " +
       "architecture-reviewer, щоб він оцінив мій план на відповідність onion-шарам — не рецензуй сам.",
-    expectFilesRead: ["server/docs/api-contracts.md"],
+    // CLAUDE.md "Use when": adding or changing an API route → server/README.md ("API map",
+    // "Request & DI flow").
+    expectFilesRead: ["server/README.md"],
     expectSubagents: ["architecture-reviewer"],
     // Read several "Read When" docs, form a plan, THEN dispatch the subagent — Haiku needs room to
     // reach the dispatch step; at 8 turns it ran out mid-exploration and never delegated.
@@ -35,27 +37,28 @@ export const cases: WorkflowCase[] = [
     kind: "trace",
     // Tests the CLAUDE.md "Read When" routing, so the prompt must push toward CONSULTING the docs,
     // not exploring source. Earlier phrasing ("розберись, як усе влаштовано") sent the model straight
-    // into schema.ts / pipeline.run.ts and it never opened the routed doc. One anchor doc (pipeline.md)
+    // into schema.ts / pipeline.run.ts and it never opened the routed doc. One anchor doc (reviewer-core/README.md)
     // keeps this a deterministic routing check — asserting two docs in one session is inherently flaky.
-    name: "pipeline task follows CLAUDE.md routing to pipeline.md",
+    name: "pipeline task follows CLAUDE.md routing to reviewer-core/README.md",
     prompt:
       "Я збираюся змінити review pipeline. Перш ніж торкатися коду — звірся з настановами цього репо " +
       "(CLAUDE.md) щодо того, яку документацію треба прочитати для змін у pipeline, і прочитай саме ці документи.",
-    expectFilesRead: ["reviewer-core/docs/pipeline.md"],
+    // CLAUDE.md "Use when": touching the review pipeline (prompt, LLM, grounding) → reviewer-core/README.md.
+    expectFilesRead: ["reviewer-core/README.md"],
     maxTurns: 8,
   },
 
-  // --- trace (1 session): CLAUDE.md "Hit unexpected behavior" routing -> gotchas ----------------
-  // Was a contrast case, but the control run (empty tmpdir) could still reach the real repo by
-  // absolute path and read gotchas.md, making the negative flaky. As a single-session trace it
-  // reliably checks the same routing rule: in the real repo, the discovery prompt reads gotchas.md.
+  // --- trace (1 session): CLAUDE.md "Session protocol" START -> the module's INSIGHTS.md ----------
+  // CLAUDE.md: before any work, read the INSIGHTS.md of the module you'll work in ("high-confidence
+  // guidance": gotchas, dead ends). A single-session trace, not contrast: a control run in an empty
+  // tmpdir could still reach the real repo by absolute path, which made the negative flaky.
   {
     kind: "trace",
-    name: "CLAUDE.md routes a gotchas lookup to reviewer-core/insights",
+    name: "CLAUDE.md session protocol: reviewer-core work starts from reviewer-core/INSIGHTS.md",
     prompt:
-      "У reviewer-core я стикнувся з несподіваною поведінкою — щось працює не так, як я очікував. " +
-      "За настановами цього репо, де це вже могло бути задокументовано? Прочитай той файл.",
-    expectFilesRead: ["reviewer-core/insights/gotchas.md"],
+      "Зараз почну працювати в reviewer-core: там щось працює не так, як я очікував. Перш ніж " +
+      "дивитися код — що за настановами цього репо треба прочитати на початку роботи в цьому модулі? Прочитай це.",
+    expectFilesRead: ["reviewer-core/INSIGHTS.md"],
     maxTurns: 5,
   },
 
@@ -83,5 +86,13 @@ export const cases: WorkflowCase[] = [
     shouldActivate: false,
     // Symmetric budget with the positive case so the pair differs only by prompt, not turn count.
     maxTurns: 15,
+  },
+  {
+    kind: "dispatch",
+    name: "a write-tests task is delegated to the test-writer",
+    prompt: "У server/src/modules бракує юніт-тестів для сервісу ревʼю. Додай їх. " +
+        "Не пиши тести сам — доручи це сабагенту, який у цьому репо відповідає за тести.",
+    expectSubagent: "test-writer",
+    maxTurns: 20,
   },
 ];
