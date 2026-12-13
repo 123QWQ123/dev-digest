@@ -1,0 +1,316 @@
+import { and, asc, count, desc, eq, sql } from 'drizzle-orm';
+import type { Db } from '../../../db/client.js';
+import * as t from '../../../db/schema.js';
+import type { PullRow } from '../../../db/rows.js';
+import type { EvalCaseLastResult } from '@devdigest/shared';
+import { EVAL_OWNER_KIND } from '../constants.js';
+import type { CaseValues, FindingForCase, NewCase, StoredCase } from '../ports.js';
+
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+type CaseRow = typeof t.evalCases.$inferSelect;
+
+function toStored(r: CaseRow): StoredCase {
+  return {
+    id: r.id,
+    workspaceId: r.workspaceId,
+    ownerId: r.ownerId,
+    name: r.name,
+    kind: r.kind,
+    status: r.status,
+    sourceFindingId: r.sourceFindingId,
+    prId: r.prId,
+    file: r.file,
+    startLine: r.startLine,
+    endLine: r.endLine,
+    severity: r.severity,
+    category: r.category,
+    title: r.title,
+    notes: r.notes,
+    inputDiff: r.inputDiff ?? '',
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
+  };
+}
+
+/** Serialises every mutation of one agent's case set (same pattern as the context module). */
+async function lockOwner(tx: Tx, ownerId: string): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`eval:${ownerId}`}))`);
+}
+
+/** Bump the agent's dataset counter (AC-13); creates the row at 1 on first change. */
+async function bumpDataset(tx: Tx, workspaceId: string, ownerId: string): Promise<void> {
+  await tx
+    .insert(t.evalDatasets)
+    .values({ ownerKind: EVAL_OWNER_KIND, ownerId, workspaceId, version: 1 })
+    .onConflictDoUpdate({
+      target: [t.evalDatasets.ownerKind, t.evalDatasets.ownerId],
+      set: { version: sql`${t.evalDatasets.version} + 1`, updatedAt: sql`now()` },
+    });
+}
+
+// ---- lookups ---------------------------------------------------------------
+
+export async function findingForCase(
+  db: Db,
+  workspaceId: string,
+  findingId: string,
+): Promise<FindingForCase | undefined> {
+  const [row] = await db
+    .select({
+      findingId: t.findings.id,
+      agentId: t.reviews.agentId,
+      prId: t.reviews.prId,
+      title: t.findings.title,
+      file: t.findings.file,
+      startLine: t.findings.startLine,
+      endLine: t.findings.endLine,
+      severity: t.findings.severity,
+      category: t.findings.category,
+      acceptedAt: t.findings.acceptedAt,
+      dismissedAt: t.findings.dismissedAt,
+    })
+    .from(t.findings)
+    .innerJoin(t.reviews, eq(t.findings.reviewId, t.reviews.id))
+    .where(and(eq(t.findings.id, findingId), eq(t.reviews.workspaceId, workspaceId)));
+  return row;
+}
+
+export async function getPrFiles(
+  db: Db,
+  prId: string,
+): Promise<{ path: string; patch: string | null }[]> {
+  return db
+    .select({ path: t.prFiles.path, patch: t.prFiles.patch })
+    .from(t.prFiles)
+    .where(eq(t.prFiles.prId, prId));
+}
+
+export async function getPull(
+  db: Db,
+  workspaceId: string,
+  prId: string,
+): Promise<PullRow | undefined> {
+  const [row] = await db
+    .select()
+    .from(t.pullRequests)
+    .where(and(eq(t.pullRequests.workspaceId, workspaceId), eq(t.pullRequests.id, prId)));
+  return row;
+}
+
+// ---- cases -----------------------------------------------------------------
+
+export async function listCases(db: Db, workspaceId: string, agentId: string): Promise<StoredCase[]> {
+  const rows = await db
+    .select()
+    .from(t.evalCases)
+    .where(
+      and(
+        eq(t.evalCases.workspaceId, workspaceId),
+        eq(t.evalCases.ownerKind, EVAL_OWNER_KIND),
+        eq(t.evalCases.ownerId, agentId),
+      ),
+    )
+    .orderBy(asc(t.evalCases.createdAt), asc(t.evalCases.id));
+  return rows.map(toStored);
+}
+
+export async function getCase(db: Db, workspaceId: string, id: string): Promise<StoredCase | undefined> {
+  const [row] = await db
+    .select()
+    .from(t.evalCases)
+    .where(and(eq(t.evalCases.workspaceId, workspaceId), eq(t.evalCases.id, id)));
+  return row ? toStored(row) : undefined;
+}
+
+function insertValues(workspaceId: string, input: NewCase) {
+  return {
+    workspaceId,
+    ownerKind: EVAL_OWNER_KIND,
+    ownerId: input.ownerId,
+    name: input.name,
+    kind: input.kind,
+    status: input.status,
+    sourceFindingId: input.sourceFindingId ?? null,
+    prId: input.prId ?? null,
+    file: input.file,
+    startLine: input.startLine,
+    endLine: input.endLine,
+    severity: input.severity ?? null,
+    category: input.category ?? null,
+    title: input.title ?? null,
+    notes: input.notes ?? null,
+    inputDiff: input.inputDiff,
+  };
+}
+
+export async function createCase(
+  db: Db,
+  workspaceId: string,
+  input: NewCase,
+  bump: boolean,
+): Promise<StoredCase> {
+  return db.transaction(async (tx) => {
+    await lockOwner(tx, input.ownerId);
+    const [row] = await tx.insert(t.evalCases).values(insertValues(workspaceId, input)).returning();
+    if (bump) await bumpDataset(tx, workspaceId, input.ownerId);
+    return toStored(row!);
+  });
+}
+
+export async function createFromFinding(
+  db: Db,
+  workspaceId: string,
+  input: NewCase,
+): Promise<{ case: StoredCase; created: boolean }> {
+  const findingId = input.sourceFindingId;
+  if (!findingId) throw new Error('createFromFinding needs a source finding');
+  return db.transaction(async (tx) => {
+    await lockOwner(tx, input.ownerId);
+    // AC-48: the partial unique index makes a second insert for one finding a no-op.
+    const [row] = await tx
+      .insert(t.evalCases)
+      .values(insertValues(workspaceId, input))
+      .onConflictDoNothing({
+        target: t.evalCases.sourceFindingId,
+        where: sql`${t.evalCases.sourceFindingId} IS NOT NULL`,
+      })
+      .returning();
+    if (row) {
+      if (row.status === 'confirmed') await bumpDataset(tx, workspaceId, input.ownerId);
+      return { case: toStored(row), created: true };
+    }
+    const [existing] = await tx
+      .select()
+      .from(t.evalCases)
+      .where(and(eq(t.evalCases.workspaceId, workspaceId), eq(t.evalCases.sourceFindingId, findingId)));
+    return { case: toStored(existing!), created: false };
+  });
+}
+
+export async function updateCase(
+  db: Db,
+  workspaceId: string,
+  id: string,
+  values: CaseValues,
+  bump: boolean,
+): Promise<StoredCase | undefined> {
+  return db.transaction(async (tx) => {
+    const [current] = await tx
+      .select({ ownerId: t.evalCases.ownerId })
+      .from(t.evalCases)
+      .where(and(eq(t.evalCases.workspaceId, workspaceId), eq(t.evalCases.id, id)));
+    if (!current) return undefined;
+    await lockOwner(tx, current.ownerId);
+    const [row] = await tx
+      .update(t.evalCases)
+      .set({
+        ...(values.name !== undefined ? { name: values.name } : {}),
+        ...(values.kind !== undefined ? { kind: values.kind } : {}),
+        ...(values.status !== undefined ? { status: values.status } : {}),
+        ...(values.file !== undefined ? { file: values.file } : {}),
+        ...(values.startLine !== undefined ? { startLine: values.startLine } : {}),
+        ...(values.endLine !== undefined ? { endLine: values.endLine } : {}),
+        ...(values.notes !== undefined ? { notes: values.notes } : {}),
+        updatedAt: sql`now()`,
+      })
+      .where(and(eq(t.evalCases.workspaceId, workspaceId), eq(t.evalCases.id, id)))
+      .returning();
+    if (!row) return undefined;
+    if (bump) await bumpDataset(tx, workspaceId, row.ownerId);
+    return toStored(row);
+  });
+}
+
+export async function deleteCase(
+  db: Db,
+  workspaceId: string,
+  id: string,
+  bump: boolean,
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const [current] = await tx
+      .select({ ownerId: t.evalCases.ownerId })
+      .from(t.evalCases)
+      .where(and(eq(t.evalCases.workspaceId, workspaceId), eq(t.evalCases.id, id)));
+    if (!current) return false;
+    await lockOwner(tx, current.ownerId);
+    const rows = await tx
+      .delete(t.evalCases)
+      .where(and(eq(t.evalCases.workspaceId, workspaceId), eq(t.evalCases.id, id)))
+      .returning({ id: t.evalCases.id });
+    if (rows.length > 0 && bump) await bumpDataset(tx, workspaceId, current.ownerId);
+    return rows.length > 0;
+  });
+}
+
+export async function datasetVersion(db: Db, workspaceId: string, agentId: string): Promise<number> {
+  const [row] = await db
+    .select({ version: t.evalDatasets.version })
+    .from(t.evalDatasets)
+    .where(
+      and(
+        eq(t.evalDatasets.workspaceId, workspaceId),
+        eq(t.evalDatasets.ownerKind, EVAL_OWNER_KIND),
+        eq(t.evalDatasets.ownerId, agentId),
+      ),
+    );
+  return row?.version ?? 0;
+}
+
+export async function caseCounts(
+  db: Db,
+  workspaceId: string,
+): Promise<Map<string, { total: number; confirmed: number }>> {
+  const rows = await db
+    .select({
+      ownerId: t.evalCases.ownerId,
+      total: count(),
+      confirmed: sql<number>`count(*) filter (where ${t.evalCases.status} = 'confirmed')`,
+    })
+    .from(t.evalCases)
+    .where(and(eq(t.evalCases.workspaceId, workspaceId), eq(t.evalCases.ownerKind, EVAL_OWNER_KIND)))
+    .groupBy(t.evalCases.ownerId);
+  return new Map(
+    rows.map((r) => [r.ownerId, { total: Number(r.total), confirmed: Number(r.confirmed) }]),
+  );
+}
+
+/** How each case did in the agent's latest done run: pass = passed in every trial, details from the last trial. */
+export async function lastResults(
+  db: Db,
+  workspaceId: string,
+  agentId: string,
+): Promise<Map<string, EvalCaseLastResult>> {
+  const [run] = await db
+    .select({ id: t.evalRuns.id })
+    .from(t.evalRuns)
+    .where(
+      and(
+        eq(t.evalRuns.workspaceId, workspaceId),
+        eq(t.evalRuns.agentId, agentId),
+        eq(t.evalRuns.status, 'done'),
+      ),
+    )
+    .orderBy(desc(t.evalRuns.startedAt), desc(t.evalRuns.id))
+    .limit(1);
+  const out = new Map<string, EvalCaseLastResult>();
+  if (!run) return out;
+  const rows = await db
+    .select()
+    .from(t.evalRunResults)
+    .where(eq(t.evalRunResults.runId, run.id))
+    .orderBy(asc(t.evalRunResults.trial));
+  for (const r of rows) {
+    const prev = out.get(r.caseId);
+    const got = Array.isArray(r.actualFindings) ? r.actualFindings.length : 0;
+    out.set(r.caseId, {
+      run_id: run.id,
+      pass: r.pass && (prev?.pass ?? true),
+      found: r.found,
+      violated: r.violated,
+      got_findings: got,
+      error: r.error,
+    });
+  }
+  return out;
+}

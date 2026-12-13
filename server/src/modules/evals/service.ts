@@ -1,0 +1,444 @@
+import type {
+  EvalAgentDashboard,
+  EvalCaseRecord,
+  EvalCasePreview,
+  EvalCompare,
+  EvalConfigSnapshot,
+  EvalOverview,
+  EvalPromoteResponse,
+  EvalRunAllResponse,
+  EvalRunDetail,
+  EvalRunSummary,
+  Provider,
+  ReviewStrategy,
+} from '@devdigest/shared';
+import { EvalCaseCreate, EvalCasePatch, EvalRunStart } from '@devdigest/shared';
+import { parseUnifiedDiff } from '@devdigest/reviewer-core';
+import type { Container } from '../../platform/container.js';
+import { ConflictError, NotFoundError } from '../../platform/errors.js';
+import type { AgentRow } from '../../db/rows.js';
+import { diffFromPrFiles } from '../_shared/diff-loader.js';
+import { changesConfirmedSet } from './domain/dataset.js';
+import { datasetWarning, deltas, diffExcerpt, isSameConfig, metricDrops } from './domain/metrics.js';
+import { validateCaseEditorInput } from './domain/validation.js';
+import {
+  EVAL_OVERVIEW_RECENT_RUNS,
+  EVAL_RUN_LIST_LIMIT,
+  MSG_ALREADY_CURRENT,
+  MSG_DIFF_UNAVAILABLE,
+  MSG_NOT_DECIDED,
+  MSG_RUN_IN_PROGRESS,
+} from './constants.js';
+import { EvalInputError } from './errors.js';
+import { caseState, datasetHash, fieldErrorsFromIssues, toRecord, toSnapshotCase } from './helpers.js';
+import {
+  RunInProgressError,
+  type EvalRunExecutorPort,
+  type EvalsStore,
+  type FindingForCase,
+  type StoredCase,
+} from './ports.js';
+
+/** The agents-repository members this service uses (explicit deps, not a service locator). */
+export type EvalsAgents = Pick<
+  Container['agentsRepo'],
+  'getById' | 'list' | 'listEnabled' | 'effectiveSkills' | 'promoteConfig'
+>;
+
+export interface EvalsServiceDeps {
+  agents: EvalsAgents;
+  executor: EvalRunExecutorPort;
+  log: { error: (obj: object, msg: string) => void };
+}
+
+interface ResolvedFinding {
+  finding: FindingForCase & { agentId: string };
+  diff: string;
+  preview: EvalCasePreview;
+}
+
+const MSG_NO_CASES = 'No confirmed eval cases to run';
+
+/**
+ * Evals use cases: regression cases from findings / the Case Editor, background runs of an
+ * agent on its confirmed cases, dashboards, Compare and Promote. Pure rules live in `domain/`;
+ * every failure the client sees is a fixed-message `AppError`.
+ */
+export class EvalsService {
+  constructor(
+    private deps: EvalsServiceDeps,
+    private store: EvalsStore,
+  ) {}
+
+  // ---- cases from findings -------------------------------------------------
+
+  /** The case-to-be for a decided finding; nothing is written (AC-4). */
+  async preview(workspaceId: string, findingId: string): Promise<EvalCasePreview> {
+    return (await this.resolveFinding(workspaceId, findingId)).preview;
+  }
+
+  /** Save the case; a second call for the same finding returns the existing one (AC-48). */
+  async createFromFinding(
+    workspaceId: string,
+    findingId: string,
+  ): Promise<{ record: EvalCaseRecord; created: boolean }> {
+    const { finding, diff, preview } = await this.resolveFinding(workspaceId, findingId);
+    const { case: stored, created } = await this.store.createFromFinding(workspaceId, {
+      ownerId: finding.agentId,
+      name: preview.name,
+      kind: preview.kind,
+      status: preview.status,
+      sourceFindingId: finding.findingId,
+      prId: finding.prId,
+      file: preview.file,
+      startLine: preview.start_line,
+      endLine: preview.end_line,
+      severity: preview.severity,
+      category: preview.category,
+      title: finding.title,
+      inputDiff: diff,
+    });
+    return { record: toRecord(stored, null), created };
+  }
+
+  private async resolveFinding(workspaceId: string, findingId: string): Promise<ResolvedFinding> {
+    const f = await this.store.findingForCase(workspaceId, findingId);
+    if (!f) throw new NotFoundError('Finding not found');
+    const accepted = f.acceptedAt !== null;
+    if (!accepted && f.dismissedAt === null) throw new ConflictError(MSG_NOT_DECIDED);
+    if (!f.agentId || !(await this.deps.agents.getById(workspaceId, f.agentId))) {
+      throw new ConflictError('The agent that produced this finding no longer exists');
+    }
+    const parsed = await diffFromPrFiles(this.store, f.prId);
+    if (parsed.files.length === 0) throw new ConflictError(MSG_DIFF_UNAVAILABLE);
+    return {
+      finding: { ...f, agentId: f.agentId },
+      diff: parsed.raw,
+      preview: {
+        name: f.title,
+        // Accepted = "the agent must keep finding this"; dismissed = "must not flag this" (draft until confirmed).
+        kind: accepted ? 'must_find' : 'must_not_flag',
+        status: accepted ? 'confirmed' : 'draft',
+        file: f.file,
+        start_line: f.startLine,
+        end_line: f.endLine,
+        severity: f.severity,
+        category: f.category,
+        diff_excerpt: diffExcerpt(parsed.raw, f.file, f.startLine, f.endLine),
+      },
+    };
+  }
+
+  // ---- case CRUD -----------------------------------------------------------
+
+  async listCases(workspaceId: string, agentId: string): Promise<EvalCaseRecord[]> {
+    await this.requireAgent(workspaceId, agentId);
+    const [cases, last] = await Promise.all([
+      this.store.listCases(workspaceId, agentId),
+      this.store.lastResults(workspaceId, agentId),
+    ]);
+    return cases.map((c) => toRecord(c, last.get(c.id) ?? null));
+  }
+
+  /** Case Editor: a hand-written case, saved as confirmed (AC-8); invalid input → 400 per field (AC-9). */
+  async createFromEditor(workspaceId: string, agentId: string, body: unknown): Promise<EvalCaseRecord> {
+    await this.requireAgent(workspaceId, agentId);
+    const parsedBody = EvalCaseCreate.safeParse(body);
+    if (!parsedBody.success) {
+      // Report every broken field at once: shape errors first, then the diff-based rules on what was typed.
+      const raw = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>;
+      const str = (v: unknown) => (typeof v === 'string' ? v : '');
+      const num = (v: unknown) => (typeof v === 'number' ? v : 1);
+      const semantic = validateCaseEditorInput(
+        { name: str(raw.name), file: str(raw.file), start_line: num(raw.start_line), end_line: num(raw.end_line) },
+        parseUnifiedDiff(str(raw.diff)),
+      );
+      throw new EvalInputError('Invalid eval case', {
+        ...semantic,
+        ...fieldErrorsFromIssues(parsedBody.error.issues),
+      });
+    }
+    const input = parsedBody.data;
+    const errors = validateCaseEditorInput(
+      { name: input.name, file: input.file, start_line: input.start_line, end_line: input.end_line },
+      parseUnifiedDiff(input.diff),
+    );
+    if (Object.keys(errors).length > 0) throw new EvalInputError('Invalid eval case', errors);
+    const stored = await this.store.createCase(
+      workspaceId,
+      {
+        ownerId: agentId,
+        name: input.name,
+        kind: input.kind,
+        status: 'confirmed',
+        file: input.file,
+        startLine: input.start_line,
+        endLine: input.end_line,
+        notes: input.notes ?? null,
+        inputDiff: input.diff,
+      },
+      true,
+    );
+    return toRecord(stored, null);
+  }
+
+  /** Edit fields and/or confirm a draft. Bumps the dataset version only when the confirmed set changes (AC-13). */
+  async patchCase(workspaceId: string, id: string, body: unknown): Promise<EvalCaseRecord> {
+    const before = await this.requireCase(workspaceId, id);
+    const parsed = EvalCasePatch.safeParse(body ?? {});
+    if (!parsed.success) {
+      throw new EvalInputError('Invalid eval case', fieldErrorsFromIssues(parsed.error.issues));
+    }
+    const p = parsed.data;
+    const after: StoredCase = {
+      ...before,
+      name: p.name ?? before.name,
+      kind: p.kind ?? before.kind,
+      status: p.status ?? before.status,
+      file: p.file ?? before.file,
+      startLine: p.start_line ?? before.startLine,
+      endLine: p.end_line ?? before.endLine,
+      notes: p.notes !== undefined ? p.notes : before.notes,
+    };
+    const errors = validateCaseEditorInput(
+      { name: after.name, file: after.file, start_line: after.startLine, end_line: after.endLine },
+      parseUnifiedDiff(before.inputDiff),
+    );
+    delete errors.diff; // the stored diff was valid when saved; only the edited fields are checked
+    if (Object.keys(errors).length > 0) throw new EvalInputError('Invalid eval case', errors);
+    const stored = await this.store.updateCase(
+      workspaceId,
+      id,
+      {
+        name: after.name,
+        kind: after.kind,
+        status: after.status,
+        file: after.file,
+        startLine: after.startLine,
+        endLine: after.endLine,
+        notes: after.notes,
+      },
+      changesConfirmedSet(caseState(before), caseState(after)),
+    );
+    if (!stored) throw new NotFoundError('Eval case not found');
+    return toRecord(stored, null);
+  }
+
+  async deleteCase(workspaceId: string, id: string): Promise<void> {
+    const before = await this.requireCase(workspaceId, id);
+    const ok = await this.store.deleteCase(workspaceId, id, changesConfirmedSet(caseState(before), null));
+    if (!ok) throw new NotFoundError('Eval case not found');
+  }
+
+  // ---- runs ----------------------------------------------------------------
+
+  /**
+   * Freeze the confirmed cases + the agent's config into a `running` run and hand it to the
+   * background executor (AC-10/11/12/19). Returns the run id at once.
+   */
+  async startRun(workspaceId: string, agentId: string, body: unknown): Promise<{ id: string }> {
+    const start = EvalRunStart.safeParse(body ?? {});
+    if (!start.success) throw new EvalInputError('trials must be an integer from 1 to 5');
+    const agent = await this.requireAgent(workspaceId, agentId);
+    const confirmed = (await this.store.listCases(workspaceId, agentId)).filter((c) => c.status === 'confirmed');
+    if (confirmed.length === 0) throw new EvalInputError(MSG_NO_CASES);
+
+    const cases = confirmed.map(toSnapshotCase);
+    const config = await this.currentConfig(agent);
+    let id: string;
+    try {
+      id = await this.store.createRunning(workspaceId, {
+        workspaceId,
+        agentId,
+        trials: start.data.trials,
+        agentVersion: agent.version,
+        config,
+        cases,
+        datasetVersion: await this.store.datasetVersion(workspaceId, agentId),
+        datasetHash: datasetHash(cases),
+      });
+    } catch (err) {
+      if (err instanceof RunInProgressError) throw new ConflictError(MSG_RUN_IN_PROGRESS);
+      throw err;
+    }
+    // Fire-and-forget (the executor persists every outcome); NOT the JobRunner — its 120 s timeout is too short.
+    void this.deps.executor.execute(id).catch((err: unknown) => {
+      this.deps.log.error({ runId: id, err: err instanceof Error ? err.message : String(err) }, 'eval run executor failed');
+    });
+    return { id };
+  }
+
+  /** One run per enabled agent with ≥ 1 confirmed case; the rest are named with a reason (AC-18). */
+  async runAll(workspaceId: string): Promise<EvalRunAllResponse> {
+    const [agents, counts] = await Promise.all([
+      this.deps.agents.listEnabled(workspaceId),
+      this.store.caseCounts(workspaceId),
+    ]);
+    const out: EvalRunAllResponse = { started: [], skipped: [] };
+    for (const a of agents) {
+      const base = { agent_id: a.id, agent_name: a.name };
+      if ((counts.get(a.id)?.confirmed ?? 0) === 0) {
+        out.skipped.push({ ...base, reason: MSG_NO_CASES });
+        continue;
+      }
+      try {
+        const { id } = await this.startRun(workspaceId, a.id, {});
+        out.started.push({ ...base, run_id: id });
+      } catch (err) {
+        if (!(err instanceof ConflictError)) throw err;
+        out.skipped.push({ ...base, reason: MSG_RUN_IN_PROGRESS });
+      }
+    }
+    return out;
+  }
+
+  async listRuns(workspaceId: string, agentId: string): Promise<EvalRunSummary[]> {
+    await this.requireAgent(workspaceId, agentId);
+    return this.store.listRuns(workspaceId, agentId, EVAL_RUN_LIST_LIMIT);
+  }
+
+  async getRun(workspaceId: string, runId: string): Promise<EvalRunDetail> {
+    const run = await this.store.getRunDetail(workspaceId, runId);
+    if (!run) throw new NotFoundError('Eval run not found');
+    return run;
+  }
+
+  /** Boot sweep (see `app.ts`): runs a dead process left `running` become `failed`. */
+  failOrphanedRuns(): Promise<number> {
+    return this.store.failOrphanedRuns();
+  }
+
+  // ---- compare / promote ---------------------------------------------------
+
+  /** `b` in the payload is always the newer run, so deltas read "newer − older" and Promote targets `b`. */
+  async compare(workspaceId: string, idA: string, idB: string): Promise<EvalCompare> {
+    const [x, y] = await Promise.all([this.getRun(workspaceId, idA), this.getRun(workspaceId, idB)]);
+    if (!x.agent_id || x.agent_id !== y.agent_id) throw new EvalInputError('Runs belong to different agents');
+    if (x.status !== 'done' || y.status !== 'done' || !x.metrics || !y.metrics || !x.config || !y.config) {
+      throw new EvalInputError('Only finished runs can be compared');
+    }
+    const [a, b] = x.started_at <= y.started_at ? [x, y] : [y, x];
+    const { promotable, hint } = await this.promotability(workspaceId, b);
+    return {
+      a,
+      b,
+      deltas: deltas(b.metrics!, a.metrics),
+      prompt_a: a.config!.system_prompt,
+      prompt_b: b.config!.system_prompt,
+      dataset_warning: datasetWarning([{ dataset_version: a.dataset_version }, { dataset_version: b.dataset_version }]),
+      promotable,
+      promote_hint: hint,
+    };
+  }
+
+  /** Save the run's frozen config as a new version of its agent (AC-38). */
+  async promote(workspaceId: string, runId: string): Promise<EvalPromoteResponse> {
+    const run = await this.getRun(workspaceId, runId);
+    const { promotable, hint } = await this.promotability(workspaceId, run);
+    if (!promotable || !run.agent_id || !run.config) throw new ConflictError(hint ?? MSG_ALREADY_CURRENT);
+    const saved = await this.deps.agents.promoteConfig(workspaceId, run.agent_id, {
+      provider: run.config.provider as Provider,
+      model: run.config.model,
+      systemPrompt: run.config.system_prompt,
+      strategy: run.config.strategy as ReviewStrategy,
+      repoIntel: run.config.repo_intel,
+      skillIds: run.config.skills.map((s) => s.id),
+    });
+    if (!saved) throw new NotFoundError('Agent not found');
+    return { version: saved.version };
+  }
+
+  private async promotability(
+    workspaceId: string,
+    run: EvalRunDetail,
+  ): Promise<{ promotable: boolean; hint: string | null }> {
+    const agent = run.agent_id ? await this.deps.agents.getById(workspaceId, run.agent_id) : undefined;
+    if (!agent || !run.config) return { promotable: false, hint: 'The agent no longer exists' };
+    if (isSameConfig(run.config, await this.currentConfig(agent))) {
+      return { promotable: false, hint: MSG_ALREADY_CURRENT };
+    }
+    return { promotable: true, hint: null };
+  }
+
+  // ---- dashboards ----------------------------------------------------------
+
+  async agentDashboard(workspaceId: string, agentId: string): Promise<EvalAgentDashboard> {
+    const agent = await this.requireAgent(workspaceId, agentId);
+    const [runs, counts] = await Promise.all([
+      this.store.listRuns(workspaceId, agentId, EVAL_RUN_LIST_LIMIT),
+      this.store.caseCounts(workspaceId),
+    ]);
+    const done = runs.filter((r) => r.status === 'done' && r.metrics !== null); // newest first
+    const [latest, previous] = [done[0] ?? null, done[1] ?? null];
+    const trend = [...done].reverse().map((r) => ({
+      run_id: r.id,
+      started_at: r.started_at,
+      recall: r.metrics!.recall,
+      precision: r.metrics!.precision,
+      grounding_pass_rate: r.metrics!.grounding_pass_rate,
+      model: r.model,
+      agent_version: r.agent_version,
+      dataset_version: r.dataset_version,
+      cost_usd: r.cost_usd,
+      trials: r.trials,
+    }));
+    return {
+      agent_id: agent.id,
+      agent_name: agent.name,
+      cases_total: counts.get(agentId)?.total ?? 0,
+      cases_confirmed: counts.get(agentId)?.confirmed ?? 0,
+      latest,
+      deltas: latest ? deltas(latest.metrics!, previous?.metrics ?? null) : null,
+      drops: latest ? metricDrops(latest.metrics!, previous?.metrics ?? null) : [],
+      trend,
+      runs,
+      dataset_warning: datasetWarning(trend),
+    };
+  }
+
+  async overview(workspaceId: string): Promise<EvalOverview> {
+    const [agents, counts, latest, recent] = await Promise.all([
+      this.deps.agents.list(workspaceId),
+      this.store.caseCounts(workspaceId),
+      this.store.latestDonePerAgent(workspaceId),
+      this.store.recentRuns(workspaceId, EVAL_OVERVIEW_RECENT_RUNS),
+    ]);
+    return {
+      agents: agents.map((a) => ({
+        agent_id: a.id,
+        agent_name: a.name,
+        model: a.model,
+        cases_confirmed: counts.get(a.id)?.confirmed ?? 0,
+        latest: latest.get(a.id) ?? null,
+      })),
+      recent_runs: recent,
+    };
+  }
+
+  // ---- helpers -------------------------------------------------------------
+
+  private async requireAgent(workspaceId: string, agentId: string): Promise<AgentRow> {
+    const agent = await this.deps.agents.getById(workspaceId, agentId);
+    if (!agent) throw new NotFoundError('Agent not found');
+    return agent;
+  }
+
+  private async requireCase(workspaceId: string, id: string): Promise<StoredCase> {
+    const c = await this.store.getCase(workspaceId, id);
+    if (!c) throw new NotFoundError('Eval case not found');
+    return c;
+  }
+
+  /** The agent's current config in snapshot shape (effective skills only, as reviews use them). */
+  private async currentConfig(agent: AgentRow): Promise<EvalConfigSnapshot> {
+    const skills = await this.deps.agents.effectiveSkills(agent.id);
+    return {
+      system_prompt: agent.systemPrompt,
+      provider: agent.provider,
+      model: agent.model,
+      strategy: agent.strategy,
+      repo_intel: agent.repoIntel,
+      skills: skills.map((l) => ({ id: l.skill.id, name: l.skill.name, body: l.skill.body })),
+    };
+  }
+}

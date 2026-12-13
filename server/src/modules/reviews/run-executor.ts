@@ -2,14 +2,15 @@ import type { Container } from '../../platform/container.js';
 
 /** The container members this code actually uses (explicit deps, not a service locator). */
 export type RunExecutorDeps = Pick<Container, 'llm' | 'repoIntel' | 'runBus' | 'git' | 'tokenizer'>;
-import type { Provider, Review, RunTrace, UnifiedDiff } from '@devdigest/shared';
-import { reviewPullRequest, countBlockers, formatSkill } from '@devdigest/reviewer-core';
+import type { Review, RunTrace, UnifiedDiff } from '@devdigest/shared';
+import { reviewPullRequest, countBlockers } from '@devdigest/reviewer-core';
 import { RunLogger } from '../../platform/run-logger.js';
 import type { RepoRow } from '../../db/rows.js';
 import type { AgentRow } from '../../db/rows.js';
 import type { ReviewRepository, FindingRow, PullRow, ReviewRow } from './repository.js';
 import { REVIEW_STRATEGY } from './constants.js';
-import { promptTokens, taskLine } from './helpers.js';
+import { promptTokens } from './helpers.js';
+import { ReviewContextBuilder, contextToReviewInput } from './context-builder.js';
 import { loadDiff } from '../_shared/diff-loader.js';
 import type { IntentOutcome, IntentService } from '../intent/index.js';
 import type { ProjectContextResolver } from '../context/index.js';
@@ -46,13 +47,17 @@ export type RunOutcome = {
  * review. Per-agent failures are isolated.
  */
 export class ReviewRunExecutor {
+  private contextBuilder: ReviewContextBuilder;
+
   constructor(
     private container: RunExecutorDeps,
     private repo: ReviewRepository,
-    private agents: Container['agentsRepo'],
+    agents: Container['agentsRepo'],
     private intent: Pick<IntentService, 'getOrDerive'>,
-    private projectContext: ProjectContextResolver,
-  ) {}
+    projectContext: ProjectContextResolver,
+  ) {
+    this.contextBuilder = new ReviewContextBuilder(container, agents, projectContext);
+  }
 
   /**
    * Background execution of the queued agent runs (NOT awaited by the route).
@@ -166,62 +171,17 @@ export class ReviewRunExecutor {
     runLog.info(`Starting review with agent "${agent.name}" (${agent.provider}/${agent.model})`);
 
     try {
-      // Resolve the agent's LLM provider. (container.llm throws if the provider
-      // key is missing — caught below and persisted as a failed run.)
-      const llm = await runLog.step(
-        `Resolving ${agent.provider} provider`,
-        () => this.container.llm(agent.provider as Provider),
-        { kind: 'tool' },
-      );
-
-      // Per-agent repo-intel toggle (Agent editor). When an agent opts out we
-      // skip all enrichment entirely so its prompt is identical to the
-      // repo-intel-off baseline — independent of the global REPO_INTEL_ENABLED
-      // flag, which still gates the facade internally.
-      const repoIntelOn = agent.repoIntel !== false;
-      if (!repoIntelOn) runLog.info('Repo intel disabled for this agent — skipping context enrichment');
-
-      // T1.3 — callers-in-prompt. Best-effort: when repo-intel is off the facade
-      // returns []; we omit the section and behavior is identical to the
-      // pre-T1.3 prompt (acceptance #10).
-      const callersDigest = repoIntelOn
-        ? await this.buildCallersDigest(pull.repoId, diff, runLog)
-        : undefined;
-
-      // T3 — repo skeleton + "changed files are top-5%" framing. Both best-
-      // effort: when repo-intel is off / unindexed the facade degrades and the
-      // prompt is identical to the pre-T3 shape.
-      const repoMap = repoIntelOn ? await this.buildRepoMapDigest(pull.repoId, runLog) : undefined;
-      const rankNote = repoIntelOn ? await this.buildRankNote(pull.repoId, diff, runLog) : '';
-
-      const task = taskLine(pull) + rankNote;
-
-      // M2 — skills: only the effective set (link enabled AND skill enabled), in
-      // link order. Rendered into the user message's `## Skills / rules` block.
-      const skills = await this.agents.effectiveSkills(agent.id);
-      if (skills.length > 0) {
-        runLog.info(
-          `Applying ${skills.length} skill(s): ${skills.map((l) => l.skill.name).join(', ')}`,
-        );
-      }
-
-      // Project Context: documents attached to this agent (and its effective skills) for this
-      // repo, all of them (no token cap). The resolver never throws; a failure = no context.
-      const projectContext = await this.projectContext(
+      // Provider, repo-intel digests, effective skills and project documents —
+      // the same builder eval runs use, so both see identical context.
+      const ctx = await this.contextBuilder.build({
         workspaceId,
-        pull.repoId,
-        agent.id,
-        skills.map((l) => ({ id: l.skill.id, name: l.skill.name })),
-      );
-      if (projectContext.error) {
-        runLog.info(`Project context unavailable, continuing without it: ${projectContext.error}`);
-      } else if (projectContext.entries.length > 0) {
-        const missing = projectContext.entries.filter((e) => e.status === 'missing').length;
-        runLog.info(
-          `Project context: ${projectContext.included.length} spec(s) injected, ${missing} missing, ` +
-            `${projectContext.totalTokens} tokens`,
-        );
-      }
+        agent,
+        diff,
+        pull,
+        log: runLog,
+      });
+      const { llm, skills, projectContext, task } = ctx;
+
 
       // ---- Engine: assemble → single-pass → grounding -----------------------
       // The pure review pipeline lives in @devdigest/reviewer-core (shared with
@@ -235,18 +195,8 @@ export class ReviewRunExecutor {
         // Per-agent review strategy (configured in the Agent editor); falls back
         // to the studio default. single-pass = whole diff in one call.
         strategy: agent.strategy ?? REVIEW_STRATEGY,
-        // T1.3 — pass the callers digest only when we built one. assemblePrompt
-        // omits the section when this is empty/undefined.
-        ...(callersDigest ? { callers: callersDigest } : {}),
-        // T3 — repo skeleton, same omit-when-empty contract.
-        ...(repoMap ? { repoMap } : {}),
-        ...(skills.length > 0
-          ? { skills: skills.map((l) => formatSkill(l.skill.name, l.skill.body)) }
-          : {}),
-        // Attached project documents (untrusted, one block per path, grouped by type); omitted when none made it in.
-        ...(projectContext.included.length > 0
-          ? { specs: projectContext.included.map((d) => ({ label: d.path, content: d.content, group: d.type })) }
-          : {}),
+        // Callers digest, repo skeleton, skills and attached project documents (each omitted when empty).
+        ...contextToReviewInput(ctx),
         // PR author's description/body — untrusted; assemblePrompt wraps +
         // truncates it. Omitted when the PR has no body.
         ...(pull.body ? { prDescription: pull.body } : {}),
@@ -301,7 +251,7 @@ export class ReviewRunExecutor {
       // ---- Observability: ONE run_traces document + agent_runs ---------------
       await this.repo.recordRunSkills(
         runId,
-        skills.map((l) => ({ skillId: l.skill.id, version: l.skill.version })),
+        skills.map((s) => ({ skillId: s.id, version: s.version ?? 0 })),
       );
 
       const trace: RunTrace = {
@@ -324,10 +274,10 @@ export class ReviewRunExecutor {
         prompt_assembly: {
           ...outcome.assembly,
           ...(projectContext.entries.length > 0 ? { project_context: projectContext.entries } : {}),
-          skills_used: skills.map((l) => ({
-            id: l.skill.id,
-            name: l.skill.name,
-            version: l.skill.version,
+          skills_used: skills.map((s) => ({
+            id: s.id,
+            name: s.name,
+            version: s.version ?? 0,
           })),
         },
         prompt_tokens: promptTokens(outcome.assembly, (text) =>
@@ -441,93 +391,6 @@ export class ReviewRunExecutor {
       const reason = err instanceof Error ? err.message : String(err);
       runLog.info(`Intent unavailable — reviewing without intent: ${reason}`);
       return null;
-    }
-  }
-
-  /**
-   * Build a compact "Callers of changed symbols" digest for the prompt.
-   *
-   * Returns `undefined` when nothing should be added (flag off, no callers
-   * found, or repo-intel errors) — `reviewPullRequest` omits the section in
-   * that case (acceptance #10: flag off → identical prompt).
-   *
-   * Compact format: one bullet per caller, grouped by file. Trimmed (limit 10
-   * rows per `getCallerSignatures` call) so the section stays under ~600
-   * tokens even on heavy PRs.
-   */
-  private async buildCallersDigest(
-    repoId: string,
-    diff: UnifiedDiff,
-    runLog: RunLogger,
-  ): Promise<string | undefined> {
-    const changedFiles = diff.files.map((f) => f.path);
-    if (changedFiles.length === 0) return undefined;
-    let rows;
-    try {
-      rows = await this.container.repoIntel.getCallerSignatures(repoId, changedFiles, 10);
-    } catch (err) {
-      // Never let an enrichment break the run — surface only as a Live Log info.
-      runLog.info(`callers digest: repoIntel failed — ${(err as Error).message}`);
-      return undefined;
-    }
-    if (rows.length === 0) return undefined;
-
-    const byFile = new Map<string, string[]>();
-    for (const r of rows) {
-      const lines = byFile.get(r.file) ?? [];
-      lines.push(`- \`${r.symbol}\` — ${r.signature}`);
-      byFile.set(r.file, lines);
-    }
-    const out: string[] = [];
-    for (const [file, lines] of byFile) {
-      out.push(`### ${file}`);
-      out.push(...lines);
-    }
-    runLog.info(`callers digest: ${rows.length} caller signature(s) attached`);
-    return out.join('\n');
-  }
-
-  /**
-   * T3 — fetch the cached repo skeleton for the prompt's `## Repo skeleton`
-   * slot. Returns `undefined` when repo-intel is off / the repo isn't indexed
-   * (the facade degrades), so the prompt stays identical to the pre-T3 shape.
-   */
-  private async buildRepoMapDigest(
-    repoId: string,
-    runLog: RunLogger,
-  ): Promise<string | undefined> {
-    try {
-      const map = await this.container.repoIntel.getRepoMap(repoId);
-      if (map.degraded || map.text.trim().length === 0) return undefined;
-      runLog.info(`repo map: ${map.tokens} token(s) attached (cached=${map.cached})`);
-      return map.text;
-    } catch (err) {
-      runLog.info(`repo map: repoIntel failed — ${(err as Error).message}`);
-      return undefined;
-    }
-  }
-
-  /**
-   * T3 — a one-line "N of M changed files are in the top 5% most-depended-on"
-   * note appended to the task framing, so the model prioritises hot core files.
-   * Empty string when repo-intel is off / no changed file is hot.
-   */
-  private async buildRankNote(
-    repoId: string,
-    diff: UnifiedDiff,
-    runLog: RunLogger,
-  ): Promise<string> {
-    const changedFiles = diff.files.map((f) => f.path);
-    if (changedFiles.length === 0) return '';
-    try {
-      const ranks = await this.container.repoIntel.getFileRank(repoId, changedFiles);
-      if (ranks.length === 0) return '';
-      const hot = ranks.filter((r) => r.percentile >= 95);
-      if (hot.length === 0) return '';
-      runLog.info(`file rank: ${hot.length}/${changedFiles.length} changed file(s) in top 5%`);
-      return `\n\n${hot.length} of ${changedFiles.length} changed file(s) are in the top 5% most-depended-on (high blast risk) — prioritise their correctness.`;
-    } catch {
-      return '';
     }
   }
 

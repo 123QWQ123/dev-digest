@@ -1,0 +1,207 @@
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { eq } from 'drizzle-orm';
+import { startPg, dockerAvailable, type PgFixture } from './helpers/pg.js';
+import { buildApp } from '../src/app.js';
+import { loadConfig } from '../src/platform/config.js';
+import { seed } from '../src/db/seed.js';
+import * as t from '../src/db/schema.js';
+import { MockGitClient, MockGitHubClient, MockLLMProvider } from '../src/adapters/mocks.js';
+import type { Finding, Review } from '@devdigest/shared';
+
+const hasDocker = await dockerAvailable();
+const d = hasDocker ? describe : describe.skip;
+
+if (!hasDocker) {
+  // eslint-disable-next-line no-console
+  console.warn('[evals] Docker not available — skipping integration tests.');
+}
+
+const PATCH = '@@ -1,1 +1,2 @@\n export const a = 1;\n+export const b = 2;';
+const DIFF = `diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n${PATCH}`;
+const FINDING: Finding = {
+  id: 'f1', severity: 'WARNING', category: 'bug', title: 'b is unused', file: 'src/a.ts', start_line: 2, end_line: 2,
+  rationale: 'r', suggestion: null, confidence: 0.9, kind: 'finding', scope: null,
+};
+const REVIEW: Review = { verdict: 'comment', summary: 's', score: 70, findings: [FINDING] };
+
+/**
+ * Eval pipeline (SPEC-06) over HTTP: case creation from findings and the Case Editor, background runs
+ * with a mocked model, the one-running-run guard, Compare/Promote, orphan sweep. Also proves migration
+ * 0021 applies on a fresh database.
+ */
+d('eval pipeline (Testcontainers pg)', () => {
+  let pg: PgFixture;
+  let workspaceId: string;
+  let findingId: string;
+  let undecidedId: string;
+
+  beforeAll(async () => {
+    pg = await startPg();
+    ({ workspaceId } = await seed(pg.handle.db));
+  });
+  afterAll(async () => {
+    await pg?.stop();
+  });
+
+  function makeApp(delayMs = 0) {
+    return buildApp({
+      config: loadConfig({ ...process.env, NODE_ENV: 'test' } as NodeJS.ProcessEnv),
+      db: pg.handle.db,
+      overrides: {
+        git: new MockGitClient({ diff: DIFF }),
+        github: new MockGitHubClient(),
+        llm: {
+          openai: new MockLLMProvider('openai', { structuredBySchema: { Review: REVIEW }, ...(delayMs ? { delayMs } : {}) }),
+          openrouter: new MockLLMProvider('openai', {}),
+        },
+      },
+    });
+  }
+
+  async function newAgent(app: Awaited<ReturnType<typeof makeApp>>, name: string, prompt = 'P1'): Promise<string> {
+    const res = await app.inject({ method: 'POST', url: '/agents', payload: { name, provider: 'openai', model: 'gpt-4.1', system_prompt: prompt } });
+    return res.json().id as string;
+  }
+
+  async function waitDone(app: Awaited<ReturnType<typeof makeApp>>, runId: string) {
+    for (let i = 0; i < 100; i++) {
+      const run = (await app.inject({ method: 'GET', url: `/eval-runs/${runId}` })).json();
+      if (run.status !== 'running') return run;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    throw new Error('eval run did not finish');
+  }
+
+  /** PR + stored patch + a review by `agentId` with one accepted and one undecided finding. */
+  async function seedFindings(agentId: string) {
+    const db = pg.handle.db;
+    const [repo] = await db.insert(t.repos).values({ workspaceId, owner: 'acme', name: `r${agentId.slice(0, 6)}`, fullName: `acme/r${agentId.slice(0, 6)}` }).returning();
+    const [pr] = await db.insert(t.pullRequests).values({
+      workspaceId, repoId: repo!.id, number: 1, title: 'T', author: 'a', branch: 'b', base: 'main', headSha: 'sha1',
+    }).returning();
+    await db.insert(t.prFiles).values({ prId: pr!.id, path: 'src/a.ts', additions: 1, deletions: 0, patch: PATCH });
+    const [rev] = await db.insert(t.reviews).values({ workspaceId, prId: pr!.id, agentId, kind: 'review', verdict: 'comment', summary: 's', score: 70, model: 'm' }).returning();
+    const row = { reviewId: rev!.id, file: 'src/a.ts', startLine: 2, endLine: 2, severity: 'WARNING', category: 'bug', title: 'b is unused', rationale: 'r', confidence: 0.9 };
+    const [accepted] = await db.insert(t.findings).values({ ...row, acceptedAt: new Date() }).returning();
+    const [undecided] = await db.insert(t.findings).values(row).returning();
+    findingId = accepted!.id;
+    undecidedId = undecided!.id;
+  }
+
+  it('AC-1/AC-48/AC-5: preview saves nothing; POST creates 201, again 200 with the same case; undecided -> 409', async () => {
+    const app = await makeApp();
+    const agentId = await newAgent(app, 'Cases agent');
+    await seedFindings(agentId);
+
+    const preview = await app.inject({ method: 'GET', url: `/findings/${findingId}/eval-case/preview` });
+    expect(preview.statusCode).toBe(200);
+    expect(preview.json()).toMatchObject({ kind: 'must_find', status: 'confirmed', file: 'src/a.ts' });
+    expect((await app.inject({ method: 'GET', url: `/agents/${agentId}/eval-cases` })).json()).toEqual([]);
+
+    const first = await app.inject({ method: 'POST', url: `/findings/${findingId}/eval-case` });
+    expect(first.statusCode).toBe(201);
+    const second = await app.inject({ method: 'POST', url: `/findings/${findingId}/eval-case` });
+    expect(second.statusCode).toBe(200);
+    expect(second.json().id).toBe(first.json().id);
+    expect((await app.inject({ method: 'GET', url: `/agents/${agentId}/eval-cases` })).json()).toHaveLength(1);
+
+    const undecided = await app.inject({ method: 'POST', url: `/findings/${undecidedId}/eval-case` });
+    expect(undecided.statusCode).toBe(409);
+    await app.close();
+  });
+
+  it('AC-9: Case Editor input errors answer 400 with the field', async () => {
+    const app = await makeApp();
+    const agentId = await newAgent(app, 'Editor agent');
+    const res = await app.inject({
+      method: 'POST', url: `/agents/${agentId}/eval-cases`,
+      payload: { name: '', diff: 'nope', kind: 'must_find', file: 'x.ts', start_line: 3, end_line: 1 },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(Object.keys(res.json().error.details.fields).sort()).toEqual(['diff', 'lines', 'name']);
+    await app.close();
+  });
+
+  it('AC-10/AC-11: trials 0/6 and no confirmed cases -> 400; a run answers 202 then ends done with metrics', async () => {
+    const app = await makeApp();
+    const agentId = await newAgent(app, 'Run agent');
+    expect((await app.inject({ method: 'POST', url: `/agents/${agentId}/eval-runs`, payload: {} })).statusCode).toBe(400);
+
+    const created = await app.inject({
+      method: 'POST', url: `/agents/${agentId}/eval-cases`,
+      payload: { name: 'must find b', diff: DIFF, kind: 'must_find', file: 'src/a.ts', start_line: 2, end_line: 2 },
+    });
+    expect(created.statusCode).toBe(201);
+    for (const trials of [0, 6]) {
+      expect((await app.inject({ method: 'POST', url: `/agents/${agentId}/eval-runs`, payload: { trials } })).statusCode).toBe(400);
+    }
+
+    const started = await app.inject({ method: 'POST', url: `/agents/${agentId}/eval-runs`, payload: { trials: 1 } });
+    expect(started.statusCode).toBe(202);
+    const run = await waitDone(app, started.json().id);
+    expect(run).toMatchObject({ status: 'done', trials: 1, dataset_version: 1 });
+    expect(run.metrics).toMatchObject({ recall: 1, precision: 1, traces_passed: 1, traces_total: 1 });
+    expect(run.results).toHaveLength(1);
+
+    const dash = (await app.inject({ method: 'GET', url: `/agents/${agentId}/eval-dashboard` })).json();
+    expect(dash.trend).toHaveLength(1);
+    const overview = (await app.inject({ method: 'GET', url: '/evals/overview' })).json();
+    expect(overview.agents.some((a: { agent_id: string }) => a.agent_id === agentId)).toBe(true);
+    await app.close();
+  });
+
+  it('AC-19: a second run while one is running -> 409 "Run already in progress"', async () => {
+    const app = await makeApp(400);
+    const agentId = await newAgent(app, 'Busy agent');
+    await app.inject({
+      method: 'POST', url: `/agents/${agentId}/eval-cases`,
+      payload: { name: 'c', diff: DIFF, kind: 'must_find', file: 'src/a.ts', start_line: 2, end_line: 2 },
+    });
+    const first = await app.inject({ method: 'POST', url: `/agents/${agentId}/eval-runs`, payload: {} });
+    expect(first.statusCode).toBe(202);
+    const second = await app.inject({ method: 'POST', url: `/agents/${agentId}/eval-runs`, payload: {} });
+    expect(second.statusCode).toBe(409);
+    expect(second.json().error.message).toBe('Run already in progress');
+    expect(await waitDone(app, first.json().id)).toMatchObject({ status: 'done' });
+    expect((await app.inject({ method: 'GET', url: `/agents/${agentId}/eval-runs` })).json()).toHaveLength(1);
+    await app.close();
+  });
+
+  it('AC-38: promoting the newer run saves its config as a new agent version', async () => {
+    const app = await makeApp();
+    const agentId = await newAgent(app, 'Promote agent', 'PROMPT ONE');
+    await app.inject({
+      method: 'POST', url: `/agents/${agentId}/eval-cases`,
+      payload: { name: 'c', diff: DIFF, kind: 'must_find', file: 'src/a.ts', start_line: 2, end_line: 2 },
+    });
+    const run1 = (await app.inject({ method: 'POST', url: `/agents/${agentId}/eval-runs`, payload: {} })).json().id as string;
+    await waitDone(app, run1);
+    await app.inject({ method: 'PUT', url: `/agents/${agentId}`, payload: { system_prompt: 'PROMPT TWO' } });
+    const run2 = (await app.inject({ method: 'POST', url: `/agents/${agentId}/eval-runs`, payload: {} })).json().id as string;
+    await waitDone(app, run2);
+    await app.inject({ method: 'PUT', url: `/agents/${agentId}`, payload: { system_prompt: 'PROMPT THREE' } });
+
+    const cmp = (await app.inject({ method: 'GET', url: `/eval-runs/compare?a=${run1}&b=${run2}` })).json();
+    expect(cmp).toMatchObject({ prompt_a: 'PROMPT ONE', prompt_b: 'PROMPT TWO', promotable: true });
+
+    const promoted = await app.inject({ method: 'POST', url: `/eval-runs/${run2}/promote` });
+    expect(promoted.statusCode).toBe(200);
+    expect(promoted.json().version).toBe(4); // v1 create, v2 + v3 edits, v4 promote
+    const agent = (await app.inject({ method: 'GET', url: `/agents/${agentId}` })).json();
+    expect(agent).toMatchObject({ version: 4, system_prompt: 'PROMPT TWO' });
+    // The config now equals the run's -> a second promote is refused (AC-39).
+    expect((await app.inject({ method: 'POST', url: `/eval-runs/${run2}/promote` })).statusCode).toBe(409);
+    await app.close();
+  });
+
+  it('AC-16: runs left running by a dead process are failed on the next boot', async () => {
+    const app = await makeApp();
+    const agentId = await newAgent(app, 'Orphan agent');
+    const [run] = await pg.handle.db.insert(t.evalRuns).values({ workspaceId, agentId, status: 'running', trials: 1 }).returning();
+    await app.close();
+    const reboot = await makeApp();
+    const [after] = await pg.handle.db.select().from(t.evalRuns).where(eq(t.evalRuns.id, run!.id));
+    expect(after).toMatchObject({ status: 'failed', error: 'Server restarted while the run was in progress' });
+    await reboot.close();
+  });
+});

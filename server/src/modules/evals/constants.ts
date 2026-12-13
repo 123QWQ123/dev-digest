@@ -1,0 +1,18 @@
+/** A run that has not finished after this long ends `failed` (checked between model calls). */
+export const EVAL_RUN_DEADLINE_MS = 30 * 60 * 1000;
+
+/** How many runs the history / overview lists return. */
+export const EVAL_RUN_LIST_LIMIT = 50;
+export const EVAL_OVERVIEW_RECENT_RUNS = 20;
+
+/** Owner kind of every case created by this module (skill cases are out of scope). */
+export const EVAL_OWNER_KIND = 'agent' as const;
+
+/** Fixed, client-visible messages. */
+export const MSG_RUN_IN_PROGRESS = 'Run already in progress';
+export const MSG_NOT_DECIDED = 'Finding is neither accepted nor dismissed';
+export const MSG_DIFF_UNAVAILABLE = 'Diff not available for this finding';
+export const MSG_ALREADY_CURRENT = 'Already the current config';
+export const MSG_AGENT_DELETED = 'Agent was deleted';
+export const MSG_DEADLINE = 'Run exceeded the 30-minute deadline';
+export const MSG_SERVER_RESTARTED = 'Server restarted while the run was in progress';

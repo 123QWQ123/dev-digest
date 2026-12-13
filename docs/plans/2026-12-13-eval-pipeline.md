@@ -464,3 +464,8 @@ G1 (T1 → T2 → T3 ‖ T4) → G2 (T6 → T5 → T7 → T8 → T9) → G3 (T10
 - T2 ✅ 2026-12-13 — files: vendor/shared/contracts/eval-ci.ts (+client copy), test/contracts.test.ts; verify: check-shared → in sync; client typecheck → pass
 - T3 ✅ 2026-12-13 — files: modules/evals/domain/scoring.ts, test/evals-scoring.test.ts; verify: test related → pass
 - T4 ✅ 2026-12-13 — files: modules/evals/domain/{dataset,validation,metrics}.ts, test/evals-domain.test.ts; verify: test related → pass; G1 gate `agent-check.sh server check` → 525 passed, arch ok
+- T6 ✅ 2026-12-13 — files: reviews/context-builder.ts, reviews/index.ts, reviews/run-executor.ts (now calls `ReviewContextBuilder`), reviews/helpers.ts (taskLine param narrowed); verify: typecheck, reviews/skills/context-run it → pass (10/7/10)
+- T5 ✅ 2026-12-13 — files: modules/evals/{ports,repository,constants,helpers,errors}.ts, repository/{cases,runs}.repo.ts, agents/repository.ts (`promoteConfig`); verify: typecheck → pass; exercised by evals.it
+- T7 ✅ 2026-12-13 — files: modules/evals/{service,run-executor,compose}.ts, test/evals-service.test.ts; verify: test → 22 passed
+- T8 ✅ 2026-12-13 — files: modules/evals/routes.ts, modules/index.ts, server/README.md; verify: `agent-check server arch` → ok (orphan sweep lives in the routes plugin, not app.ts)
+- T9 ✅ 2026-12-13 — files: test/evals.it.test.ts; verify: Docker available, 6 passed (migration 0021 applies); G2 gate `agent-check.sh server check` → 547 passed, arch ok

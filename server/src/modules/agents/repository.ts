@@ -42,6 +42,16 @@ export interface UpdateAgent {
   enabled?: boolean;
 }
 
+/** The config an eval-run snapshot restores onto an agent (`promoteConfig`). */
+export interface PromoteConfig {
+  provider: Provider;
+  model: string;
+  systemPrompt: string;
+  strategy: ReviewStrategy;
+  repoIntel: boolean;
+  skillIds: string[];
+}
+
 /** A skill linked to an agent (with its order + per-agent switch), joined from agent_skills. */
 export interface LinkedSkillRow {
   skill: typeof t.skills.$inferSelect;
@@ -167,6 +177,80 @@ export class AgentsRepository {
 
     if (configChanged && row) await this.snapshotVersion(row, nextVersion);
     return row;
+  }
+
+  /**
+   * Make a frozen config (an eval run's snapshot) the agent's current one: one tx updates the config
+   * columns, replaces the skill links (snapshot skills that still exist in the workspace), takes
+   * `max(agent_versions.version) + 1` (not `agents.version + 1`) and records the snapshot.
+   */
+  async promoteConfig(
+    workspaceId: string,
+    agentId: string,
+    config: PromoteConfig,
+  ): Promise<{ version: number } | undefined> {
+    return this.db.transaction(async (tx) => {
+      const [locked] = await tx
+        .select()
+        .from(t.agents)
+        .where(and(eq(t.agents.workspaceId, workspaceId), eq(t.agents.id, agentId)))
+        .for('update');
+      if (!locked) return undefined;
+
+      const wanted = config.skillIds;
+      const existing = wanted.length
+        ? await tx
+            .select({ id: t.skills.id })
+            .from(t.skills)
+            .where(and(eq(t.skills.workspaceId, workspaceId), inArray(t.skills.id, wanted)))
+        : [];
+      const alive = new Set(existing.map((r) => r.id));
+      const skillIds = wanted.filter((id) => alive.has(id));
+
+      const [maxRow] = await tx
+        .select({ max: sql<number>`coalesce(max(${t.agentVersions.version}), 0)` })
+        .from(t.agentVersions)
+        .where(eq(t.agentVersions.agentId, agentId));
+      const version = Number(maxRow?.max ?? 0) + 1;
+
+      await tx
+        .update(t.agents)
+        .set({
+          provider: config.provider,
+          model: config.model,
+          systemPrompt: config.systemPrompt,
+          strategy: config.strategy,
+          repoIntel: config.repoIntel,
+          version,
+        })
+        .where(eq(t.agents.id, agentId));
+
+      await tx.delete(t.agentSkills).where(eq(t.agentSkills.agentId, agentId));
+      if (skillIds.length > 0) {
+        await tx
+          .insert(t.agentSkills)
+          .values(skillIds.map((skillId, order) => ({ agentId, skillId, order, enabled: true })));
+      }
+
+      await tx
+        .insert(t.agentVersions)
+        .values({
+          agentId,
+          version,
+          configJson: {
+            provider: config.provider,
+            model: config.model,
+            system_prompt: config.systemPrompt,
+            output_schema: locked.outputSchema,
+            strategy: config.strategy,
+            ci_fail_on: locked.ciFailOn,
+            repo_intel: config.repoIntel,
+            skills: skillIds,
+          },
+        })
+        .onConflictDoNothing();
+      return { version };
+    });
   }
 
   private async snapshotVersion(row: AgentRow, version: number): Promise<void> {
