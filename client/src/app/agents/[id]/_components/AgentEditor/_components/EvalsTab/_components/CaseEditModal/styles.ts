@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 
 export const s = {
-  form: { display: "flex", flexDirection: "column", gap: 12 } satisfies CSSProperties,
+  form: { display: "flex", flexDirection: "column", gap: 12, padding: "16px 24px" } satisfies CSSProperties,
   lines: { display: "flex", gap: 10 } satisfies CSSProperties,
   select: {
     padding: "10px 12px",

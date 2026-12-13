@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 
 export const s = {
-  body: { display: "flex", flexDirection: "column", gap: 10, fontSize: 13 } satisfies CSSProperties,
+  body: { display: "flex", flexDirection: "column", gap: 10, fontSize: 13, padding: "16px 24px" } satisfies CSSProperties,
   row: { display: "flex", gap: 8, flexWrap: "wrap", alignItems: "baseline" } satisfies CSSProperties,
   label: { color: "var(--text-muted)", minWidth: 90 } satisfies CSSProperties,
   value: { fontWeight: 500, wordBreak: "break-word" } satisfies CSSProperties,

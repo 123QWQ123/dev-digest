@@ -3,6 +3,7 @@
 "use client";
 
 import React from "react";
+import { createPortal } from "react-dom";
 import { useTranslations } from "next-intl";
 import { Button, Modal, Skeleton } from "@devdigest/ui";
 import { ApiError } from "@/lib/api-error";
@@ -17,8 +18,9 @@ export function TurnIntoEvalCase({ findingId }: { findingId: string }) {
       <Button kind="ghost" size="sm" icon="Plus" onClick={() => setOpen(true)}>
         {t("action")}
       </Button>
-      {/* Mounted only while open: no request before the user asks. */}
-      {open && <PreviewModal findingId={findingId} onClose={() => setOpen(false)} />}
+      {/* Mounted only while open: no request before the user asks. Portalled to <body>: the finding card
+          is a containing block for position:fixed, so an inline modal renders inside the card. */}
+      {open && createPortal(<PreviewModal findingId={findingId} onClose={() => setOpen(false)} />, document.body)}
     </>
   );
 }
