@@ -22,3 +22,4 @@ The older per-package specs in `<pkg>/specs/` stay as context for features built
 - [SPEC-03 Onboarding Tour page](./2026-12-09-onboarding-tour-page.md) — draft
 - [SPEC-04 PR Brief (PR Why + Risk Brief)](./2026-12-09-pr-brief.md) — implemented
 - [SPEC-05 Project Context reader + docs resync](./2026-12-10-project-context-reader.md) — approved
+- [SPEC-06 Eval Pipeline (L06)](./eval-pipeline.md) — approved
