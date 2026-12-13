@@ -10,12 +10,12 @@
 # Needs the repo Actions secret OPENROUTER_API_KEY.
 name: evals
 
+# Manual only: per-PR runs were switched off (no OpenRouter budget). Run evals locally instead:
+#   cd evals && pnpm eval:skills | eval:agents | eval:workflow   (Claude Code subscription, results in evals/results/)
+# To re-enable per-PR runs, add back:
+#   pull_request:
+#     paths: ['.claude/**', 'CLAUDE.md', 'evals/**']
 on:
-  pull_request:
-    paths:
-      - '.claude/**'
-      - 'CLAUDE.md'
-      - 'evals/**'
   workflow_dispatch:
 
 permissions:
