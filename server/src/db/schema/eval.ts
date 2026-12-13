@@ -1,38 +1,135 @@
-import { pgTable, uuid, text, integer, boolean, jsonb, timestamp, doublePrecision } from 'drizzle-orm/pg-core';
+import {
+  pgTable,
+  uuid,
+  text,
+  integer,
+  boolean,
+  jsonb,
+  timestamp,
+  doublePrecision,
+  primaryKey,
+  index,
+  uniqueIndex,
+} from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
 import { workspaces } from './core';
 import { pullRequests } from './pulls';
+import { findings } from './reviews';
+import { agents } from './agents';
 
 // ============================================================ Eval / Conformance / Compose
 
-export const evalCases = pgTable('eval_cases', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  workspaceId: uuid('workspace_id')
-    .notNull()
-    .references(() => workspaces.id, { onDelete: 'cascade' }),
-  ownerKind: text('owner_kind', { enum: ['skill', 'agent'] }).notNull(),
-  ownerId: uuid('owner_id').notNull(),
-  name: text('name').notNull(),
-  inputDiff: text('input_diff'),
-  inputFiles: jsonb('input_files'),
-  inputMeta: jsonb('input_meta'),
-  expectedOutput: jsonb('expected_output'),
-  notes: text('notes'),
-});
+export const evalCases = pgTable(
+  'eval_cases',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    ownerKind: text('owner_kind', { enum: ['skill', 'agent'] }).notNull(),
+    ownerId: uuid('owner_id').notNull(),
+    name: text('name').notNull(),
+    /** Frozen diff snapshot the case is evaluated against. */
+    inputDiff: text('input_diff'),
+    inputFiles: jsonb('input_files'),
+    inputMeta: jsonb('input_meta'),
+    expectedOutput: jsonb('expected_output'),
+    notes: text('notes'),
+    kind: text('kind', { enum: ['must_find', 'must_not_flag'] }).notNull(),
+    status: text('status', { enum: ['draft', 'confirmed'] }).notNull(),
+    sourceFindingId: uuid('source_finding_id').references(() => findings.id, {
+      onDelete: 'set null',
+    }),
+    prId: uuid('pr_id').references(() => pullRequests.id, { onDelete: 'set null' }),
+    file: text('file').notNull(),
+    startLine: integer('start_line').notNull(),
+    endLine: integer('end_line').notNull(),
+    severity: text('severity'),
+    category: text('category'),
+    title: text('title'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    index('eval_cases_owner_idx').on(t.ownerKind, t.ownerId),
+    // AC-48: one case per source finding, race-free.
+    uniqueIndex('eval_cases_source_finding_uq')
+      .on(t.sourceFindingId)
+      .where(sql`${t.sourceFindingId} IS NOT NULL`),
+  ],
+);
 
-export const evalRuns = pgTable('eval_runs', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  caseId: uuid('case_id')
-    .notNull()
-    .references(() => evalCases.id, { onDelete: 'cascade' }),
-  ranAt: timestamp('ran_at', { withTimezone: true }).defaultNow().notNull(),
-  actualOutput: jsonb('actual_output'),
-  pass: boolean('pass'),
-  recall: doublePrecision('recall'),
-  precision: doublePrecision('precision'),
-  citationAccuracy: doublePrecision('citation_accuracy'),
-  durationMs: integer('duration_ms'),
-  costUsd: doublePrecision('cost_usd'),
-});
+export const evalRuns = pgTable(
+  'eval_runs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    agentId: uuid('agent_id').references(() => agents.id, { onDelete: 'set null' }),
+    status: text('status', { enum: ['running', 'done', 'failed'] }).notNull(),
+    error: text('error'),
+    trials: integer('trials').notNull().default(1),
+    agentVersion: integer('agent_version'),
+    configSnapshot: jsonb('config_snapshot'),
+    casesSnapshot: jsonb('cases_snapshot'),
+    model: text('model'),
+    provider: text('provider'),
+    datasetVersion: integer('dataset_version').notNull().default(0),
+    datasetHash: text('dataset_hash'),
+    recall: doublePrecision('recall'),
+    precision: doublePrecision('precision'),
+    groundingPassRate: doublePrecision('grounding_pass_rate'),
+    tracesPassed: integer('traces_passed'),
+    tracesTotal: integer('traces_total'),
+    unlabeled: integer('unlabeled'),
+    invalidCitations: integer('invalid_citations'),
+    costUsd: doublePrecision('cost_usd'),
+    startedAt: timestamp('started_at', { withTimezone: true }).defaultNow().notNull(),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+  },
+  (t) => [
+    // AC-19: at most one running run per agent, race-free.
+    uniqueIndex('eval_runs_one_running_uq')
+      .on(t.agentId)
+      .where(sql`${t.status} = 'running'`),
+    index('eval_runs_agent_started_idx').on(t.agentId, t.startedAt.desc(), t.id.desc()),
+  ],
+);
+
+export const evalRunResults = pgTable(
+  'eval_run_results',
+  {
+    runId: uuid('run_id')
+      .notNull()
+      .references(() => evalRuns.id, { onDelete: 'cascade' }),
+    /** No FK: the result snapshot survives deleting the case. */
+    caseId: uuid('case_id').notNull(),
+    trial: integer('trial').notNull(),
+    pass: boolean('pass').notNull(),
+    found: boolean('found'),
+    violated: boolean('violated'),
+    actualFindings: jsonb('actual_findings'),
+    dropped: jsonb('dropped'),
+    noRepoContext: boolean('no_repo_context').notNull().default(false),
+    error: text('error'),
+  },
+  (t) => [primaryKey({ columns: [t.runId, t.caseId, t.trial] })],
+);
+
+export const evalDatasets = pgTable(
+  'eval_datasets',
+  {
+    ownerKind: text('owner_kind', { enum: ['skill', 'agent'] }).notNull(),
+    ownerId: uuid('owner_id').notNull(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    version: integer('version').notNull().default(0),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.ownerKind, t.ownerId] })],
+);
 
 export const conformanceChecks = pgTable('conformance_checks', {
   id: uuid('id').primaryKey().defaultRandom(),

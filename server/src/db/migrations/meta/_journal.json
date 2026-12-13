@@ -148,6 +148,13 @@
       "when": 1796935093751,
       "tag": "0020_tired_pandemic",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797190643815,
+      "tag": "0021_rapid_shadow_king",
+      "breakpoints": true
     }
   ]
 }

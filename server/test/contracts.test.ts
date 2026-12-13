@@ -12,6 +12,8 @@ import {
   Conformance,
   Onboarding,
   EvalRun,
+  EvalRunStart,
+  EvalCaseCreate,
   MemoryItem,
   RunTrace,
   Settings,
@@ -337,5 +339,23 @@ describe('project context contracts', () => {
     expect(SetContextAttachmentsInput.safeParse({ paths: [''] }).success).toBe(false);
     expect(SetContextAttachmentsInput.safeParse({ paths: Array(1001).fill('a.md') }).success).toBe(false);
     expect(SetContextAttachmentsInput.safeParse({ paths: ['a.md'] }).success).toBe(true);
+  });
+});
+
+describe('eval contracts (SPEC-06)', () => {
+  it('AC-10: trials default to 1', () => {
+    expect(EvalRunStart.parse({}).trials).toBe(1);
+  });
+  it('AC-11: trials outside 1..5 are rejected', () => {
+    expect(EvalRunStart.safeParse({ trials: 0 }).success).toBe(false);
+    expect(EvalRunStart.safeParse({ trials: 6 }).success).toBe(false);
+    expect(EvalRunStart.safeParse({ trials: 5 }).success).toBe(true);
+  });
+  it('AC-9: Case Editor payload limits (empty name, huge diff, line 0)', () => {
+    const ok = { name: 'n', diff: 'd', kind: 'must_find', file: 'a.ts', start_line: 1, end_line: 2 };
+    expect(EvalCaseCreate.safeParse(ok).success).toBe(true);
+    expect(EvalCaseCreate.safeParse({ ...ok, name: ' ' }).success).toBe(false);
+    expect(EvalCaseCreate.safeParse({ ...ok, diff: 'x'.repeat(500_001) }).success).toBe(false);
+    expect(EvalCaseCreate.safeParse({ ...ok, start_line: 0 }).success).toBe(false);
   });
 });
