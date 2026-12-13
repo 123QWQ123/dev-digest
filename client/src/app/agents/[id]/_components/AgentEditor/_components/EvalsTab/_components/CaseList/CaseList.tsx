@@ -85,7 +85,7 @@ export function CaseList({ cases }: { cases: readonly EvalCaseRecord[] }) {
                       </Button>
                     )}
                     <Button kind="ghost" size="sm" icon="Edit" aria-label={t("editNamed", { name: c.name })} onClick={() => setEditing(c)}>
-                      {t("edit")}
+                      {t("editAction")}
                     </Button>
                     <Button kind="ghost" size="sm" icon="Trash" aria-label={t("deleteNamed", { name: c.name })} onClick={() => setConfirmingId(c.id)}>
                       {t("delete")}
