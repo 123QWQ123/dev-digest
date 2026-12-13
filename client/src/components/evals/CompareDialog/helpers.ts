@@ -1,0 +1,36 @@
+export interface DiffLine {
+  type: "same" | "add" | "del";
+  text: string;
+}
+
+/** Line diff via longest common subsequence (no dependency). Prompts are small, O(n·m) is fine. */
+export function lineDiff(a: string, b: string): DiffLine[] {
+  const x = a === "" ? [] : a.split("\n");
+  const y = b === "" ? [] : b.split("\n");
+  const at = (arr: readonly string[], k: number) => arr[k] ?? "";
+  const table: number[][] = Array.from({ length: x.length + 2 }, () => new Array<number>(y.length + 2).fill(0));
+  const cell = (i: number, j: number) => table[i]?.[j] ?? 0;
+  for (let i = x.length - 1; i >= 0; i--) {
+    for (let j = y.length - 1; j >= 0; j--) {
+      const row = table[i];
+      if (row) row[j] = at(x, i) === at(y, j) ? cell(i + 1, j + 1) + 1 : Math.max(cell(i + 1, j), cell(i, j + 1));
+    }
+  }
+  const out: DiffLine[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < x.length && j < y.length) {
+    if (at(x, i) === at(y, j)) {
+      out.push({ type: "same", text: at(x, i) });
+      i++;
+      j++;
+    } else if (cell(i + 1, j) >= cell(i, j + 1)) {
+      out.push({ type: "del", text: at(x, i++) });
+    } else {
+      out.push({ type: "add", text: at(y, j++) });
+    }
+  }
+  while (i < x.length) out.push({ type: "del", text: at(x, i++) });
+  while (j < y.length) out.push({ type: "add", text: at(y, j++) });
+  return out;
+}

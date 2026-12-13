@@ -181,5 +181,121 @@
       "done": "Done",
       "failed": "Failed"
     }
+  },
+  "overview": {
+    "title": "Eval Dashboard",
+    "subtitle": "Gold-set quality of every agent: recall, precision and citation accuracy.",
+    "agentsHeading": "Agents",
+    "recentHeading": "Recent runs",
+    "loadError": "Could not load the eval overview.",
+    "emptyTitle": "No agents yet",
+    "emptyBody": "Create an agent and add eval cases to see its quality here.",
+    "noRecent": "No eval runs yet.",
+    "runAll": "Run all agents",
+    "running": "Running…",
+    "runningStatus": "An eval run is in progress.",
+    "runAllError": "Could not start the runs.",
+    "startedSummary": "{count, plural, one {# run started} other {# runs started}}.",
+    "skippedSummary": "Skipped (no confirmed eval cases): {names}",
+    "columns": {
+      "agent": "Agent",
+      "model": "Model",
+      "lastRun": "Last run",
+      "recall": "Recall",
+      "precision": "Precision",
+      "citation": "Citation",
+      "cases": "Cases",
+      "started": "Started",
+      "status": "Status",
+      "prompt": "Prompt"
+    },
+    "lastRun": "v{version} · {date} · {passed}/{total} passed",
+    "neverRun": "never run",
+    "open": "Open {name}"
+  },
+  "agentDashboard": {
+    "crumb": "Eval Dashboard",
+    "title": "{name} — eval dashboard",
+    "loadError": "Could not load the eval dashboard.",
+    "emptyTitle": "No finished runs yet",
+    "emptyBody": "Run the agent's evals from its Evals tab to see the trend.",
+    "openAgent": "Open agent",
+    "trendHeading": "Metric trend",
+    "historyHeading": "Run history",
+    "drop": "{metric} dropped by {points} pts vs the previous run.",
+    "metrics": {
+      "recall": "Recall",
+      "precision": "Precision",
+      "grounding_pass_rate": "Citation accuracy"
+    }
+  },
+  "trend": {
+    "caption": "Eval metrics per finished run",
+    "chartLabel": "Line chart of recall, precision and citation accuracy per run",
+    "pointsLabel": "Runs (focus a run to see its details)",
+    "tooltipLabel": "Run details",
+    "datasetWarning": "Runs in this trend use different dataset versions (v{a} and v{b}); metrics are not directly comparable.",
+    "fields": {
+      "date": "Date",
+      "model": "Model",
+      "prompt": "Prompt version",
+      "dataset": "Dataset version",
+      "cost": "Cost",
+      "trials": "Trials"
+    },
+    "point": "Run {date}",
+    "recall": "Recall",
+    "precision": "Precision",
+    "citation": "Citation"
+  },
+  "compare": {
+    "title": "Compare runs",
+    "select": "Select run {date}",
+    "compare": "Compare",
+    "selectHint": "Select exactly two finished runs to compare.",
+    "loading": "Loading comparison…",
+    "loadError": "Could not load the comparison.",
+    "close": "Close",
+    "metric": "Metric",
+    "runA": "Older run",
+    "runB": "Newer run",
+    "delta": "Change",
+    "metrics": {
+      "recall": "Recall",
+      "precision": "Precision",
+      "citation": "Citation",
+      "cost": "Cost"
+    },
+    "promptHeading": "System prompt changes",
+    "promptSame": "The system prompts are identical.",
+    "added": "added",
+    "removed": "removed",
+    "promote": "Promote newer run",
+    "promoting": "Promoting…",
+    "promoted": "Promoted: the agent is now at version v{version}.",
+    "promoteError": "Could not promote the run.",
+    "notPromotable": "Not promotable: {hint}",
+    "notPromotableNoHint": "This run's configuration equals the agent's current one."
+  },
+  "caseForm": {
+    "title": "New eval case",
+    "back": "Back to the agent",
+    "name": "Name",
+    "diff": "Diff",
+    "kind": "Expectation",
+    "file": "File",
+    "startLine": "Start line",
+    "endLine": "End line",
+    "notes": "Notes",
+    "save": "Save case",
+    "saving": "Saving…",
+    "cancel": "Cancel",
+    "fileHint": "Files found in the diff: choose one or type a path.",
+    "saveError": "Could not save the case.",
+    "kinds": {
+      "must_find": "Must find",
+      "must_not_flag": "Must not flag"
+    },
+    "fieldErrors": "Fix the highlighted fields."
   }
 }

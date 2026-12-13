@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { screen, cleanup } from "@testing-library/react";
 import evalMessages from "../../../../../../../../../../messages/en/eval.json";
-import { evalRun, renderWithProviders as renderBase } from "../../test-utils";
+import { evalRun, renderWithProviders as renderBase } from "@/components/evals/test-utils";
 import type { ReactElement } from "react";
 import { MetricCards } from "./MetricCards";
 

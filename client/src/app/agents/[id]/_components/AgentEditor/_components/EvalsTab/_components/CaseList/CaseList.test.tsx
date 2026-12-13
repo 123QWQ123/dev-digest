@@ -3,7 +3,7 @@ import { screen, cleanup, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { EvalCaseRecord } from "@devdigest/shared";
 import { useEvalCases } from "@/lib/hooks/evals";
-import evalMessages from "../../../../../../../../../../messages/en/eval.json"; import { evalCase, renderWithProviders as renderBase } from "../../test-utils";
+import evalMessages from "../../../../../../../../../../messages/en/eval.json"; import { evalCase, renderWithProviders as renderBase } from "@/components/evals/test-utils";
 import type { ReactElement } from "react";
 
 const get = vi.fn();

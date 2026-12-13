@@ -82,7 +82,12 @@ export function EvalsTab({ agentId }: { agentId: string }) {
       )}
 
       <section>
-        <h3 style={s.heading}>{t("casesHeading")}</h3>
+        <div style={s.headingRow}>
+          <h3 style={s.heading}>{t("casesHeading")}</h3>
+          <Link href={`/evals/${agentId}/cases/new`} style={s.link}>
+            {t("newCase")}
+          </Link>
+        </div>
         {cases.data.length === 0 ? (
           <EmptyState icon="Target" title={t("emptyTitle")} body={t("emptyBody")} />
         ) : (

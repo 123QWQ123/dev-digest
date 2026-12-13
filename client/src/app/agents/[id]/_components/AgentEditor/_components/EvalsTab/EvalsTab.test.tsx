@@ -3,7 +3,7 @@ import { screen, cleanup, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { EvalAgentDashboard } from "@devdigest/shared";
 import { ApiError } from "@/lib/api-error";
-import evalMessages from "../../../../../../../../messages/en/eval.json"; import { evalCase, evalRun, renderWithProviders as renderBase } from "./test-utils";
+import evalMessages from "../../../../../../../../messages/en/eval.json"; import { evalCase, evalRun, renderWithProviders as renderBase } from "@/components/evals/test-utils";
 import type { ReactElement } from "react";
 
 const get = vi.fn();
