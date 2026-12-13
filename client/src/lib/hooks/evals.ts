@@ -1,0 +1,199 @@
+/* hooks/evals.ts — React Query hooks for the eval pipeline (SPEC-06): cases, runs, dashboards, Compare.
+   Runs execute in the background on the server, so every read that can show a `running` run polls
+   every EVAL_POLL_MS until none is running (AC-17). */
+"use client";
+
+import React from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import type {
+  EvalAgentDashboard,
+  EvalCasePatch,
+  EvalCasePreview,
+  EvalCaseRecord,
+  EvalCompare,
+  EvalOverview,
+  EvalPromoteResponse,
+  EvalRunAllResponse,
+  EvalRunDetail,
+  EvalRunStartBody,
+  EvalRunSummary,
+} from "@devdigest/shared";
+import { api } from "../api";
+import { queryKeys } from "./keys";
+
+/** How often run status is re-read while a run is `running`. */
+export const EVAL_POLL_MS = 2_000;
+
+const isRunning = (r: { status: string } | null | undefined) => r?.status === "running";
+const poll = (running: boolean) => (running ? EVAL_POLL_MS : false);
+
+/** Input of the Case Editor (`POST /agents/:id/eval-cases`); the server validates it (400 + `details.fields`). */
+export interface CreateEvalCaseInput {
+  name: string;
+  diff: string;
+  kind: "must_find" | "must_not_flag";
+  file: string;
+  start_line: number;
+  end_line: number;
+  notes?: string | null;
+}
+
+export function useEvalCases(agentId: string | null | undefined) {
+  return useQuery({
+    queryKey: queryKeys.evalCases(agentId),
+    queryFn: () => api.get<EvalCaseRecord[]>(`/agents/${agentId}/eval-cases`),
+    enabled: !!agentId,
+  });
+}
+
+/** Run history of one agent, newest first. Cases and dashboards are refreshed when the last running run settles. */
+export function useEvalRuns(agentId: string | null | undefined) {
+  const qc = useQueryClient();
+  const query = useQuery({
+    queryKey: queryKeys.evalRuns(agentId),
+    queryFn: () => api.get<EvalRunSummary[]>(`/agents/${agentId}/eval-runs`),
+    enabled: !!agentId,
+    refetchInterval: (q) => poll(!!q.state.data?.some(isRunning)),
+  });
+  const running = !!query.data?.some(isRunning);
+  const wasRunning = React.useRef(false);
+  React.useEffect(() => {
+    // Syncs the cache with the server: a finished run changes every case's last result and the metrics.
+    if (wasRunning.current && !running) {
+      void qc.invalidateQueries({ queryKey: queryKeys.evalCasesAll() });
+      void qc.invalidateQueries({ queryKey: queryKeys.evalDashboardAll() });
+      void qc.invalidateQueries({ queryKey: queryKeys.evalOverview() });
+    }
+    wasRunning.current = running;
+  }, [running, qc]);
+  return query;
+}
+
+export function useEvalRun(runId: string | null | undefined) {
+  return useQuery({
+    queryKey: queryKeys.evalRun(runId),
+    queryFn: () => api.get<EvalRunDetail>(`/eval-runs/${runId}`),
+    enabled: !!runId,
+    refetchInterval: (q) => poll(isRunning(q.state.data)),
+  });
+}
+
+export function useEvalDashboard(agentId: string | null | undefined) {
+  return useQuery({
+    queryKey: queryKeys.evalDashboard(agentId),
+    queryFn: () => api.get<EvalAgentDashboard>(`/agents/${agentId}/eval-dashboard`),
+    enabled: !!agentId,
+    refetchInterval: (q) => poll(isRunning(q.state.data?.latest) || !!q.state.data?.runs.some(isRunning)),
+  });
+}
+
+export function useEvalOverview() {
+  return useQuery({
+    queryKey: queryKeys.evalOverview(),
+    queryFn: () => api.get<EvalOverview>("/evals/overview"),
+    refetchInterval: (q) => poll(!!q.state.data?.recent_runs.some(isRunning)),
+  });
+}
+
+/** Compare run `a` (older) with `b` (newer). */
+export function useEvalCompare(a: string | null | undefined, b: string | null | undefined) {
+  return useQuery({
+    queryKey: queryKeys.evalCompare(a, b),
+    queryFn: () => api.get<EvalCompare>(`/eval-runs/compare?a=${encodeURIComponent(a!)}&b=${encodeURIComponent(b!)}`),
+    enabled: !!a && !!b,
+  });
+}
+
+/** The case a finding would become — read-only, nothing is saved (AC-4). Enabled only while the dialog is open. */
+export function useEvalCasePreview(findingId: string | null | undefined) {
+  return useQuery({
+    queryKey: queryKeys.evalCasePreview(findingId),
+    queryFn: () => api.get<EvalCasePreview>(`/findings/${findingId}/eval-case/preview`),
+    enabled: !!findingId,
+    retry: false,
+    gcTime: 0,
+  });
+}
+
+function useInvalidateCases() {
+  const qc = useQueryClient();
+  return () => {
+    void qc.invalidateQueries({ queryKey: queryKeys.evalCasesAll() });
+    void qc.invalidateQueries({ queryKey: queryKeys.evalDashboardAll() });
+    void qc.invalidateQueries({ queryKey: queryKeys.evalOverview() });
+  };
+}
+
+export function useCreateEvalCaseFromFinding(findingId: string) {
+  const invalidate = useInvalidateCases();
+  return useMutation({
+    mutationFn: () => api.post<EvalCaseRecord>(`/findings/${findingId}/eval-case`),
+    onSuccess: invalidate,
+  });
+}
+
+export function useCreateEvalCase(agentId: string) {
+  const invalidate = useInvalidateCases();
+  return useMutation({
+    mutationFn: (input: CreateEvalCaseInput) => api.post<EvalCaseRecord>(`/agents/${agentId}/eval-cases`, input),
+    onSuccess: invalidate,
+  });
+}
+
+export function useUpdateEvalCase() {
+  const invalidate = useInvalidateCases();
+  return useMutation({
+    mutationFn: ({ id, patch }: { id: string; patch: EvalCasePatch }) =>
+      api.patch<EvalCaseRecord>(`/eval-cases/${id}`, patch),
+    onSuccess: invalidate,
+  });
+}
+
+export function useDeleteEvalCase() {
+  const invalidate = useInvalidateCases();
+  return useMutation({
+    mutationFn: (id: string) => api.del<void>(`/eval-cases/${id}`),
+    onSuccess: invalidate,
+  });
+}
+
+function useInvalidateRuns() {
+  const qc = useQueryClient();
+  return () => {
+    void qc.invalidateQueries({ queryKey: queryKeys.evalRunsAll() });
+    void qc.invalidateQueries({ queryKey: queryKeys.evalDashboardAll() });
+    void qc.invalidateQueries({ queryKey: queryKeys.evalOverview() });
+  };
+}
+
+/** Start a run. Serialized per agent so a double click can't race the server's one-run-per-agent rule (AC-19). */
+export function useStartEvalRun(agentId: string) {
+  const invalidate = useInvalidateRuns();
+  return useMutation({
+    scope: { id: `eval-run:${agentId}` },
+    mutationFn: (body: EvalRunStartBody) => api.post<{ id: string }>(`/agents/${agentId}/eval-runs`, body),
+    onSuccess: invalidate,
+    // A 409 means a run is already going: the list must show it.
+    onError: invalidate,
+  });
+}
+
+export function useRunAllEvals() {
+  const invalidate = useInvalidateRuns();
+  return useMutation({
+    mutationFn: () => api.post<EvalRunAllResponse>("/evals/run-all"),
+    onSuccess: invalidate,
+  });
+}
+
+export function usePromoteEvalRun() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (runId: string) => api.post<EvalPromoteResponse>(`/eval-runs/${runId}/promote`),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.agents() });
+      void qc.invalidateQueries({ queryKey: queryKeys.evalDashboardAll() });
+      void qc.invalidateQueries({ queryKey: ["eval-compare"] });
+    },
+  });
+}

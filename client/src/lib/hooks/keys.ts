@@ -48,4 +48,15 @@ export const queryKeys = {
   prSmartDiff: (prId: Id) => ["pr-smart-diff", prId] as const,
   prComments: (prId: Id) => ["pr-comments", prId] as const,
   runTrace: (runId: Id) => ["run-trace", runId] as const,
+  evalCases: (agentId: Id) => ["eval-cases", agentId] as const,
+  /** Prefix matching every agent's cases (case edit/delete only know the case id). */
+  evalCasesAll: () => ["eval-cases"] as const,
+  evalCasePreview: (findingId: Id) => ["eval-case-preview", findingId] as const,
+  evalRuns: (agentId: Id) => ["eval-runs", agentId] as const,
+  evalRunsAll: () => ["eval-runs"] as const,
+  evalRun: (runId: Id) => ["eval-run", runId] as const,
+  evalDashboard: (agentId: Id) => ["eval-dashboard", agentId] as const,
+  evalDashboardAll: () => ["eval-dashboard"] as const,
+  evalOverview: () => ["eval-overview"] as const,
+  evalCompare: (a: Id, b: Id) => ["eval-compare", a, b] as const,
 };

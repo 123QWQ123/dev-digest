@@ -48,4 +48,21 @@ describe("queryKeys", () => {
     const prefix = queryKeys.providerModelsAll();
     expect(queryKeys.providerModels("anthropic").slice(0, prefix.length)).toEqual([...prefix]);
   });
+
+  it("pins the eval keys; the prefixes match every agent's entry", () => {
+    expect(queryKeys.evalCases("a1")).toEqual(["eval-cases", "a1"]);
+    expect(queryKeys.evalRuns("a1")).toEqual(["eval-runs", "a1"]);
+    expect(queryKeys.evalRun("e1")).toEqual(["eval-run", "e1"]);
+    expect(queryKeys.evalDashboard("a1")).toEqual(["eval-dashboard", "a1"]);
+    expect(queryKeys.evalOverview()).toEqual(["eval-overview"]);
+    expect(queryKeys.evalCompare("e1", "e2")).toEqual(["eval-compare", "e1", "e2"]);
+    expect(queryKeys.evalCasePreview("f1")).toEqual(["eval-case-preview", "f1"]);
+    for (const [all, one] of [
+      [queryKeys.evalCasesAll(), queryKeys.evalCases("a1")],
+      [queryKeys.evalRunsAll(), queryKeys.evalRuns("a1")],
+      [queryKeys.evalDashboardAll(), queryKeys.evalDashboard("a1")],
+    ] as const) {
+      expect(one.slice(0, all.length)).toEqual([...all]);
+    }
+  });
 });

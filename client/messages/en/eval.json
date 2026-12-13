@@ -70,8 +70,60 @@
     "recallSuffix": " · recall {recall}%",
     "run": "Run",
     "running": "Running…",
-    "edit": "Edit",
-    "delete": "Delete"
+    "edit": {
+      "title": "Edit eval case",
+      "name": "Name",
+      "kind": "Kind",
+      "file": "File",
+      "startLine": "Start line",
+      "endLine": "End line",
+      "notes": "Notes",
+      "save": "Save",
+      "saving": "Saving…",
+      "cancel": "Cancel",
+      "invalid": "Name and file are required; lines must start at 1 and end at or after the start line.",
+      "saveError": "Could not save the case.",
+      "kinds": {
+        "must_find": "Must find",
+        "must_not_flag": "Must not flag"
+      }
+    },
+    "delete": "Delete",
+    "loadError": "Could not load the eval data.",
+    "trials": "Trials",
+    "runAll": "Run all evals",
+    "runningStatus": "An eval run is in progress.",
+    "startError": "Could not start the run.",
+    "failedRun": "Last run failed: {reason}",
+    "failedNoReason": "no reason was recorded",
+    "recall": "RECALL",
+    "precision": "PRECISION",
+    "citation": "CITATION ACCURACY",
+    "traces": "TRACES PASSED",
+    "delta": "{value} vs previous run",
+    "unlabeled": "{count} unlabeled findings",
+    "emptyTitle": "No eval cases yet",
+    "emptyBody": "Accept or dismiss a finding and choose \"Turn into eval case\", or create one with \"New eval case\".",
+    "historyHeading": "Run history",
+    "noRuns": "No runs yet. Run all evals to get the first metrics.",
+    "viewDashboard": "View full dashboard",
+    "passing": "{passed} / {total} passing",
+    "state": {
+      "pass": "pass",
+      "fail": "fail",
+      "never": "never run",
+      "draft": "draft"
+    },
+    "expected": "expected {count, plural, one {# finding} other {# findings}}",
+    "got": "got {count}",
+    "confirmDraft": "Confirm",
+    "confirmNamed": "Confirm case {name}",
+    "editNamed": "Edit case {name}",
+    "deleteNamed": "Delete case {name}",
+    "deleteConfirm": "Delete \"{name}\"?",
+    "deleteYes": "Delete",
+    "cancel": "Cancel",
+    "changeError": "Could not change the case."
   },
   "page": {
     "crumbSkillsLab": "Skills Lab",
@@ -80,5 +132,54 @@
     "crumbEvals": "Evals",
     "crumbNewCase": "New case",
     "crumbEvalCase": "Eval case"
+  },
+  "turnIntoCase": {
+    "action": "Turn into eval case",
+    "title": "New eval case from finding",
+    "cancel": "Cancel",
+    "close": "Close",
+    "save": "Save case",
+    "saving": "Saving…",
+    "saved": "Case saved to the agent's eval set.",
+    "retry": "Retry",
+    "loadError": "Could not load the case preview.",
+    "saveError": "Could not save the case.",
+    "name": "Name",
+    "kind": "Kind",
+    "status": "Status",
+    "file": "File",
+    "lines": "Lines",
+    "severityCategory": "Severity · category",
+    "diffExcerpt": "Diff excerpt",
+    "kinds": {
+      "must_find": "Must find",
+      "must_not_flag": "Must not flag"
+    },
+    "statuses": {
+      "draft": "Draft",
+      "confirmed": "Confirmed"
+    }
+  },
+  "runHistory": {
+    "caption": "Eval run history, newest first",
+    "columns": {
+      "date": "Date",
+      "prompt": "Prompt",
+      "model": "Model",
+      "dataset": "Dataset",
+      "recall": "Recall",
+      "precision": "Precision",
+      "citation": "Citation",
+      "traces": "Traces passed",
+      "unlabeled": "Unlabeled",
+      "trials": "Trials",
+      "cost": "Cost",
+      "status": "Status"
+    },
+    "status": {
+      "running": "Running",
+      "done": "Done",
+      "failed": "Failed"
+    }
   }
 }

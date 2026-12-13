@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import type { FindingRecord } from "@devdigest/shared";
 import messages from "../../../../messages/en/prReview.json";
+import evalMessages from "../../../../messages/en/eval.json";
 import { FindingCard } from "./FindingCard";
 
 afterEach(cleanup);
@@ -30,7 +31,7 @@ const FINDING: FindingRecord = {
 
 function renderWithIntl(ui: React.ReactElement) {
   return render(
-    <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
+    <NextIntlClientProvider locale="en" messages={{ prReview: messages, eval: evalMessages }}>
       {ui}
     </NextIntlClientProvider>,
   );
@@ -65,16 +66,33 @@ describe("FindingCard (smoke, both themes)", () => {
     const { rerender } = renderWithIntl(<FindingCard f={{ ...FINDING, scope: "out" }} />);
     expect(screen.getByText("Out of scope")).toBeInTheDocument();
     rerender(
-      <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
+      <NextIntlClientProvider locale="en" messages={{ prReview: messages, eval: evalMessages }}>
         <FindingCard f={{ ...FINDING, scope: "in" }} />
       </NextIntlClientProvider>,
     );
     expect(screen.queryByText("Out of scope")).not.toBeInTheDocument();
     rerender(
-      <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
+      <NextIntlClientProvider locale="en" messages={{ prReview: messages, eval: evalMessages }}>
         <FindingCard f={{ ...FINDING, scope: null }} />
       </NextIntlClientProvider>,
     );
     expect(screen.queryByText("Out of scope")).not.toBeInTheDocument();
+  });
+
+  it("AC-3: 'Turn into eval case' is offered only on accepted or dismissed findings", () => {
+    const view = (f: FindingRecord) =>
+      renderWithIntl(<FindingCard f={f} defaultExpanded onAction={() => {}} />);
+    const label = { name: "Turn into eval case" };
+
+    const undecided = view(FINDING);
+    expect(screen.queryByRole("button", label)).not.toBeInTheDocument();
+    undecided.unmount();
+
+    const accepted = view({ ...FINDING, accepted_at: "2026-12-13T10:00:00Z" });
+    expect(screen.getByRole("button", label)).toBeInTheDocument();
+    accepted.unmount();
+
+    view({ ...FINDING, dismissed_at: "2026-12-13T10:00:00Z" });
+    expect(screen.getByRole("button", label)).toBeInTheDocument();
   });
 });
