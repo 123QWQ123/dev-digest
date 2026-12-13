@@ -4,7 +4,7 @@ import { caseState, expectedFindings, hasRunning, passingCount, severityCategory
 
 const c = (over: Partial<EvalCaseRecord>): EvalCaseRecord =>
   ({ status: "confirmed", kind: "must_find", severity: null, category: null, last_result: null, ...over }) as EvalCaseRecord;
-const result = (pass: boolean) => ({ run_id: "r", pass, found: pass, violated: null, got_findings: 1, error: null });
+const result = (pass: boolean) => ({ run_id: "r", pass, found: pass, violated: null, got_findings: 1, no_repo_context: false, error: null });
 
 describe("evals tab helpers", () => {
   it("derives the case state", () => {

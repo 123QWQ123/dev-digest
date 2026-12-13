@@ -116,6 +116,7 @@
     },
     "expected": "expected {count, plural, one {# finding} other {# findings}}",
     "got": "got {count}",
+    "noRepoContext": "no repo context",
     "confirmDraft": "Confirm",
     "confirmNamed": "Confirm case {name}",
     "editNamed": "Edit case {name}",
@@ -234,7 +235,7 @@
     "chartLabel": "Line chart of recall, precision and citation accuracy per run",
     "pointsLabel": "Runs (focus a run to see its details)",
     "tooltipLabel": "Run details",
-    "datasetWarning": "Runs in this trend use different dataset versions (v{a} and v{b}); metrics are not directly comparable.",
+    "datasetWarning": "Runs use different eval sets (v{a} vs v{b}) — metrics are not directly comparable.",
     "fields": {
       "date": "Date",
       "model": "Model",

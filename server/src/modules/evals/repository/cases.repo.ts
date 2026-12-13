@@ -339,6 +339,7 @@ export async function lastResults(
       found: r.found,
       violated: r.violated,
       got_findings: got,
+      no_repo_context: r.noRepoContext,
       error: r.error,
     });
   }

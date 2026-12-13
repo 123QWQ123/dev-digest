@@ -44,6 +44,7 @@ export function CaseList({ cases }: { cases: readonly EvalCaseRecord[] }) {
                 <span style={s.name}>
                   {c.name}
                   <Badge color={STATE_COLOR[state]}>{t(`state.${state}`)}</Badge>
+                  {c.last_result?.no_repo_context && <Badge color="var(--text-secondary)">{t("noRepoContext")}</Badge>}
                 </span>
                 <span style={s.meta}>
                   {t("expected", { count: expectedFindings(c.kind) })}

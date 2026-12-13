@@ -87,7 +87,7 @@ describe("CompareDialog", () => {
     const onClose = vi.fn();
     get.mockResolvedValue(compare({ dataset_warning: { a: 1, b: 2 } }));
     renderWithProviders(<CompareDialog olderId="a" newerId="b" onClose={onClose} />, evalMessages);
-    expect(await screen.findByRole("note")).toHaveTextContent("different dataset versions (v1 and v2)");
+    expect(await screen.findByRole("note")).toHaveTextContent("Runs use different eval sets (v1 vs v2) — metrics are not directly comparable.");
     await user.keyboard("{Escape}");
     expect(onClose).toHaveBeenCalled();
   });

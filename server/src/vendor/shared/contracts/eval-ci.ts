@@ -43,6 +43,8 @@ export const EvalCaseLastResult = z.object({
   violated: z.boolean().nullable(),
   /** Grounded findings returned for this case (last trial). */
   got_findings: z.number().int(),
+  /** AC-14: the case had no repo, so it was reviewed with prompt + skills + diff only. */
+  no_repo_context: z.boolean(),
   error: z.string().nullable(),
 });
 export type EvalCaseLastResult = z.infer<typeof EvalCaseLastResult>;

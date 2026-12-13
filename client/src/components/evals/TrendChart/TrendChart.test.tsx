@@ -49,7 +49,7 @@ describe("TrendChart", () => {
   it("AC-35: mixed dataset versions show the warning text", () => {
     renderWithProviders(<TrendChart trend={[point()]} warning={{ a: 1, b: 2 }} />, evalMessages);
     expect(screen.getByRole("note")).toHaveTextContent(
-      "Runs in this trend use different dataset versions (v1 and v2); metrics are not directly comparable.",
+      "Runs use different eval sets (v1 vs v2) — metrics are not directly comparable.",
     );
   });
 });

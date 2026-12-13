@@ -76,4 +76,17 @@ describe("CaseList", () => {
     expect(del).toHaveBeenCalledWith("/eval-cases/c2");
     await vi.waitFor(() => expect(screen.queryByText("renamed")).not.toBeInTheDocument());
   });
+  it("AC-14: a case reviewed without a repo is marked 'no repo context'", async () => {
+    const last = { run_id: "r1", pass: true, found: true, violated: null, got_findings: 1, error: null };
+    server = [
+      evalCase({ id: "c1", name: "manual", last_result: { ...last, no_repo_context: true } }),
+      evalCase({ id: "c2", name: "from-pr", last_result: { ...last, no_repo_context: false } }),
+    ];
+    renderWithProviders(<Harness />);
+    // Expected: only the manual case's row carries the marker.
+    const manual = (await screen.findByText("manual")).closest("li") as HTMLElement;
+    expect(within(manual).getByText("no repo context")).toBeInTheDocument();
+    const fromPr = screen.getByText("from-pr").closest("li") as HTMLElement;
+    expect(within(fromPr).queryByText("no repo context")).not.toBeInTheDocument();
+  });
 });
