@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: review-freshness-clock
+expected_outcome: |
+  A passing review-age.test.ts that covers pending / fresh / stale and every formatAge bucket against a fixed system time, restores real timers after each test, and states the expected behaviour in a comment before each assertion.
+context:
+  scaffold_script: place-files.sh

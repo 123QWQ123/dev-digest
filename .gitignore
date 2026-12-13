@@ -24,3 +24,7 @@ test-results/
 
 # emdash worktree config (local)
 .emdash.json
+
+# skill-creator eval results (scripts and cases live in the skill: <skill>/evals, <skill>/eval-kit)
+.claude/skills/*-workspace/
+__pycache__/
