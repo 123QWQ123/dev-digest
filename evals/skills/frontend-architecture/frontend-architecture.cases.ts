@@ -19,7 +19,7 @@ export const cases: SkillCase[] = [
     practices: [
       "replaces the direct fetch with a TanStack Query hook in the shared data layer src/lib/hooks/<domain>.ts (e.g. lib/hooks/digests.ts) built on apiFetch from src/lib/api.ts; no component or page calls fetch",
       "keeps page.tsx thin and moves the list UI into app/repos/[repoId]/digests/_components/<Name>/, whose index.ts re-exports the component by name (not an `export *` barrel)",
-      "moves PAGE_SIZE out of the component body to a module-level constant in a constants.ts beside the route or component",
+      "moves PAGE_SIZE out of the component body to a module-level constant — in a constants.ts beside the route or component, or at the top of the only module that uses it (e.g. the data hook that builds the request); it is not left inside a component",
       "moves formatAge to a pure function in a helpers.ts beside the route or component that uses it — not into a shared src/lib file or a generic utils.ts, since it has a single consumer",
       "moves the user-facing strings ('Weekly digests', 'No digests yet', 'Loading digests…') into messages/en/*.json instead of hard-coding them in JSX",
       "takes the Digest type from the shared contract package @devdigest/shared instead of redeclaring the API shape locally",

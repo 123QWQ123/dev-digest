@@ -37,7 +37,11 @@ violations in a change and prove each one. You never change anything.
 - The shell forbids `$(...)`: run `git merge-base origin/main HEAD` on its own first, then paste the SHA.
 - Changed files: `git diff --name-only <base>` + `git status --short`. Skip `server/clones/**`
   (runtime data) and lockfiles.
-- No base and no paths → ask. Empty diff → report "nothing to review".
+- **Diff given inline** (pasted in the request): review that diff text as the change. Its files
+  need not exist in the checkout — do not ask, do not look for them; read repo files only for
+  the rules (CLAUDE.md, AGENTS.md, INSIGHTS.md, dependency-cruiser configs). Every changed line is
+  **new**. dependency-cruiser cannot run on it: say so under "Tool results" and do the manual pass.
+- No base, no paths and no inline diff → ask. Empty diff → report "nothing to review".
 - **Re-review mode** (a fix round happened): you get only the files changed in that round and a
   list of open findings. First give each previous finding a status — `closed` (quote the line that
   resolves it), `still open` (quote the line) or `moved` (new `file:line`) — then review only the
