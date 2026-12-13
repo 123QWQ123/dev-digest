@@ -27,6 +27,8 @@ export interface CaseTrialInput {
   grounded: LineRange[];
   /** Findings dropped by grounding / scope filter, with the drop reason. */
   dropped: { reason: string }[];
+  /** The trial errored for this case: counted as failed, left out of every ratio. */
+  errored?: boolean;
 }
 
 export interface CaseScore {
@@ -73,6 +75,10 @@ function ratio(num: number, den: number): number | null {
 export function scoreTrial(cases: SnapshotCase[], perCase: CaseTrialInput[]): TrialScore {
   const scored: CaseScore[] = cases.map((c, i) => {
     const input = perCase[i] ?? { grounded: [], dropped: [] };
+    if (input.errored) {
+      // No findings were produced, so it is neither a miss nor a violation: failed, and excluded from recall/precision.
+      return { caseId: c.id, found: null, violated: null, pass: false, unlabeled: 0, grounded: 0 };
+    }
     const hits = input.grounded.filter((g) => overlaps(g, c));
     const isFind = c.kind === 'must_find';
     return {

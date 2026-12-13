@@ -5,7 +5,7 @@ import { ConflictError, NotFoundError } from '../src/platform/errors.js';
 import { EvalsService, type EvalsAgents } from '../src/modules/evals/service.js';
 import { EvalRunExecutor, type EvalContextBuilder } from '../src/modules/evals/run-executor.js';
 import { EvalInputError } from '../src/modules/evals/errors.js';
-import { datasetHash, toSnapshotCase } from '../src/modules/evals/helpers.js';
+import { datasetHash, metricsToColumns, toSnapshotCase } from '../src/modules/evals/helpers.js';
 import {
   RunInProgressError,
   type CompleteRunInput,
@@ -45,7 +45,10 @@ class FakeStore implements EvalsStore {
   seq = 0;
   async findingForCase(_w: string, id: string) { return this.findings.get(id); }
   async getPrFiles() { return this.prFiles; }
-  async getPull() { return { id: 'pr1', repoId: 'repo1', number: 1, title: 't', author: 'a', body: null } as never; }
+  pullBody: string | null = null;
+  async getPull() { return { id: 'pr1', repoId: 'repo1', number: 1, title: 't', author: 'a', body: this.pullBody, base: 'main', headSha: 'sha1' }; }
+  async getRepo() { return { owner: 'o', name: 'n' }; }
+  async confirmedSnapshot() { return { cases: [...this.cases.values()].filter((c) => c.status === 'confirmed'), datasetVersion: this.version }; }
   async listCases() { return [...this.cases.values()]; }
   async getCase(_w: string, id: string) { return this.cases.get(id); }
   private insert(input: NewCase): StoredCase {
@@ -102,7 +105,12 @@ const agentRow = (over: Record<string, unknown> = {}) => ({
   repoIntel: true, version: 3, enabled: true, ...over,
 }) as never;
 
-function setup(opts: { llm?: MockLLMProvider; store?: FakeStore; contexts?: EvalContextBuilder; agent?: unknown } = {}) {
+const GIT_FAIL = { diff: async () => { throw new Error('no clone'); } } as never;
+
+function setup(opts: {
+  llm?: MockLLMProvider; store?: FakeStore; contexts?: EvalContextBuilder; agent?: unknown;
+  git?: { diff: () => Promise<unknown> }; intent?: unknown;
+} = {}) {
   const store = opts.store ?? new FakeStore();
   const llm = opts.llm ?? new MockLLMProvider('openai', { structuredBySchema: { Review: review([FINDING]) } });
   const built: { pull: unknown; skills: unknown }[] = [];
@@ -113,7 +121,7 @@ function setup(opts: { llm?: MockLLMProvider; store?: FakeStore; contexts?: Eval
     },
   };
   const log = { info: vi.fn(), error: vi.fn() };
-  const executor = new EvalRunExecutor(store, contexts, log);
+  const executor = new EvalRunExecutor(store, contexts, { get: async () => (opts.intent ?? null) as never }, log);
   const gate: { release: () => void; wait: Promise<void> } = (() => {
     let release = () => {};
     const wait = new Promise<void>((r) => (release = r));
@@ -128,7 +136,7 @@ function setup(opts: { llm?: MockLLMProvider; store?: FakeStore; contexts?: Eval
     effectiveSkills: async () => [{ skill: { id: 'sk1', name: 'skill', body: 'BODY' } }],
     promoteConfig: vi.fn(async () => ({ version: 4 })),
   } as unknown as EvalsAgents;
-  const svc = new EvalsService({ agents, executor: holdExecutor, log }, store);
+  const svc = new EvalsService({ agents, executor: holdExecutor, git: (opts.git ?? GIT_FAIL) as never, log }, store);
   const settle = async () => { gate.release(); await Promise.all(executed); };
   return { svc, store, llm, built, agents, settle, log };
 }
@@ -374,5 +382,74 @@ describe('EvalsService — runs', () => {
     // `new` carries the agent's current config -> nothing to promote.
     expect(cmp.promotable).toBe(false);
     expect(cmp.promote_hint).toBe('Already the current config');
+  });
+});
+
+describe('EvalsService — review fixes', () => {
+  const twoCases = async (ctx: ReturnType<typeof setup>) => {
+    await ctx.svc.createFromEditor(WS, AGENT, editorBody({ name: 'find', kind: 'must_find' }));
+    await ctx.svc.createFromEditor(WS, AGENT, editorBody({ name: 'quiet', kind: 'must_not_flag', start_line: 1, end_line: 1 }));
+  };
+
+  it('AC-15: an errored case-trial counts as failed and metrics agree with the stored rows', async () => {
+    const llm = new MockLLMProvider('openai', { structuredBySchema: { Review: review([FINDING]) } });
+    let n = 0;
+    // The 2nd case (must_not_flag) fails to build its context.
+    const contexts: EvalContextBuilder = {
+      build: async (input) => {
+        if (++n === 2) throw new Error('boom');
+        return { llm, skills: input.skills ?? [], projectContext: { included: [], entries: [], totalTokens: 0 }, task: 't', repoContext: false };
+      },
+    };
+    const ctx = setup({ llm, contexts });
+    await twoCases(ctx);
+    const { id } = await ctx.svc.startRun(WS, AGENT, {});
+    await ctx.settle();
+    const done = ctx.store.runs.get(id)!.metrics!;
+    expect(done.results.filter((r) => r.error === 'boom').map((r) => r.pass)).toEqual([false]);
+    expect(done.metrics).toMatchObject({ traces_passed: 1, traces_total: 2 });
+  });
+
+  it('AC-14: a PR-linked case sends the PR description and the stored intent to the model', async () => {
+    const store = new FakeStore();
+    store.pullBody = 'PR-BODY-MARKER';
+    const intent = { intent: 'INTENT-MARKER', in_scope: ['a'], out_of_scope: [], confidence: 'high' };
+    const ctx = setup({ store, intent });
+    await ctx.svc.createFromFinding(WS, 'fi1');
+    await ctx.svc.startRun(WS, AGENT, {});
+    await ctx.settle();
+    const sent = JSON.stringify(ctx.llm.calls.map((c) => c.req));
+    expect(sent).toContain('PR-BODY-MARKER');
+    expect(sent).toContain('INTENT-MARKER');
+  });
+
+  it('AC-1: the case diff is built like a real review (git first) and must contain the finding file', async () => {
+    const gitDiff = `diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n${PATCH}\n`;
+    const files = [{ path: 'src/a.ts', additions: 1, deletions: 0, hunks: [] }];
+    const ok = setup({ git: { diff: async () => ({ raw: gitDiff, files }) } });
+    ok.store.prFiles = []; // pr_files alone would have been "not available"
+    const { record } = await ok.svc.createFromFinding(WS, 'fi1');
+    expect(ok.store.cases.get(record.id)!.inputDiff).toBe(gitDiff);
+
+    // pr_files holds only another file: the finding's file is missing -> refuse.
+    const bad = setup();
+    bad.store.prFiles = [{ path: 'src/other.ts', patch: PATCH }];
+    const err = await bad.svc.createFromFinding(WS, 'fi1').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ConflictError);
+    expect((err as Error).message).toMatch(/not available/);
+  });
+
+  it('AC-18: run-all names an agent whose start is refused with the reason', async () => {
+    const ctx = setup();
+    // Counts say there are confirmed cases, but the snapshot is empty (cases deleted in between).
+    ctx.store.caseCounts = async () => new Map([[AGENT, { total: 1, confirmed: 1 }]]);
+    const res = await ctx.svc.runAll(WS);
+    expect(res.started).toEqual([]);
+    expect(res.skipped).toEqual(expect.arrayContaining([{ agent_id: AGENT, agent_name: 'Agent', reason: 'No confirmed eval cases to run' }]));
+  });
+
+  it('AC-15: trial means are stored unrounded', () => {
+    const cols = metricsToColumns({ recall: 1, precision: 1, grounding_pass_rate: 1, traces_passed: 2.5, traces_total: 3, unlabeled: 0.5, invalid_citations: 1.5 });
+    expect([cols.tracesPassed, cols.unlabeled, cols.invalidCitations]).toEqual([2.5, 0.5, 1.5]);
   });
 });

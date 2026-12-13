@@ -97,6 +97,18 @@ export async function getPull(
   return row;
 }
 
+export async function getRepo(
+  db: Db,
+  workspaceId: string,
+  repoId: string,
+): Promise<{ owner: string; name: string } | undefined> {
+  const [row] = await db
+    .select({ owner: t.repos.owner, name: t.repos.name })
+    .from(t.repos)
+    .where(and(eq(t.repos.workspaceId, workspaceId), eq(t.repos.id, repoId)));
+  return row;
+}
+
 // ---- cases -----------------------------------------------------------------
 
 export async function listCases(db: Db, workspaceId: string, agentId: string): Promise<StoredCase[]> {
@@ -257,6 +269,19 @@ export async function datasetVersion(db: Db, workspaceId: string, agentId: strin
   return row?.version ?? 0;
 }
 
+/** Confirmed cases and dataset version from one tx holding the lock every case mutation takes. */
+export async function confirmedSnapshot(
+  db: Db,
+  workspaceId: string,
+  agentId: string,
+): Promise<{ cases: StoredCase[]; datasetVersion: number }> {
+  return db.transaction(async (tx) => {
+    await lockOwner(tx, agentId);
+    const list = (await listCases(tx as unknown as Db, workspaceId, agentId)).filter((c) => c.status === 'confirmed');
+    return { cases: list, datasetVersion: await datasetVersion(tx as unknown as Db, workspaceId, agentId) };
+  });
+}
+
 export async function caseCounts(
   db: Db,
   workspaceId: string,
@@ -282,7 +307,7 @@ export async function lastResults(
   agentId: string,
 ): Promise<Map<string, EvalCaseLastResult>> {
   const [run] = await db
-    .select({ id: t.evalRuns.id })
+    .select({ id: t.evalRuns.id, startedAt: t.evalRuns.startedAt })
     .from(t.evalRuns)
     .where(
       and(
@@ -300,7 +325,12 @@ export async function lastResults(
     .from(t.evalRunResults)
     .where(eq(t.evalRunResults.runId, run.id))
     .orderBy(asc(t.evalRunResults.trial));
+  // A case edited after the run started was not scored as it is now: no result for it.
+  const edited = new Set(
+    (await listCases(db, workspaceId, agentId)).filter((c) => c.updatedAt > run.startedAt).map((c) => c.id),
+  );
   for (const r of rows) {
+    if (edited.has(r.caseId)) continue;
     const prev = out.get(r.caseId);
     const got = Array.isArray(r.actualFindings) ? r.actualFindings.length : 0;
     out.set(r.caseId, {

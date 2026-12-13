@@ -11,7 +11,11 @@ import type {
 
 /** The PR fields review-context assembly needs (repo-intel lookups, task line). */
 export interface CasePull {
+  id: string;
   repoId: string;
+  base: string;
+  headSha: string;
+  body: string | null;
   number: number;
   title: string;
   author: string;
@@ -149,6 +153,7 @@ export interface EvalsStore {
   findingForCase(workspaceId: string, findingId: string): Promise<FindingForCase | undefined>;
   getPrFiles(prId: string): Promise<{ path: string; patch: string | null }[]>;
   getPull(workspaceId: string, prId: string): Promise<CasePull | undefined>;
+  getRepo(workspaceId: string, repoId: string): Promise<{ owner: string; name: string } | undefined>;
 
   // cases
   listCases(workspaceId: string, agentId: string): Promise<StoredCase[]>;
@@ -159,6 +164,8 @@ export interface EvalsStore {
   updateCase(workspaceId: string, id: string, values: CaseValues, bumpDataset: boolean): Promise<StoredCase | undefined>;
   deleteCase(workspaceId: string, id: string, bumpDataset: boolean): Promise<boolean>;
   datasetVersion(workspaceId: string, agentId: string): Promise<number>;
+  /** Confirmed cases + dataset version read in one tx under the agent's case-mutation lock (AC-12/13). */
+  confirmedSnapshot(workspaceId: string, agentId: string): Promise<{ cases: StoredCase[]; datasetVersion: number }>;
   lastResults(workspaceId: string, agentId: string): Promise<Map<string, EvalCaseLastResult>>;
   caseCounts(workspaceId: string): Promise<Map<string, { total: number; confirmed: number }>>;
 

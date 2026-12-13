@@ -11,7 +11,7 @@ vi.mock("../api", () => ({
   api: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a) },
 }));
 
-import { useEvalRuns, useStartEvalRun, EVAL_POLL_MS } from "./evals";
+import { useEvalRuns, useStartEvalRun, usePromoteEvalRun, EVAL_POLL_MS } from "./evals";
 import { queryKeys } from "./keys";
 
 const run = (status: EvalRunSummary["status"]) => ({ id: "e1", status }) as unknown as EvalRunSummary;
@@ -70,5 +70,25 @@ describe("eval hooks", () => {
     });
     expect(hook.result.current.error?.message).toBe("Run already in progress");
     expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.evalRunsAll() });
+  });
+
+  it("AC-38: a successful promote refreshes the agent detail, its skill links, dashboards and compare", async () => {
+    post.mockResolvedValue({ version: 4 });
+    const { qc, wrapper } = setup();
+    const invalidate = vi.spyOn(qc, "invalidateQueries");
+    const hook = renderHook(() => usePromoteEvalRun(), { wrapper });
+    await act(async () => {
+      hook.result.current.mutate("e1");
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    for (const queryKey of [
+      queryKeys.agents(),
+      queryKeys.agentAll(),
+      queryKeys.agentSkillsAll(),
+      queryKeys.evalDashboardAll(),
+      queryKeys.evalCompareAll(),
+    ]) {
+      expect(invalidate).toHaveBeenCalledWith({ queryKey });
+    }
   });
 });

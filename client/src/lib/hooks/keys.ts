@@ -21,6 +21,8 @@ export const queryKeys = {
   contextAttachmentsAll: (repoId: Id) => ["context-attachments", repoId] as const,
   agents: () => ["agents"] as const,
   agent: (id: Id) => ["agent", id] as const,
+  /** Prefix matching every agent detail (Promote only knows the run id). */
+  agentAll: () => ["agent"] as const,
   agentSkills: (agentId: Id) => ["agent-skills", agentId] as const,
   /** Prefix matching every agent's link set (a skill edit changes all of them). */
   agentSkillsAll: () => ["agent-skills"] as const,
@@ -59,4 +61,5 @@ export const queryKeys = {
   evalDashboardAll: () => ["eval-dashboard"] as const,
   evalOverview: () => ["eval-overview"] as const,
   evalCompare: (a: Id, b: Id) => ["eval-compare", a, b] as const,
+  evalCompareAll: () => ["eval-compare"] as const,
 };

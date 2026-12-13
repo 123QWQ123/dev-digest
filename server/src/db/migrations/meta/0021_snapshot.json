@@ -3095,7 +3095,7 @@
         },
         "traces_passed": {
           "name": "traces_passed",
-          "type": "integer",
+          "type": "double precision",
           "primaryKey": false,
           "notNull": false
         },
@@ -3107,13 +3107,13 @@
         },
         "unlabeled": {
           "name": "unlabeled",
-          "type": "integer",
+          "type": "double precision",
           "primaryKey": false,
           "notNull": false
         },
         "invalid_citations": {
           "name": "invalid_citations",
-          "type": "integer",
+          "type": "double precision",
           "primaryKey": false,
           "notNull": false
         },

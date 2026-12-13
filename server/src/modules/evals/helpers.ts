@@ -79,16 +79,16 @@ export function fieldErrorsFromIssues(issues: { path: (string | number)[]; messa
   return out;
 }
 
-/** Counters are stored as ints; ratios stay as they are. */
+/** Trial means are stored as-is (double precision), never rounded. */
 export function metricsToColumns(m: EvalMetrics) {
   return {
     recall: m.recall,
     precision: m.precision,
     groundingPassRate: m.grounding_pass_rate,
-    tracesPassed: Math.round(m.traces_passed),
+    tracesPassed: m.traces_passed,
     tracesTotal: m.traces_total,
-    unlabeled: Math.round(m.unlabeled),
-    invalidCitations: Math.round(m.invalid_citations),
+    unlabeled: m.unlabeled,
+    invalidCitations: m.invalid_citations,
   };
 }
 

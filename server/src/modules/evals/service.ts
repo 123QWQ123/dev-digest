@@ -1,4 +1,5 @@
 import type {
+  GitClient,
   EvalAgentDashboard,
   EvalCaseRecord,
   EvalCasePreview,
@@ -17,7 +18,7 @@ import { parseUnifiedDiff } from '@devdigest/reviewer-core';
 import type { Container } from '../../platform/container.js';
 import { ConflictError, NotFoundError } from '../../platform/errors.js';
 import type { AgentRow } from '../../db/rows.js';
-import { diffFromPrFiles } from '../_shared/diff-loader.js';
+import { diffFromPrFiles, loadDiff } from '../_shared/diff-loader.js';
 import { changesConfirmedSet } from './domain/dataset.js';
 import { datasetWarning, deltas, diffExcerpt, isSameConfig, metricDrops } from './domain/metrics.js';
 import { validateCaseEditorInput } from './domain/validation.js';
@@ -48,6 +49,8 @@ export type EvalsAgents = Pick<
 export interface EvalsServiceDeps {
   agents: EvalsAgents;
   executor: EvalRunExecutorPort;
+  /** Same diff source real reviews use (`git diff base...head`, falling back to stored pr_files). */
+  git: Pick<GitClient, 'diff'>;
   log: { error: (obj: object, msg: string) => void };
 }
 
@@ -109,8 +112,12 @@ export class EvalsService {
     if (!f.agentId || !(await this.deps.agents.getById(workspaceId, f.agentId))) {
       throw new ConflictError('The agent that produced this finding no longer exists');
     }
-    const parsed = await diffFromPrFiles(this.store, f.prId);
-    if (parsed.files.length === 0) throw new ConflictError(MSG_DIFF_UNAVAILABLE);
+    const pull = await this.store.getPull(workspaceId, f.prId);
+    const repo = pull ? await this.store.getRepo(workspaceId, pull.repoId) : undefined;
+    const parsed = pull && repo ? await loadDiff(this.deps, this.store, pull, repo) : await diffFromPrFiles(this.store, f.prId);
+    // The case is only usable when its diff contains the finding's file (a truncated diff would never be able to match).
+    const bare = (p: string) => p.replace(/^[ab]\//, '');
+    if (!parsed.files.some((file) => bare(file.path) === bare(f.file))) throw new ConflictError(MSG_DIFF_UNAVAILABLE);
     return {
       finding: { ...f, agentId: f.agentId },
       diff: parsed.raw,
@@ -240,7 +247,8 @@ export class EvalsService {
     const start = EvalRunStart.safeParse(body ?? {});
     if (!start.success) throw new EvalInputError('trials must be an integer from 1 to 5');
     const agent = await this.requireAgent(workspaceId, agentId);
-    const confirmed = (await this.store.listCases(workspaceId, agentId)).filter((c) => c.status === 'confirmed');
+    // One tx under the case-mutation lock: the cases and the dataset version belong together.
+    const { cases: confirmed, datasetVersion } = await this.store.confirmedSnapshot(workspaceId, agentId);
     if (confirmed.length === 0) throw new EvalInputError(MSG_NO_CASES);
 
     const cases = confirmed.map(toSnapshotCase);
@@ -254,7 +262,7 @@ export class EvalsService {
         agentVersion: agent.version,
         config,
         cases,
-        datasetVersion: await this.store.datasetVersion(workspaceId, agentId),
+        datasetVersion,
         datasetHash: datasetHash(cases),
       });
     } catch (err) {
@@ -285,8 +293,9 @@ export class EvalsService {
         const { id } = await this.startRun(workspaceId, a.id, {});
         out.started.push({ ...base, run_id: id });
       } catch (err) {
-        if (!(err instanceof ConflictError)) throw err;
-        out.skipped.push({ ...base, reason: MSG_RUN_IN_PROGRESS });
+        if (err instanceof EvalInputError) out.skipped.push({ ...base, reason: err.message });
+        else if (err instanceof ConflictError) out.skipped.push({ ...base, reason: MSG_RUN_IN_PROGRESS });
+        else throw err;
       }
     }
     return out;

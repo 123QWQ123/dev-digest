@@ -192,8 +192,11 @@ export function usePromoteEvalRun() {
     mutationFn: (runId: string) => api.post<EvalPromoteResponse>(`/eval-runs/${runId}/promote`),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: queryKeys.agents() });
+      // Promote writes a new agent version (prompt, model, skills): refresh the editor's detail and skill links too.
+      void qc.invalidateQueries({ queryKey: queryKeys.agentAll() });
+      void qc.invalidateQueries({ queryKey: queryKeys.agentSkillsAll() });
       void qc.invalidateQueries({ queryKey: queryKeys.evalDashboardAll() });
-      void qc.invalidateQueries({ queryKey: ["eval-compare"] });
+      void qc.invalidateQueries({ queryKey: queryKeys.evalCompareAll() });
     },
   });
 }

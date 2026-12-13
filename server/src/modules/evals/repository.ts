@@ -32,6 +32,13 @@ export class EvalsRepository implements EvalsStore {
     return cases.getPull(this.db, workspaceId, prId);
   }
 
+  getRepo(workspaceId: string, repoId: string): Promise<{ owner: string; name: string } | undefined> {
+    return cases.getRepo(this.db, workspaceId, repoId);
+  }
+  confirmedSnapshot(workspaceId: string, agentId: string): Promise<{ cases: StoredCase[]; datasetVersion: number }> {
+    return cases.confirmedSnapshot(this.db, workspaceId, agentId);
+  }
+
   listCases(workspaceId: string, agentId: string): Promise<StoredCase[]> {
     return cases.listCases(this.db, workspaceId, agentId);
   }

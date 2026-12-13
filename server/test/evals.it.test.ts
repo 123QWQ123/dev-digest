@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
+import { EvalsRepository } from '../src/modules/evals/repository.js';
 import { startPg, dockerAvailable, type PgFixture } from './helpers/pg.js';
 import { buildApp } from '../src/app.js';
 import { loadConfig } from '../src/platform/config.js';
@@ -203,5 +204,45 @@ d('eval pipeline (Testcontainers pg)', () => {
     const [after] = await pg.handle.db.select().from(t.evalRuns).where(eq(t.evalRuns.id, run!.id));
     expect(after).toMatchObject({ status: 'failed', error: 'Server restarted while the run was in progress' });
     await reboot.close();
+  });
+
+  it('AC-6: last_result is null once the case was edited after the run started', async () => {
+    const app = await makeApp();
+    const agentId = await newAgent(app, 'Edited agent');
+    const created = await app.inject({
+      method: 'POST', url: `/agents/${agentId}/eval-cases`,
+      payload: { name: 'must find b', diff: DIFF, kind: 'must_find', file: 'src/a.ts', start_line: 2, end_line: 2 },
+    });
+    const caseId = created.json().id as string;
+    const started = await app.inject({ method: 'POST', url: `/agents/${agentId}/eval-runs`, payload: {} });
+    await waitDone(app, started.json().id);
+    const before = (await app.inject({ method: 'GET', url: `/agents/${agentId}/eval-cases` })).json();
+    expect(before[0].last_result).toMatchObject({ pass: true });
+    expect((await app.inject({ method: 'PATCH', url: `/eval-cases/${caseId}`, payload: { notes: 'edited' } })).statusCode).toBe(200);
+    const after = (await app.inject({ method: 'GET', url: `/agents/${agentId}/eval-cases` })).json();
+    expect(after[0].last_result).toBeNull();
+    await app.close();
+  });
+
+  it('AC-12/AC-13: the run snapshot read waits for the agent case-mutation lock', async () => {
+    const agentId = '00000000-0000-4000-8000-0000000000aa';
+    const repo = new EvalsRepository(pg.handle.db);
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    let locked!: () => void;
+    const gotLock = new Promise<void>((r) => (locked = r));
+    const holder = pg.handle.db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`eval:${agentId}`}))`);
+      locked();
+      await held;
+    });
+    await gotLock;
+    let settled = false;
+    const snap = repo.confirmedSnapshot(workspaceId, agentId).then((r) => { settled = true; return r; });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(settled).toBe(false);
+    release();
+    await holder;
+    expect(await snap).toEqual({ cases: [], datasetVersion: 0 });
   });
 });

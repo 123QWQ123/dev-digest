@@ -1,4 +1,5 @@
 import type { Container } from '../../platform/container.js';
+import { createIntentService } from '../intent/index.js';
 import { createReviewContextBuilder } from '../reviews/index.js';
 import { EvalsRepository } from './repository.js';
 import { EvalRunExecutor } from './run-executor.js';
@@ -14,7 +15,7 @@ type EvalLogger = {
 export function createEvalsService(
   container: Pick<
     Container,
-    'db' | 'agentsRepo' | 'llm' | 'repoIntel' | 'config' | 'docs' | 'tokenizer'
+    'db' | 'agentsRepo' | 'llm' | 'repoIntel' | 'config' | 'docs' | 'tokenizer' | 'git' | 'github'
   >,
   log: EvalLogger,
 ): EvalsService {
@@ -32,9 +33,10 @@ export function createEvalsService(
     },
     { warn: (o, m) => log.warn(o, m) },
   );
-  const executor = new EvalRunExecutor(store, contexts, {
+  const intents = createIntentService(container, { warn: (o, m) => log.warn(o as object, m ?? ''), info: (o, m) => log.info(o as object, m ?? '') });
+  const executor = new EvalRunExecutor(store, contexts, intents, {
     info: (o, m) => log.info(o, m),
     error: (o, m) => log.error(o, m),
   });
-  return new EvalsService({ agents: container.agentsRepo, executor, log: { error: (o, m) => log.error(o, m) } }, store);
+  return new EvalsService({ agents: container.agentsRepo, executor, git: { diff: (...a) => container.git.diff(...a) }, log: { error: (o, m) => log.error(o, m) } }, store);
 }

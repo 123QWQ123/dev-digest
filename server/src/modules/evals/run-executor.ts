@@ -1,4 +1,4 @@
-import type { Finding, ReviewStrategy } from '@devdigest/shared';
+import type { Finding, PrIntent, ReviewStrategy } from '@devdigest/shared';
 import { parseUnifiedDiff, reviewPullRequest } from '@devdigest/reviewer-core';
 import type { BuildContextInput, ReviewContext } from '../reviews/index.js';
 import { contextToReviewInput } from '../reviews/index.js';
@@ -21,6 +21,11 @@ import type {
 /** What the executor needs from the review-context builder (satisfied by `ReviewContextBuilder`). */
 export interface EvalContextBuilder {
   build(input: BuildContextInput): Promise<ReviewContext>;
+}
+
+/** Stored (never derived) PR intent, as the reviews pipeline reads it. */
+export interface EvalIntentSource {
+  get(workspaceId: string, prId: string): Promise<PrIntent | null>;
 }
 
 export interface EvalExecutorLogger {
@@ -47,6 +52,7 @@ export class EvalRunExecutor implements EvalRunExecutorPort {
   constructor(
     private store: EvalsStore,
     private contexts: EvalContextBuilder,
+    private intents: EvalIntentSource,
     private log: EvalExecutorLogger,
     private now: () => number = Date.now,
   ) {}
@@ -76,6 +82,7 @@ export class EvalRunExecutor implements EvalRunExecutorPort {
     };
 
     const pulls = new Map<string, CasePull | undefined>();
+    const intents = new Map<string, PrIntent | null>();
     const contexts = new Map<string, ReviewContext>();
     const perTrial: CaseTrialInput[][] = [];
     const results: RunResultRow[] = [];
@@ -92,9 +99,10 @@ export class EvalRunExecutor implements EvalRunExecutorPort {
         attempts += 1;
         try {
           const diff = parseUnifiedDiff(c.diff);
+          const pull = await this.pullFor(run.workspaceId, c, pulls);
+          const intent = await this.intentFor(run.workspaceId, c, intents);
           let ctx = contexts.get(c.id);
           if (!ctx) {
-            const pull = await this.pullFor(run.workspaceId, c, pulls);
             ctx = await this.contexts.build({
               workspaceId: run.workspaceId,
               agent,
@@ -112,6 +120,18 @@ export class EvalRunExecutor implements EvalRunExecutorPort {
             llm: ctx.llm,
             strategy: run.config.strategy as ReviewStrategy,
             ...contextToReviewInput(ctx),
+            // Same untrusted PR description + stored intent a real review gets (AC-14).
+            ...(pull?.body ? { prDescription: pull.body } : {}),
+            ...(intent
+              ? {
+                  intent: {
+                    summary: intent.intent,
+                    in_scope: intent.in_scope,
+                    out_of_scope: intent.out_of_scope,
+                    confidence: intent.confidence,
+                  },
+                }
+              : {}),
             task: ctx.task,
             sessionId: `eval:${run.id}`,
             checkCancelled: checkDeadline,
@@ -126,7 +146,7 @@ export class EvalRunExecutor implements EvalRunExecutorPort {
           errored += 1;
           const reason = readableReason(err);
           firstError ??= reason;
-          perCase.push({ grounded: [], dropped: [] });
+          perCase.push({ grounded: [], dropped: [], errored: true });
           results.push(rowFor(c, trial, [], [], !contexts.get(c.id)?.repoContext, reason));
         }
       }
@@ -148,6 +168,17 @@ export class EvalRunExecutor implements EvalRunExecutorPort {
       return s ? { ...r, pass: s.pass, found: s.found, violated: s.violated } : r;
     });
     await this.store.completeRun(run.id, { metrics, costUsd, results: scored });
+  }
+
+  /** Stored intent only (never derives); a lookup failure just means no intent, like a real review. */
+  private async intentFor(
+    workspaceId: string,
+    c: SnapshotCaseFull,
+    cache: Map<string, PrIntent | null>,
+  ): Promise<PrIntent | null> {
+    if (!c.pr_id) return null;
+    if (!cache.has(c.pr_id)) cache.set(c.pr_id, await this.intents.get(workspaceId, c.pr_id).catch(() => null));
+    return cache.get(c.pr_id) ?? null;
   }
 
   private async pullFor(

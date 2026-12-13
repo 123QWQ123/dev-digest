@@ -48,10 +48,10 @@ ALTER TABLE "eval_runs" ADD COLUMN "provider" text;--> statement-breakpoint
 ALTER TABLE "eval_runs" ADD COLUMN "dataset_version" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
 ALTER TABLE "eval_runs" ADD COLUMN "dataset_hash" text;--> statement-breakpoint
 ALTER TABLE "eval_runs" ADD COLUMN "grounding_pass_rate" double precision;--> statement-breakpoint
-ALTER TABLE "eval_runs" ADD COLUMN "traces_passed" integer;--> statement-breakpoint
+ALTER TABLE "eval_runs" ADD COLUMN "traces_passed" double precision;--> statement-breakpoint
 ALTER TABLE "eval_runs" ADD COLUMN "traces_total" integer;--> statement-breakpoint
-ALTER TABLE "eval_runs" ADD COLUMN "unlabeled" integer;--> statement-breakpoint
-ALTER TABLE "eval_runs" ADD COLUMN "invalid_citations" integer;--> statement-breakpoint
+ALTER TABLE "eval_runs" ADD COLUMN "unlabeled" double precision;--> statement-breakpoint
+ALTER TABLE "eval_runs" ADD COLUMN "invalid_citations" double precision;--> statement-breakpoint
 ALTER TABLE "eval_runs" ADD COLUMN "started_at" timestamp with time zone DEFAULT now() NOT NULL;--> statement-breakpoint
 ALTER TABLE "eval_runs" ADD COLUMN "finished_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "eval_datasets" ADD CONSTRAINT "eval_datasets_workspace_id_workspaces_id_fk" FOREIGN KEY ("workspace_id") REFERENCES "public"."workspaces"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
