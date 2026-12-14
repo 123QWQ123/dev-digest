@@ -6,7 +6,7 @@ Shows that the eval notices when a rule is removed from the skill. Judge model i
 Cases: `evals/skills/unit-testing/unit-testing.cases.ts` (4 cases; grounding gate first, judge only
 for semantic lines).
 
-## Status: PENDING, to be run by the user (paid LLM calls were not run by the implementer)
+## Status: run 2026-12-13/14 (judge `claude-haiku-4-5`, 3 trials per step)
 
 ## Commands
 
@@ -34,6 +34,20 @@ If the `eval:repeat` argument syntax differs, see `evals/README.md`. Never commi
 
 | Step | Trials | Pass rate | Cases that dropped |
 |---|---|---|---|
-| baseline | 3 | | |
-| rule removed | 3 | | |
-| rule restored | 3 | | |
+| baseline | 3 | 12/12 (100%) | none |
+| rule removed | 3 | 9/12 (75%)* | fetch-pull-title 1/2, build-digest 2/4 |
+| rule restored | 3 | 8/12 (67%) | fetch-pull-title 1/3, review-age 2/3, build-digest 2/3 |
+
+\* The third "rule removed" trial was cut by the Claude usage limit: `build-digest` in that trial
+returned the limit message instead of a test, so the per-case totals of that step do not add up
+to 3. The first "rule restored" series (2026-12-13) hit the limit on every case and was discarded;
+the row above is the rerun of 2026-12-14.
+
+**Reading.** Removing the rule dropped the pass rate from 100% to about 75%, and the drop landed on the
+`afterEach` / clock cases as expected. Restoring the rule did **not** bring the rate back to 100%:
+the restored run failed on case coverage (`fetch-pull-title`: one trial failed the grounding gate,
+one missed retry/backoff branches), on prompt-order and comment-quality checks (`build-digest`)
+and, in one `review-age` trial, on the fixed-clock checks (a non-`Z` literal and a real
+`Date.now()`). With n=3 per step this noise is as large as the effect, so the demo shows that the
+eval reacts, not that the rule alone explains the drop. A clean claim needs more trials (e.g.
+`-n 5`) per step.
