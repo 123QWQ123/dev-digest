@@ -19,6 +19,9 @@ A test never depends on the real time, date or timezone.
 - Use ISO strings with `Z` (UTC) for fixed instants; never build expected values from `new Date()`.
 - Advance time explicitly (`await vi.advanceTimersByTimeAsync(ms)`) instead of real waits.
   No `setTimeout`-based sleeps, no longer test timeouts to "give it time".
+- Code that waits — retry backoff, debounce, polling, `setTimeout` — is tested under fake timers
+  too, even when it never reads the date: the delays are part of the behaviour (assert the call
+  count before and after advancing by each delay).
 - If the unit accepts an injected clock (`now: () => number`, a fake clock in mcp-server), pass a
   fixed one instead of faking globals.
 
@@ -40,6 +43,11 @@ Each test starts from a clean state and leaves none behind; order of tests must 
     vi.restoreAllMocks();    // after vi.spyOn(…)
   });
   ```
+  Every fake needs its own undo in that `afterEach` — they do not undo each other:
+  `vi.stubGlobal` → `vi.unstubAllGlobals()`, `vi.useFakeTimers` → `vi.useRealTimers()`,
+  `vi.spyOn` → `vi.restoreAllMocks()`. `vi.restoreAllMocks()` alone does **not** remove a stubbed
+  global or real-time the clock. If any test in the file fakes timers or stubs a global, the
+  file-level `afterEach` restores it (calling an undo that had nothing to undo is harmless).
   A single test that fakes something locally may use `try { … } finally { vi.useRealTimers(); }`.
 - Fastify apps built for `app.inject(...)` are `await app.close()`-d.
 - Temp dirs / files are created under `os.tmpdir()` and removed in `afterEach` / `afterAll`.
@@ -123,8 +131,9 @@ it('AC-3: returns 404 for an unknown PR', async () => {
 Bad: `// check status` / `// expect 404` — says what the line does, not why that is correct.
 Bad: a single comment above `const input = …`, then a blank line, then the `expect` — the comment
 is not attached to the assertion.
-Bad: the comment above the *act* line (`const result = reviewFreshness(run);`) with the `expect` one
-line below — act first, then the comment, then the `expect`:
+Bad: the comment above the *act* line (`const result = reviewFreshness(run);`) or above a line that
+computes an input (`const justUnder = LIMIT - 1;`) with the `expect` below it — compute and act
+first, then the comment, then the `expect`:
 
 ```ts
 const result = reviewFreshness(run);
