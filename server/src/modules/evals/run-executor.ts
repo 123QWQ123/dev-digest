@@ -8,7 +8,7 @@ import {
   MSG_AGENT_DELETED,
   MSG_DEADLINE,
 } from './constants.js';
-import { readableReason } from './helpers.js';
+import { readableReason, runFailureReason } from './helpers.js';
 import type {
   CasePull,
   EvalRunExecutorPort,
@@ -75,6 +75,10 @@ export class EvalRunExecutor implements EvalRunExecutorPort {
     const checkDeadline = () => {
       if (this.now() - startedAt > EVAL_RUN_DEADLINE_MS) throw new RunAborted(MSG_DEADLINE);
     };
+    // A hung call never returns to checkDeadline, so every awaited model step also races the time
+    // left: the run fails on time and the per-agent "running" lock is released (no restart needed).
+    const withinDeadline = <T>(p: Promise<T>): Promise<T> =>
+      raceDeadline(p, EVAL_RUN_DEADLINE_MS - (this.now() - startedAt));
     const agent = {
       id: run.agentId ?? '',
       provider: run.config.provider as 'openai' | 'anthropic' | 'openrouter',
@@ -103,17 +107,17 @@ export class EvalRunExecutor implements EvalRunExecutorPort {
           const intent = await this.intentFor(run.workspaceId, c, intents);
           let ctx = contexts.get(c.id);
           if (!ctx) {
-            ctx = await this.contexts.build({
+            ctx = await withinDeadline(this.contexts.build({
               workspaceId: run.workspaceId,
               agent,
               diff,
               ...(pull ? { pull } : {}),
               skills: run.config.skills,
               log: SILENT_LOG,
-            });
+            }));
             contexts.set(c.id, ctx);
           }
-          const outcome = await reviewPullRequest({
+          const outcome = await withinDeadline(reviewPullRequest({
             systemPrompt: run.config.system_prompt,
             model: run.config.model,
             diff,
@@ -135,7 +139,7 @@ export class EvalRunExecutor implements EvalRunExecutorPort {
             task: ctx.task,
             sessionId: `eval:${run.id}`,
             checkCancelled: checkDeadline,
-          });
+          }));
           const grounded = outcome.review.findings as Finding[];
           const dropped = outcome.dropped.map((d) => ({ title: d.finding.title, reason: d.reason }));
           if (outcome.costUsd != null) costUsd = (costUsd ?? 0) + outcome.costUsd;
@@ -144,7 +148,8 @@ export class EvalRunExecutor implements EvalRunExecutorPort {
         } catch (err) {
           if (err instanceof RunAborted) throw err;
           errored += 1;
-          const reason = readableReason(err);
+          // Stored and shown in the UI: our own messages pass, provider text never does (AC-16).
+          const reason = runFailureReason(err);
           firstError ??= reason;
           perCase.push({ grounded: [], dropped: [], errored: true });
           results.push(rowFor(c, trial, [], [], !contexts.get(c.id)?.repoContext, reason));
@@ -190,6 +195,18 @@ export class EvalRunExecutor implements EvalRunExecutorPort {
     if (!cache.has(c.pr_id)) cache.set(c.pr_id, await this.store.getPull(workspaceId, c.pr_id));
     return cache.get(c.pr_id);
   }
+}
+
+/** Resolves/rejects with `p`, or rejects with the deadline once `msLeft` elapses (the late result is dropped). */
+function raceDeadline<T>(p: Promise<T>, msLeft: number): Promise<T> {
+  if (msLeft <= 0) return Promise.reject(new RunAborted(MSG_DEADLINE));
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new RunAborted(MSG_DEADLINE)), msLeft);
+    p.then(
+      (v) => { clearTimeout(timer); resolve(v); },
+      (e) => { clearTimeout(timer); reject(e); },
+    );
+  });
 }
 
 const toScoringCase = (c: SnapshotCaseFull) => ({

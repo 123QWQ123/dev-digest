@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { failureReason } from '../src/modules/brief/domain/failure-reason.js';
+import { failureReason } from '../src/modules/_shared/llm-failure.js';
 
 // The log may carry a failure CATEGORY but never the provider's text (SPEC-04 AC-47), so every
 // expected value below is one of the fixed reason strings — never a fragment of the message.

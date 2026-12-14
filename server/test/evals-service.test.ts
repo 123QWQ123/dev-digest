@@ -1,7 +1,7 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import type { EvalConfigSnapshot, Finding, Review } from '@devdigest/shared';
 import { MockLLMProvider } from '../src/adapters/mocks.js';
-import { ConflictError, NotFoundError } from '../src/platform/errors.js';
+import { ConfigError, ConflictError, ExternalServiceError, NotFoundError } from '../src/platform/errors.js';
 import { EvalsService, type EvalsAgents } from '../src/modules/evals/service.js';
 import { EvalRunExecutor, type EvalContextBuilder } from '../src/modules/evals/run-executor.js';
 import { EvalInputError } from '../src/modules/evals/errors.js';
@@ -143,6 +143,10 @@ function setup(opts: {
 
 const editorBody = (over: Record<string, unknown> = {}) => ({
   name: 'Manual case', diff: DIFF, kind: 'must_find', file: 'src/a.ts', start_line: 2, end_line: 2, ...over,
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe('EvalsService — cases', () => {
@@ -323,15 +327,48 @@ describe('EvalsService — runs', () => {
     expect(ctx.built.map((b) => b.pull !== undefined).sort()).toEqual([false, true]);
   });
 
-  it('AC-16: provider error -> failed with a readable reason (no stack)', async () => {
-    const contexts: EvalContextBuilder = { build: async () => { throw new Error('No API key for openai\n    at stack'); } };
+  it('AC-16: missing key -> failed with our readable reason (no stack)', async () => {
+    const contexts: EvalContextBuilder = {
+      build: async () => { throw new ConfigError('OPENAI_API_KEY is not configured\n    at stack'); },
+    };
     const ctx = setup({ contexts });
     await ctx.svc.createFromEditor(WS, AGENT, editorBody());
     const { id } = await ctx.svc.startRun(WS, AGENT, {});
     await ctx.settle();
     const run = ctx.store.runs.get(id)!;
+    // Every case-trial errored, so the run itself failed.
     expect(run.status).toBe('failed');
-    expect(run.error).toBe('Every case failed: No API key for openai');
+    // Our own config message is shown, first line only.
+    expect(run.error).toBe('Every case failed: OPENAI_API_KEY is not configured');
+  });
+
+  it('AC-16: provider error text is never stored on the run or its rows', async () => {
+    const llm = new MockLLMProvider('openai');
+    llm.completeStructured = async () => {
+      throw new ExternalServiceError('UPSTREAM-LEAK raw provider body', { raw: 'RAW-LEAK' });
+    };
+    const ctx = setup({ llm });
+    await ctx.svc.createFromEditor(WS, AGENT, editorBody());
+    const { id } = await ctx.svc.startRun(WS, AGENT, {});
+    await ctx.settle();
+    const run = ctx.store.runs.get(id)!;
+    // A provider failure becomes the fixed sentence, still readable.
+    expect(run.error).toBe('Every case failed: The model call failed');
+    // Nothing of the provider's text reaches what the UI reads.
+    expect(JSON.stringify(run)).not.toContain('LEAK');
+  });
+
+  it('AC-16: a hung model call fails the run at the 30-minute deadline instead of staying running', async () => {
+    vi.useFakeTimers();
+    const llm = new MockLLMProvider('openai', { gate: new Promise<void>(() => {}) });
+    const ctx = setup({ llm });
+    await ctx.svc.createFromEditor(WS, AGENT, editorBody());
+    const { id } = await ctx.svc.startRun(WS, AGENT, {});
+    const done = ctx.settle();
+    await vi.advanceTimersByTimeAsync(30 * 60 * 1000 + 1);
+    await done;
+    // The run ends on time with the deadline reason, which releases the per-agent running lock.
+    expect(ctx.store.runs.get(id)).toMatchObject({ status: 'failed', error: 'Run exceeded the 30-minute deadline' });
   });
 
   it('AC-16: agent deleted mid-run -> failed "Agent was deleted"', async () => {
@@ -406,7 +443,8 @@ describe('EvalsService — review fixes', () => {
     const { id } = await ctx.svc.startRun(WS, AGENT, {});
     await ctx.settle();
     const done = ctx.store.runs.get(id)!.metrics!;
-    expect(done.results.filter((r) => r.error === 'boom').map((r) => r.pass)).toEqual([false]);
+    // The errored row stores the fixed sentence (never the raw text) and is never a pass.
+    expect(done.results.filter((r) => r.error === 'The model call failed').map((r) => r.pass)).toEqual([false]);
     expect(done.metrics).toMatchObject({ traces_passed: 1, traces_total: 2 });
   });
 

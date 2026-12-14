@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import type { EvalCaseRecord, EvalCaseFieldErrors, EvalMetrics } from '@devdigest/shared';
 import type { CaseState } from './domain/dataset.js';
 import type { StoredCase, SnapshotCaseFull } from './ports.js';
+import { AppError, ExternalServiceError } from '../../platform/errors.js';
+import { failureReason, type LlmFailureReason } from '../_shared/llm-failure.js';
 
 /** JSON with object keys sorted, so equal data always hashes equal. */
 export function canonicalJson(value: unknown): string {
@@ -97,4 +99,26 @@ export function readableReason(err: unknown): string {
   const raw = err instanceof Error ? err.message : String(err);
   const firstLine = raw.split('\n')[0] ?? raw;
   return firstLine.length > 300 ? `${firstLine.slice(0, 297)}...` : firstLine;
+}
+
+const RUN_FAILURE_TEXT: Record<Exclude<LlmFailureReason, `http_${number}`>, string> = {
+  schema_validation: "The model's answer did not match the review schema",
+  no_choices: 'The LLM provider returned no answer',
+  input_too_large: 'The review input was too large',
+  timeout: 'The model call timed out',
+  connection: 'Could not reach the LLM provider',
+  unknown: 'The model call failed',
+};
+
+/**
+ * User-readable reason of a failed case-trial or run, safe to store and show (AC-16). Our own
+ * AppError messages (e.g. "OPENROUTER_API_KEY is not configured") are kept; anything that may carry
+ * provider text — an ExternalServiceError, an SDK or adapter error — becomes a fixed sentence.
+ */
+export function runFailureReason(err: unknown): string {
+  if (err instanceof AppError && !(err instanceof ExternalServiceError)) return readableReason(err);
+  const reason = failureReason(err);
+  return reason.startsWith('http_')
+    ? `The LLM provider returned HTTP ${reason.slice('http_'.length)}`
+    : RUN_FAILURE_TEXT[reason as keyof typeof RUN_FAILURE_TEXT];
 }

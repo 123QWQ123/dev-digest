@@ -21,7 +21,7 @@ import type { BriefDocsResolver } from '../context/index.js';
 import { parseIssueRefs } from '../intent/index.js';
 import { BRIEF_MAX_INPUT_TOKENS, BRIEF_MAX_OUTPUT_TOKENS, BRIEF_TIMEOUT_MS } from './constants.js';
 import { fitBudget } from './domain/budget.js';
-import { failureReason, type BriefFailureReason } from './domain/failure-reason.js';
+import { failureReason, type LlmFailureReason } from '../_shared/llm-failure.js';
 import {
   blastForPrompt,
   fileFacts,
@@ -230,7 +230,7 @@ export class BriefService {
     prId: string,
     choice: FeatureModelChoice,
     errClass: string,
-    reason: BriefFailureReason,
+    reason: LlmFailureReason,
     costUsd: number | null,
     inputTokens: number,
     call?: { attempts: number; tokensIn: number; tokensOut: number; model: string },
