@@ -3,6 +3,7 @@
  * extracts what the session ACTUALLY did (tools, subagents, skills, reads) — not its prose.
  */
 
+import { assembleText } from "./assemble-text.js";
 import { query, type Options } from "@anthropic-ai/claude-agent-sdk";
 import { DISALLOWED_TOOLS, EVAL_MODEL, MAX_TURNS, SPAWN_TOOLS } from "../config.js";
 import { REPO_ROOT } from "../artifacts/paths.js";
@@ -159,7 +160,7 @@ export async function runClaude(prompt: string, opts: RunOptions = {}): Promise<
   if (stoppedEarly && durationMs === 0) durationMs = Date.now() - startedAt;
 
   return {
-    text: resultText || textParts.join("\n"),
+    text: assembleText(textParts, resultText),
     toolsUsed: [...new Set(tools)],
     subagents: [...new Set(subagents)],
     skillsInvoked: [...new Set(skills)],
