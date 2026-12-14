@@ -65,7 +65,34 @@ export async function llmJudge(output: string, practices: string[], model = EVAL
   }
   if (!results) throw new Error(`judge returned no parseable JSON after retry: ${res.text.slice(0, 200)}`);
 
-  const total = results.length || 1;
+  return scoreVerdict(practices, results);
+}
+
+type JudgeResult = Verdict["results"][number];
+
+/**
+ * Score the judge's reply against the practices that were ASKED. Each practice takes the result
+ * that names it (exact text, or its number as the rubric lists it: "2" / "2. ..."); failing that,
+ * when the reply has exactly one result per practice, the i-th result. A practice with no result is
+ * a FAIL, and results that match no practice are ignored — so a reply that skips practices, or
+ * lists only the passing ones, cannot score 1.0. The denominator is always practices.length.
+ */
+export function scoreVerdict(practices: string[], raw: JudgeResult[]): Verdict {
+  const byOrder = raw.length === practices.length;
+  const numberOf = (label: string): number | null => {
+    const m = /^\s*(\d+)(?:\.|\s|$)/.exec(String(label ?? ""));
+    return m ? Number(m[1]) : null;
+  };
+  const results = practices.map((practice, i): JudgeResult => {
+    const hit =
+      raw.find((r) => String(r.practice ?? "").trim() === practice.trim()) ??
+      raw.find((r) => numberOf(r.practice) === i + 1) ??
+      (byOrder ? raw[i] : undefined);
+    return hit
+      ? { practice, passed: hit.passed === true, evidence: String(hit.evidence ?? "") }
+      : { practice, passed: false, evidence: "" };
+  });
+  const total = practices.length;
   const passed = results.filter((r) => r.passed).length;
-  return { results, passed, total, score: passed / total };
+  return { results, passed, total, score: total === 0 ? 0 : passed / total };
 }

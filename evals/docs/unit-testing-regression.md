@@ -35,12 +35,13 @@ If the `eval:repeat` argument syntax differs, see `evals/README.md`. Never commi
 | Step | Trials | Pass rate | Cases that dropped |
 |---|---|---|---|
 | baseline | 3 | 12/12 (100%) | none |
-| rule removed | 3 | 9/12 (75%)* | fetch-pull-title 1/2, build-digest 2/4 |
+| rule removed | 3 | 9/12 (75%)* | fetch-pull-title 2/3, build-digest 1/3 |
 | rule restored | 3 | 8/12 (67%) | fetch-pull-title 1/3, review-age 2/3, build-digest 2/3 |
 
 \* The third "rule removed" trial was cut by the Claude usage limit: `build-digest` in that trial
-returned the limit message instead of a test, so the per-case totals of that step do not add up
-to 3. The first "rule restored" series (2026-12-13) hit the limit on every case and was discarded;
+returned the limit message instead of a test (counted as a failure above). Per-case counts are
+taken from `results/records.jsonl`; the `eval:repeat` aggregate for this step showed different
+per-case totals (1/2, 2/4) because of the interrupted trial. The first "rule restored" series (2026-12-13) hit the limit on every case and was discarded;
 the row above is the rerun of 2026-12-14.
 
 **Reading.** Removing the rule dropped the pass rate from 100% to about 75%, and the drop landed on the

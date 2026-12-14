@@ -103,7 +103,7 @@ function runQualityCases(artifact: string, cases: QualityCase[], task: Task): vo
           logVerdict(c.name, verdict);
         }
       } finally {
-        record(c.name, { result, verdict, grounded, threshold });
+        record(c.name, { result, verdict, grounded, threshold, expectVerdict: Boolean(c.practices?.length) });
       }
 
       if (grounded !== undefined) {
@@ -130,15 +130,18 @@ export function runWorkflowCases(cases: WorkflowCase[]): void {
           stopWhen: (p) => p.subagents.includes(expect1),
         });
         logTrace(c.name, result);
+        let ok = false;
         try {
           expect(result.subagents, `subagents: ${result.subagents.join(", ")}`).toContain(c.expectSubagent);
+          ok = true;
         } finally {
-          record(c.name, { result });
+          record(c.name, { result, passed: ok });
         }
       } else if (c.kind === "activation") {
         const result = await workflowTask(c.prompt, { maxTurns: c.maxTurns });
         logTrace(c.name, result);
         const got = activated(result, c.skill);
+        let ok = false;
         try {
           const detail = `skills: ${result.skillsInvoked.join(", ") || "(none)"} | reads: ${result.filesRead.join(", ")}`;
           if (c.indicative && got !== c.shouldActivate) {
@@ -148,8 +151,9 @@ export function runWorkflowCases(cases: WorkflowCase[]): void {
           } else {
             expect(got, detail).toBe(c.shouldActivate);
           }
+          ok = true;
         } finally {
-          record(c.name, { result });
+          record(c.name, { result, passed: ok });
         }
       } else if (c.kind === "trace") {
         // One session, many asserts — every provided expectation is checked against the same trace.
@@ -169,6 +173,7 @@ export function runWorkflowCases(cases: WorkflowCase[]): void {
             files.every((f) => p.filesRead.some((r) => r.includes(f))),
         });
         logTrace(c.name, result);
+        let ok = false;
         try {
           for (const sub of c.expectSubagents ?? []) {
             expect(result.subagents, `subagents: ${result.subagents.join(", ")}`).toContain(sub);
@@ -186,8 +191,9 @@ export function runWorkflowCases(cases: WorkflowCase[]): void {
             ).toBe(true);
           }
           expect(result.isError).toBe(false);
+          ok = true;
         } finally {
-          record(c.name, { result });
+          record(c.name, { result, passed: ok });
         }
       } else {
         // contrast: treatment (real harness) vs control (empty tmpdir, no on-disk config).
@@ -202,14 +208,17 @@ export function runWorkflowCases(cases: WorkflowCase[]): void {
         });
         logTrace(`${c.name} [treatment]`, treatment);
         logTrace(`${c.name} [control]`, control);
+        let ok = false;
         try {
           const treatmentRead = treatment.filesRead.some((f) => f.includes(c.expectFileRead));
           const controlRead = control.filesRead.some((f) => f.includes(c.expectFileRead));
           expect(treatmentRead, `treatment reads: ${treatment.filesRead.join(", ")}`).toBe(true);
           expect(controlRead, `control reads: ${control.filesRead.join(", ")}`).toBe(false);
+          ok = true;
         } finally {
-          record(`${c.name} [treatment]`, { result: treatment });
-          record(`${c.name} [control]`, { result: control });
+          // Both halves carry the case's outcome: the contrast passes or fails as a whole.
+          record(`${c.name} [treatment]`, { result: treatment, passed: ok });
+          record(`${c.name} [control]`, { result: control, passed: ok });
         }
       }
     });

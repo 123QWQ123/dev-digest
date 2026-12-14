@@ -15,6 +15,7 @@ import { RESULTS_DIR } from "../artifacts/paths.js";
 import { gitInfo } from "../git.js";
 import type { Result } from "../runtime/run-claude.js";
 import type { Verdict } from "../scoring/llm-judge.js";
+import { recordOutcome } from "./outcome.js";
 
 const RECORDS = join(RESULTS_DIR, "records.jsonl");
 const OUTPUTS = join(RESULTS_DIR, "outputs");
@@ -31,6 +32,10 @@ export interface RecordData {
   verdict?: Verdict;
   grounded?: number;
   threshold?: number;
+  /** The case's assertion result, when the runner knows it (workflow cases). */
+  passed?: boolean;
+  /** True when the case has practices: a missing verdict then means the case failed. */
+  expectVerdict?: boolean;
   extra?: Record<string, unknown>;
 }
 
@@ -40,18 +45,13 @@ export interface RecordData {
  * from being silently empty.
  */
 export function record(label: string, data: RecordData): void {
-  const { result, verdict, grounded, threshold, extra } = data;
+  const { result, verdict, grounded, threshold, passed, expectVerdict, extra } = data;
   const state = expect.getState();
   const nodeid = `${state.testPath ?? "?"} > ${state.currentTestName ?? label}`;
 
-  // outcome: grounding gate failure short-circuits to false; else the judge threshold; else
-  // "did the run itself succeed" (workflow tests have neither grounding nor a judge verdict).
-  const outcome =
-    grounded !== undefined && grounded < 1
-      ? false
-      : verdict && threshold !== undefined
-        ? verdict.score >= threshold
-        : !result.isError;
+  // See recordOutcome: an assertion result, the grounding gate and a required-but-missing verdict
+  // all outrank "the session itself did not error".
+  const outcome = recordOutcome({ isError: result.isError, passed, grounded, expectVerdict, verdict, threshold });
 
   const outDir = join(OUTPUTS, RUN_ID);
   mkdirSync(outDir, { recursive: true });
