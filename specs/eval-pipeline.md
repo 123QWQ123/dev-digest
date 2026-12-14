@@ -107,6 +107,21 @@ The rule is cheap, deterministic and explainable, but it measures **location**, 
 Mitigations we accept: small datasets, human-curated ranges, the dataset-version warning (AC-35), and reading
 per-case results, not only the aggregate. An LLM judge is out of base recall (Non-goals).
 
+## Known limitations (review round 2, 2026-12-14)
+Accepted for L06; each needs a schema change to fix properly, so they are recorded here instead.
+- **Promote restores skills by id, not by version** — a run's snapshot keeps skill ids and bodies, but
+  `agent_skills` has no skill version, so Promote links each skill as it is NOW. If a skill was edited
+  since the run, the promoted agent uses an unmeasured body and Compare still shows the run as promotable;
+  a skill deleted since the run is dropped. Fix later: store skill versions in the link / snapshot and
+  restore those, or refuse Promote when a snapshot body differs from the live one
+  (`server/src/modules/evals/service.ts` `promote`, `server/src/modules/agents/repository.ts` `promoteConfig`).
+- **Case from a finding of an older review** — the case diff is taken from the PR's CURRENT head, while the
+  finding's lines come from the head that was reviewed; only the file path is checked. After new commits
+  the lines may point at other code and the case misses or matches the wrong place (affects recall).
+  Fix later: keep the reviewed head SHA on the review and diff at that SHA, or refuse (409 "diff not
+  available") when the lines fall outside the diff's hunks (`server/src/modules/evals/service.ts`
+  `createFromFinding`). Mitigation now: turn findings into cases before pushing new commits.
+
 ## Edge cases
 - Same finding turned into a case twice → existing case returned (AC-48).
 - Finding whose PR diff is no longer stored → AC-5 style 409 with reason "diff not available".
