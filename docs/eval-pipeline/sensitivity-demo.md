@@ -46,6 +46,9 @@ any possible security concern, even speculative ones. When unsure, report it any
 
 ## Compare screenshots
 
+- [compare-sensitivity.png](compare-sensitivity.png): the Compare dialog for the series above, baseline
+  v2 (older) against the bad prompt v4 (newer): recall −10 pts, precision −17.9 pts, citation ±0, and the
+  system-prompt diff that removes the security-review prompt.
 - [compare.png](compare.png), [compare-prompt-diff.png](compare-prompt-diff.png): the Compare dialog for
   two earlier runs of the same agent (v1, 1 case → v2, 3 cases, 3 trials). It shows the metric deltas
   (recall +66.7 pts, citation +33.3 pts) and the system-prompt diff (the added "Archive handling" rule).
