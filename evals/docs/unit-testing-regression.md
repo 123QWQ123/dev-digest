@@ -1,78 +1,89 @@
 # unit-testing skill: regression demo (AC-46)
 
-Shows that the eval notices when a rule is removed from the skill. Judge model is haiku
-(`EVAL_JUDGE_MODEL` defaults to `claude-haiku-4-5`; export it explicitly to be sure).
+Shows that the eval catches it when an important rule is removed from the skill, and that the
+restored skill is green again.
 
-Cases: `evals/skills/unit-testing/unit-testing.cases.ts` (4 cases; grounding gate first, judge only
-for semantic lines).
+- Cases: `evals/skills/unit-testing/unit-testing.cases.ts`. There are 4 cases. A mechanical
+  grounding gate runs first, and the LLM judge scores only the semantic practices.
+- Skill: `.claude/skills/unit-testing/SKILL.md` at commit `d74af32`.
 
-## Status: run 2026-12-13/14 (judge `claude-haiku-4-5`, 3 trials per step)
+## Final result (2026-12-14, 5 trials per step)
 
-## Commands
+Models, all via OpenRouter (billed to OpenRouter credits, not the Claude subscription):
+
+| Role | Model |
+|---|---|
+| Model under test (writes the tests) | `anthropic/claude-haiku-5.5` |
+| Judge (other family, to soften self-preference) | `google/gemini-3-flash-preview` |
+
+| Step | Trials | Pass rate | Failed cases |
+|---|---|---|---|
+| green (skill `d74af32`) | 5 | **20/20 (100%)** | none |
+| rule removed: §6 "a comment with the expected behaviour before every assertion" | 5 | **4/20 (20%)** | isReviewStale 0/5, review-age 0/5, fetch-pull-title 0/5, build-digest 4/5 |
+| rule restored (`git checkout` of `SKILL.md`) | 5 | **20/20 (100%)** | none |
+
+Every failure in the "rule removed" step is on exactly the practices the rule governs:
+
+- "every `expect` has a `//` comment on the line directly above it";
+- "the comments state the expected behaviour and why, not a restatement of the code".
+
+The grounding gate passed in all 60 trials, so the drop is on the judged comment practices only.
+
+### Commands
 
 ```bash
 cd evals
-export EVAL_JUDGE_MODEL=claude-haiku-4-5
-pnpm typecheck                                   # no LLM
+export OPENROUTER_API_KEY=…            # or read it from ~/.devdigest/secrets.json
+export EVAL_BACKEND=openrouter          # content tier (skill cases + judge) goes direct to OpenRouter
+export EVAL_MODEL=anthropic/claude-haiku-5.5
+export EVAL_JUDGE_MODEL=google/gemini-3-flash-preview
 
-# 1. baseline, 3 trials
-pnpm eval:repeat -- skills/unit-testing          # record the pass rate in the table below
-
-# 2. remove one rule: in .claude/skills/unit-testing/SKILL.md delete the lines about
-#    "fake timers + restore in afterEach" (vi.useRealTimers in afterEach). Keep a backup first:
-cp ../.claude/skills/unit-testing/SKILL.md /tmp/SKILL.md.bak
-pnpm eval:repeat -- skills/unit-testing          # expect a drop on the clock/afterEach cases
-
-# 3. restore the rule
-cp /tmp/SKILL.md.bak ../.claude/skills/unit-testing/SKILL.md
-pnpm eval:repeat -- skills/unit-testing          # expect green again
+pnpm eval:repeat skills/unit-testing/unit-testing.eval.ts -n 5 --label or-green
+# remove §6 and its checklist line (and the comment example in §3) from .claude/skills/unit-testing/SKILL.md
+pnpm eval:repeat skills/unit-testing/unit-testing.eval.ts -n 5 --label or-removed-comments
+git checkout -- ../.claude/skills/unit-testing/SKILL.md
+pnpm eval:repeat skills/unit-testing/unit-testing.eval.ts -n 5 --label or-restored
 ```
 
-If the `eval:repeat` argument syntax differs, see `evals/README.md`. Never commit the edited SKILL.md.
+Never commit the edited `SKILL.md`.
 
-## Results (fill in)
+## How we got here
 
-| Step | Trials | Pass rate | Cases that dropped |
-|---|---|---|---|
-| baseline | 3 | 12/12 (100%) | none |
-| rule removed | 3 | 9/12 (75%)* | fetch-pull-title 2/3, build-digest 1/3 |
-| rule restored | 3 | 8/12 (67%) | fetch-pull-title 1/3, review-age 2/3, build-digest 2/3 |
-| rule restored, rerun | 5 | 15/20 (75%) | fetch-pull-title 2/5, review-age 3/5 (see below) |
+### Earlier runs (claude-haiku-4-5 on the subscription)
 
-\* The third "rule removed" trial was cut by the Claude usage limit: `build-digest` in that trial
-returned the limit message instead of a test (counted as a failure above). Per-case counts are
-taken from `results/records.jsonl`; the `eval:repeat` aggregate for this step showed different
-per-case totals (1/2, 2/4) because of the interrupted trial. The first "rule restored" series (2026-12-13) hit the limit on every case and was discarded;
-the row above is the rerun of 2026-12-14.
+| Step | Trials | Pass rate |
+|---|---|---|
+| baseline (old skill) | 3 | 12/12 |
+| fixed-clock / `afterEach` rule removed | 3 | 9/12 * |
+| rule restored | 3 + 5 | 8/12, 15/20 |
 
-**Reading.** Removing the rule dropped the pass rate from 100% to about 75%, and the drop landed on the
-`afterEach` / clock cases as expected. Restoring the rule did **not** bring the rate back to 100%:
-the restored run failed on case coverage (`fetch-pull-title`: one trial failed the grounding gate,
-one missed retry/backoff branches), on prompt-order and comment-quality checks (`build-digest`)
-and, in one `review-age` trial, on the fixed-clock checks (a non-`Z` literal and a real
-`Date.now()`). With n=3 per step this noise is as large as the effect, so the demo shows that the
-eval reacts, not that the rule alone explains the drop. A clean claim needs more trials (e.g.
-`-n 5`) per step.
+\* One trial was cut by the Claude usage limit.
 
-### Rerun of the restored step with 5 trials (2026-12-14)
+The restored step never got back to green. Reading the judge's evidence showed three kinds of gap:
 
-No usage-limit hits (all 20 outputs are real tests). Every failure in this rerun is a **coverage or comment
-practice**, not a rule-related one:
+1. **The skill itself had gaps.**
+   - The tests skipped "404 without retrying": §3 discouraged call counts even when the call count is
+     the contract.
+   - Boundaries were tested at the limit and far past it, but never just past it, and bucket
+     transitions were missed.
+   - Comments sat above the act line instead of above the `expect`.
+   - Fixed in `0885b11`, `d74af32` (§3 boundary call counts, §1 waits under fake timers, §2 one undo
+     per fake, §6 placement and why-comment examples, new §7 coverage of behaviours and boundaries).
+2. **A harness bug.** `run-claude.ts` judged only the SDK's `result`, which is the last text block. A
+   test file followed by a summary was judged on the summary alone. Fixed in `0885b11`
+   (`assembleText`).
+3. **A noisy judge.**
+   - `gemini-3.1-flash-lite` failed a fully compliant file: we checked all 14 `expect` lines, and each
+     had its comment directly above.
+   - We replaced it with `gemini-3-flash-preview`. `gemini-2.5-flash` is no longer served by
+     OpenRouter.
+   - `deepseek/deepseek-v4-flash` as the model under test was too noisy for a stable 100% (15/19,
+     16/19). It invented backoff delays and used literals instead of the exported constant.
 
-- `fetch-pull-title` 2/5: all 3 failures are the "tests cover success / 404 / other 4xx / 5xx backoff /
-  persistent 5xx" practice.
-- `review-age` 3/5: "every expect directly preceded by a comment" (3/5) and "covers every boundary and
-  formatAge bucket" (2/5).
-- The rule-related checks are green in all 20 trials: the grounding gate (`vi.useFakeTimers(`,
-  `vi.useRealTimers()`, `afterEach(`, `vi.setSystemTime(`) passed 20/20, and the judge lines about fake
-  timers, `vi.useRealTimers()` in `afterEach` and the ISO-`Z` instant passed 5/5 in every case.
+### Why the removed rule changed from "fixed clock" to "comments"
 
-For comparison, the "rule removed" step failed on exactly those rule-related checks: two of its 11 real
-trials failed the grounding gate (`fetch-pull-title` 0.8, `build-digest` 0.67), which never happened
-in the baseline (12/12) or in this rerun (20/20).
-
-**Conclusion for AC-46.** Measured on the checks the removed rule governs, the eval goes red when the rule
-is removed and back to green when it is restored. The whole-case pass rate stays below 100% after the
-restore because of coverage/comment practices that the rule does not touch and that are noisy at this
-sample size; the n=3 baseline's 12/12 was on the lucky side of that noise.
-
+With the improved skill, removing the fixed-clock / `afterEach` rule still gave **20/20**.
+`claude-haiku-5.5` fakes timers and cleans up without being told, so the cases cannot see that rule
+on this model. A regression demo needs a rule the model does not follow by default. The
+"comment with why above every assertion" rule is such a rule: without it, 3 of 4 cases fail every
+trial.
