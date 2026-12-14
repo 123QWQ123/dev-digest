@@ -197,6 +197,22 @@ describe('BriefService', () => {
     expect(upserts).toHaveLength(0);
   });
 
+  it('AC-47: schema-validation failure -> the log names the category, never the message', async () => {
+    const llm = new MockLLMProvider('openai');
+    llm.completeStructured = async () => {
+      throw new Error('OpenRouter structured output failed schema validation for PrBrief');
+    };
+    const { svc, log } = setup({ llm });
+    await svc.generate('w', 'pr1').catch(() => undefined);
+    const [obj, msg] = log.warn.mock.calls[0]!;
+    // One failure line whose reason tells a reader WHY it failed without echoing provider text.
+    expect(msg).toBe('brief: failed');
+    // The fixed category for an invalid structured answer.
+    expect(obj).toMatchObject({ errorClass: 'Error', reason: 'schema_validation' });
+    // The adapter's phrase itself stays out of the log (AC-47).
+    expect(JSON.stringify(log.warn.mock.calls)).not.toContain('structured output failed');
+  });
+
   it('AC-12: timeout -> 502 and the signal is aborted', async () => {
     vi.useFakeTimers();
     let release!: () => void;
@@ -229,7 +245,8 @@ describe('BriefService', () => {
     expect(log.warn).toHaveBeenCalledTimes(1);
     const [obj, msg] = log.warn.mock.calls[0]!;
     expect(msg).toBe('brief: failed');
-    expect(obj).toMatchObject({ prId: 'pr1', provider: 'openai', errorClass: 'Error', costUsd: 0.001 });
+    // A DB error after the call is not a provider category: the fixed fallback, not its text.
+    expect(obj).toMatchObject({ prId: 'pr1', provider: 'openai', errorClass: 'Error', reason: 'unknown', costUsd: 0.001 });
     expect(typeof obj.tokensIn).toBe('number');
     expect(typeof obj.tokensOut).toBe('number');
     expect(JSON.stringify(log.warn.mock.calls)).not.toContain('LEAK');
@@ -268,6 +285,8 @@ describe('BriefService', () => {
     const big = setup({ deps: { countTokens: (t) => t.length * 10 } });
     await big.svc.generate('w', 'pr1').catch(() => undefined);
     expect(big.log.warn).toHaveBeenCalledTimes(1);
+    // The 422 line carries its own fixed category, so it is not mistaken for a provider failure.
+    expect(big.log.warn.mock.calls[0]![0]).toMatchObject({ reason: 'input_too_large' });
     expect(big.log.info).not.toHaveBeenCalled();
     const logged = JSON.stringify([...ok.log.info.mock.calls, ...big.log.warn.mock.calls]);
     expect(logged).not.toContain('SECRET-TEXT');

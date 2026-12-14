@@ -21,6 +21,7 @@ import type { BriefDocsResolver } from '../context/index.js';
 import { parseIssueRefs } from '../intent/index.js';
 import { BRIEF_MAX_INPUT_TOKENS, BRIEF_MAX_OUTPUT_TOKENS, BRIEF_TIMEOUT_MS } from './constants.js';
 import { fitBudget } from './domain/budget.js';
+import { failureReason, type BriefFailureReason } from './domain/failure-reason.js';
 import {
   blastForPrompt,
   fileFacts,
@@ -123,7 +124,7 @@ export class BriefService {
 
     const fit = fitBudget(input, this.deps.countTokens, BRIEF_MAX_INPUT_TOKENS);
     if (!fit.ok) {
-      this.logFailed(snap.prId, choice, 'BriefInputTooLarge', null, 0);
+      this.logFailed(snap.prId, choice, 'BriefInputTooLarge', 'input_too_large', null, 0);
       throw new AppError('brief_input_too_large', TOO_LARGE, 422);
     }
 
@@ -133,7 +134,7 @@ export class BriefService {
     try {
       return await this.finish(snap, choice, result, fit, { facts, blastData, intent, missing });
     } catch (err) {
-      this.logFailed(snap.prId, choice, errorClass(err), result.costUsd, fit.inputTokens, result);
+      this.logFailed(snap.prId, choice, errorClass(err), failureReason(err), result.costUsd, fit.inputTokens, result);
       // Never rethrow: the global handler would echo the raw message (AC-47).
       throw new AppError('brief_generation_failed', GENERATION_FAILED, 502);
     }
@@ -218,7 +219,7 @@ export class BriefService {
       });
     } catch (err) {
       // Never rethrow: provider errors carry raw output / upstream text (AC-47).
-      this.logFailed(prId, choice, errorClass(err), null, inputTokens);
+      this.logFailed(prId, choice, errorClass(err), failureReason(err), null, inputTokens);
       throw new AppError('brief_generation_failed', GENERATION_FAILED, 502);
     } finally {
       clearTimeout(timer);
@@ -229,6 +230,7 @@ export class BriefService {
     prId: string,
     choice: FeatureModelChoice,
     errClass: string,
+    reason: BriefFailureReason,
     costUsd: number | null,
     inputTokens: number,
     call?: { attempts: number; tokensIn: number; tokensOut: number; model: string },
@@ -244,6 +246,7 @@ export class BriefService {
         tokensOut: call?.tokensOut ?? null,
         costUsd,
         errorClass: errClass,
+        reason,
       },
       'brief: failed',
     );
