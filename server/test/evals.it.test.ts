@@ -195,6 +195,34 @@ d('eval pipeline (Testcontainers pg)', () => {
     await app.close();
   });
 
+  it('AC-38: promote keeps a linked-but-disabled skill linked (and off) instead of deleting it', async () => {
+    const app = await makeApp();
+    const agentId = await newAgent(app, 'Promote skills agent', 'PROMPT ONE');
+    const mk = async (name: string) =>
+      (await app.inject({ method: 'POST', url: '/skills', payload: { name, description: 'd', type: 'custom', body: 'b' } })).json().id as string;
+    const on = await mk('promote-on');
+    const off = await mk('promote-off');
+    await app.inject({
+      method: 'PUT', url: `/agents/${agentId}/skills`,
+      payload: { items: [{ skill_id: on, enabled: true }, { skill_id: off, enabled: false }] },
+    });
+    await app.inject({
+      method: 'POST', url: `/agents/${agentId}/eval-cases`,
+      payload: { name: 'c', diff: DIFF, kind: 'must_find', file: 'src/a.ts', start_line: 2, end_line: 2 },
+    });
+    const run = (await app.inject({ method: 'POST', url: `/agents/${agentId}/eval-runs`, payload: {} })).json().id as string;
+    await waitDone(app, run);
+    await app.inject({ method: 'PUT', url: `/agents/${agentId}`, payload: { system_prompt: 'PROMPT TWO' } });
+
+    expect((await app.inject({ method: 'POST', url: `/eval-runs/${run}/promote` })).statusCode).toBe(200);
+    const links = (await app.inject({ method: 'GET', url: `/agents/${agentId}/skills` })).json() as {
+      skill_id: string; enabled: boolean;
+    }[];
+    // The measured (effective) skill stays on; the disabled one is still linked, still off.
+    expect(links.map((l) => [l.skill_id, l.enabled])).toEqual([[on, true], [off, false]]);
+    await app.close();
+  });
+
   it('AC-16: runs left running by a dead process are failed on the next boot', async () => {
     const app = await makeApp();
     const agentId = await newAgent(app, 'Orphan agent');

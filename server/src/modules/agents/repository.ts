@@ -225,11 +225,27 @@ export class AgentsRepository {
         })
         .where(eq(t.agents.id, agentId));
 
+      // The snapshot holds only the EFFECTIVE skills, so links outside it are kept (not deleted):
+      // a globally enabled skill outside the snapshot was not part of the measured config and is
+      // switched off for this agent; a globally disabled one never reached the prompt, so its
+      // per-agent switch is left as it was.
+      const previous = await tx
+        .select({ skillId: t.agentSkills.skillId, enabled: t.agentSkills.enabled, skillEnabled: t.skills.enabled })
+        .from(t.agentSkills)
+        .innerJoin(t.skills, eq(t.agentSkills.skillId, t.skills.id))
+        .where(eq(t.agentSkills.agentId, agentId))
+        .orderBy(asc(t.agentSkills.order));
+      const wantedSet = new Set(skillIds);
+      const kept = previous
+        .filter((l) => !wantedSet.has(l.skillId))
+        .map((l) => ({ skillId: l.skillId, enabled: l.skillEnabled ? false : l.enabled }));
+      const links = [...skillIds.map((skillId) => ({ skillId, enabled: true })), ...kept];
+
       await tx.delete(t.agentSkills).where(eq(t.agentSkills.agentId, agentId));
-      if (skillIds.length > 0) {
+      if (links.length > 0) {
         await tx
           .insert(t.agentSkills)
-          .values(skillIds.map((skillId, order) => ({ agentId, skillId, order, enabled: true })));
+          .values(links.map((l, order) => ({ agentId, skillId: l.skillId, order, enabled: l.enabled })));
       }
 
       await tx
