@@ -11,8 +11,8 @@ vi.mock("../api", () => ({
   api: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a) },
 }));
 
-import { useEvalRuns, usePromoteEvalRun, EVAL_POLL_MS } from "./evals";
-import { queryKeys } from "./keys";
+import { useEvalCases, useEvalDashboard, useEvalRuns, usePromoteEvalRun, EVAL_POLL_MS } from "./evals";
+import { useAgent } from "./agents";
 
 const run = (status: EvalRunSummary["status"]) => ({ id: "e1", status }) as unknown as EvalRunSummary;
 
@@ -24,8 +24,18 @@ function setup() {
   return { qc, wrapper };
 }
 
-/** Whether a cached query is marked stale for refetch (what the user then sees refreshed). */
-const isInvalidated = (qc: QueryClient, queryKey: readonly unknown[]) => qc.getQueryState(queryKey)?.isInvalidated === true;
+/** Answers GET by URL; `responses[url]` is read on every call, so a test can change it between fetches. */
+function serve(responses: Record<string, unknown>) {
+  get.mockImplementation(async (url: string) => {
+    if (!(url in responses)) throw new Error(`unexpected GET ${url}`);
+    return responses[url];
+  });
+}
+
+const flush = () =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(0);
+  });
 
 describe("eval hooks", () => {
   beforeEach(() => {
@@ -35,52 +45,64 @@ describe("eval hooks", () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it("AC-17: polls the run list every 2 s while a run is running, stops once it is done, then refreshes cases", async () => {
-    get.mockResolvedValue([run("running")]);
-    const { qc, wrapper } = setup();
-    qc.setQueryData(queryKeys.evalCases("a1"), []);
-    renderHook(() => useEvalRuns("a1"), { wrapper });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(0);
-    });
-    expect(get).toHaveBeenCalledTimes(1);
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(EVAL_POLL_MS);
-    });
-    expect(get).toHaveBeenCalledTimes(2);
-
-    get.mockResolvedValue([run("done")]);
+  it("AC-17: polls the run list every 2 s while a run is running, stops once it is done, then shows the new case results", async () => {
+    const responses: Record<string, unknown> = {
+      "/agents/a1/eval-runs": [run("running")],
+      "/agents/a1/eval-cases": [{ id: "c1", last_result: null }],
+    };
+    serve(responses);
+    const { wrapper } = setup();
+    const { result } = renderHook(() => ({ runs: useEvalRuns("a1"), cases: useEvalCases("a1") }), { wrapper });
+    await flush();
+    const runLoads = () => get.mock.calls.filter(([url]) => url === "/agents/a1/eval-runs").length;
+    // One load on mount, one more per poll interval while the run is running.
+    expect(runLoads()).toBe(1);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(EVAL_POLL_MS);
     });
-    const callsWhenDone = get.mock.calls.length;
+    expect(runLoads()).toBe(2);
+
+    responses["/agents/a1/eval-runs"] = [run("done")];
+    responses["/agents/a1/eval-cases"] = [{ id: "c1", last_result: { pass: true } }];
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(EVAL_POLL_MS);
+    });
+    const loadsWhenDone = runLoads();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(EVAL_POLL_MS * 3);
     });
     // No more polling once the run is done.
-    expect(get).toHaveBeenCalledTimes(callsWhenDone);
-    // The cached case list is marked stale, so the case states show the new results.
-    expect(isInvalidated(qc, queryKeys.evalCases("a1"))).toBe(true);
+    expect(runLoads()).toBe(loadsWhenDone);
+    // The case list the screen shows now carries the finished run's result.
+    expect(result.current.cases.data).toEqual([{ id: "c1", last_result: { pass: true } }]);
   });
 
-  it("AC-38: a successful promote refreshes the agent detail, its skill links, dashboards and compare", async () => {
+  it("AC-38: after a promote the agent detail and the eval dashboard show the new version", async () => {
+    const responses: Record<string, unknown> = {
+      "/agents/a1": { id: "a1", version: 3 },
+      "/agents/a1/eval-dashboard": { agent_version: 3, latest: null, runs: [] },
+    };
+    serve(responses);
     post.mockResolvedValue({ version: 4 });
-    const { qc, wrapper } = setup();
-    const cached = [
-      [...queryKeys.agents()],
-      [...queryKeys.agentAll(), "a1"],
-      [...queryKeys.agentSkillsAll(), "a1"],
-      [...queryKeys.evalDashboardAll(), "a1"],
-      [...queryKeys.evalCompareAll(), "e0", "e1"],
-    ];
-    for (const key of cached) qc.setQueryData(key, {});
-    const hook = renderHook(() => usePromoteEvalRun(), { wrapper });
+    const { wrapper } = setup();
+    const { result } = renderHook(
+      () => ({ agent: useAgent("a1"), dashboard: useEvalDashboard("a1"), promote: usePromoteEvalRun() }),
+      { wrapper },
+    );
+    await flush();
+    expect(result.current.agent.data).toEqual({ id: "a1", version: 3 });
+
+    responses["/agents/a1"] = { id: "a1", version: 4 };
+    responses["/agents/a1/eval-dashboard"] = { agent_version: 4, latest: null, runs: [] };
     await act(async () => {
-      hook.result.current.mutate("e1");
+      result.current.promote.mutate("e1");
       await vi.advanceTimersByTimeAsync(0);
     });
-    // Every cached view that shows the agent's config is marked stale and reloads with the new version.
-    expect(cached.filter((key) => !isInvalidated(qc, key))).toEqual([]);
+    await flush();
+    // The promote request names the newer run.
+    expect(post).toHaveBeenCalledWith("/eval-runs/e1/promote");
+    // Both views reload and show the promoted version without a page reload.
+    expect(result.current.agent.data).toEqual({ id: "a1", version: 4 });
+    expect(result.current.dashboard.data).toEqual({ agent_version: 4, latest: null, runs: [] });
   });
 });

@@ -5,6 +5,7 @@ export const s = {
   table: { width: "100%", borderCollapse: "collapse", fontSize: 13 } satisfies CSSProperties,
   th: { textAlign: "left", padding: "6px 10px", color: "var(--text-muted)", fontWeight: 500, borderBottom: "1px solid var(--border)" } satisfies CSSProperties,
   td: { padding: "6px 10px", borderBottom: "1px solid var(--border)" } satisfies CSSProperties,
+  rowHeader: { padding: "6px 10px", borderBottom: "1px solid var(--border)", textAlign: "left", fontWeight: 500 } satisfies CSSProperties,
   heading: { fontSize: 13, fontWeight: 600, margin: 0 } satisfies CSSProperties,
   diff: {
     maxHeight: 240,

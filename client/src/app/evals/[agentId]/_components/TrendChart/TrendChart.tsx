@@ -8,7 +8,7 @@ import { useTranslations } from "next-intl";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { EvalDatasetWarning, EvalTrendPoint } from "@devdigest/shared";
 import { formatCost } from "@/components/run-cost";
-import { DatasetWarning } from "@/components/evals/DatasetWarning";
+import { DatasetWarning } from "../DatasetWarning";
 import { EVAL_NA, formatRatio } from "@/lib/eval-format";
 import { byOldest, toChartRows } from "./helpers";
 import { s } from "./styles";

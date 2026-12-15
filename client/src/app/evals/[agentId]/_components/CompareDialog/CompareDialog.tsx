@@ -7,7 +7,7 @@ import { useTranslations } from "next-intl";
 import { Button, ErrorState, Modal, Skeleton } from "@devdigest/ui";
 import { ApiError } from "@/lib/api-error";
 import { useEvalCompare, usePromoteEvalRun } from "@/lib/hooks/evals";
-import { DatasetWarning } from "@/components/evals/DatasetWarning";
+import { DatasetWarning } from "../DatasetWarning";
 import { comparisonRows, lineDiff } from "./helpers";
 import { s } from "./styles";
 
@@ -41,7 +41,7 @@ export function CompareDialog({ olderId, newerId, onClose }: { olderId: string; 
   const promoteError =
     promote.error instanceof ApiError ? promote.error.message : promote.error ? t("promoteError") : null;
 
-  const rows = React.useMemo(() => (data ? comparisonRows(data) : []), [data]);
+  const rows = data ? comparisonRows(data) : [];
 
   return (
     <Modal
@@ -90,7 +90,7 @@ export function CompareDialog({ olderId, newerId, onClose }: { olderId: string; 
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.key}>
-                    <th scope="row" style={{ ...s.td, textAlign: "left", fontWeight: 500 }}>{t(`metrics.${r.key}`)}</th>
+                    <th scope="row" style={s.rowHeader}>{t(`metrics.${r.key}`)}</th>
                     <td style={s.td}>{r.a}</td>
                     <td style={s.td}>{r.b}</td>
                     <td style={s.td}>{r.d}</td>

@@ -63,8 +63,8 @@ describe("EvalsTab", () => {
     expect(cards.getByText("+5 pts")).toBeInTheDocument();
     expect(cards.getByText("−10 pts")).toBeInTheDocument();
 
-    const states = ["pass", "fail", "never run", "draft"].map((x) => screen.getByText(x));
-    expect(states).toHaveLength(4);
+    // Every case state is shown on its row.
+    for (const state of ["pass", "fail", "never run", "draft"]) expect(screen.getByText(state)).toBeInTheDocument();
     expect(screen.getByText(/expected 1 finding · got 2 · WARNING · bug/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Confirm case unconfirmed" })).toBeInTheDocument();
 

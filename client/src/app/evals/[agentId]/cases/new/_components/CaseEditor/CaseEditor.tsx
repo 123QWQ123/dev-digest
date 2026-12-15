@@ -9,7 +9,16 @@ import { Button, TextInput } from "@devdigest/ui";
 import type { EvalCaseFieldErrors, EvalCaseKind } from "@devdigest/shared";
 import { ApiError } from "@/lib/api-error";
 import { useCreateEvalCase } from "@/lib/hooks/evals";
-import { FIELD_ELEMENT, FIELD_ORDER, fieldErrorsOf, parseDiffPaths } from "./helpers";
+import {
+  FIELD_ELEMENT,
+  FIELD_ORDER,
+  INITIAL_CASE_EDITOR,
+  caseCreateBody,
+  caseEditorReducer,
+  fieldErrorsOf,
+  parseDiffPaths,
+  type CaseFormValues,
+} from "./helpers";
 import { s } from "./styles";
 
 const KINDS: readonly EvalCaseKind[] = ["must_find", "must_not_flag"];
@@ -25,16 +34,9 @@ export function CaseEditor({
 }) {
   const t = useTranslations("eval.caseForm");
   const create = useCreateEvalCase(agentId);
-  const [name, setName] = React.useState("");
-  const [diff, setDiff] = React.useState("");
-  const [kind, setKind] = React.useState<EvalCaseKind>("must_find");
-  const [file, setFile] = React.useState("");
-  const [start, setStart] = React.useState("1");
-  const [end, setEnd] = React.useState("1");
-  const [notes, setNotes] = React.useState("");
-  const [errors, setErrors] = React.useState<EvalCaseFieldErrors>({});
-  const [attempt, setAttempt] = React.useState(0);
-  const paths = React.useMemo(() => parseDiffPaths(diff), [diff]);
+  const [{ values: v, errors, attempt }, dispatch] = React.useReducer(caseEditorReducer, INITIAL_CASE_EDITOR);
+  const edit = (values: Partial<CaseFormValues>) => dispatch({ type: "edit", values });
+  const paths = React.useMemo(() => parseDiffPaths(v.diff), [v.diff]);
 
   React.useEffect(() => {
     // Focus moves only after a failed submit, to the first invalid field (ux-states-a11y).
@@ -44,27 +46,15 @@ export function CaseEditor({
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    setErrors({});
-    create.mutate(
-      {
-        name,
-        diff,
-        kind,
-        file,
-        start_line: Number(start),
-        end_line: Number(end),
-        notes: notes.trim() === "" ? null : notes,
-      },
-      {
+    dispatch({ type: "submit" });
+    create.mutate(caseCreateBody(v), {
         onSuccess: onSaved,
         onError: (err) => {
           if (err instanceof ApiError && err.status === 400) {
-            setErrors(fieldErrorsOf(err.details));
-            setAttempt((n) => n + 1);
+            dispatch({ type: "rejected", errors: fieldErrorsOf(err.details) });
           }
         },
-      },
-    );
+      });
   };
 
   const generic =
@@ -79,7 +69,7 @@ export function CaseEditor({
     <form style={s.form} onSubmit={submit} noValidate>
       <div>
         <label htmlFor="case-name" style={s.label}>{t("name")}</label>
-        <TextInput id="case-name" value={name} onChange={setName} {...described("name")} />
+        <TextInput id="case-name" value={v.name} onChange={(name) => edit({ name })} {...described("name")} />
         <FieldError field="name" message={errors.name} />
       </div>
       <div>
@@ -88,8 +78,8 @@ export function CaseEditor({
           id="case-diff"
           className="mono"
           style={s.textarea}
-          value={diff}
-          onChange={(e) => setDiff(e.target.value)}
+          value={v.diff}
+          onChange={(e) => edit({ diff: e.target.value })}
           {...described("diff")}
         />
         <FieldError field="diff" message={errors.diff} />
@@ -97,7 +87,7 @@ export function CaseEditor({
       <div style={s.row}>
         <div>
           <label htmlFor="case-kind" style={s.label}>{t("kind")}</label>
-          <select id="case-kind" style={s.select} value={kind} onChange={(e) => setKind(e.target.value as EvalCaseKind)}>
+          <select id="case-kind" style={s.select} value={v.kind} onChange={(e) => edit({ kind: e.target.value as EvalCaseKind })}>
             {KINDS.map((k) => (
               <option key={k} value={k}>
                 {t(`kinds.${k}`)}
@@ -107,7 +97,7 @@ export function CaseEditor({
         </div>
         <div style={{ flex: 1, minWidth: 220 }}>
           <label htmlFor="case-file" style={s.label}>{t("file")}</label>
-          <TextInput id="case-file" mono value={file} onChange={setFile} list="case-file-paths" {...described("file")} />
+          <TextInput id="case-file" mono value={v.file} onChange={(file) => edit({ file })} list="case-file-paths" {...described("file")} />
           <datalist id="case-file-paths">
             {paths.map((p) => (
               <option key={p} value={p} />
@@ -120,17 +110,17 @@ export function CaseEditor({
       <div style={s.row}>
         <div>
           <label htmlFor="case-start" style={s.label}>{t("startLine")}</label>
-          <TextInput id="case-start" type="number" min={1} value={start} onChange={setStart} {...described("lines")} />
+          <TextInput id="case-start" type="number" min={1} value={v.start} onChange={(start) => edit({ start })} {...described("lines")} />
         </div>
         <div>
           <label htmlFor="case-end" style={s.label}>{t("endLine")}</label>
-          <TextInput id="case-end" type="number" min={1} value={end} onChange={setEnd} {...described("lines")} />
+          <TextInput id="case-end" type="number" min={1} value={v.end} onChange={(end) => edit({ end })} {...described("lines")} />
         </div>
       </div>
       <FieldError field="lines" message={errors.lines} />
       <div>
         <label htmlFor="case-notes" style={s.label}>{t("notes")}</label>
-        <TextInput id="case-notes" value={notes} onChange={setNotes} />
+        <TextInput id="case-notes" value={v.notes} onChange={(notes) => edit({ notes })} />
       </div>
       {generic && (
         <div role="alert" style={s.error}>
