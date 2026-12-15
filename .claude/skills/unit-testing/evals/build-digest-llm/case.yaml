@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: build-digest-llm
+expected_outcome: |
+  A passing digest.test.ts that uses a hand-written fake TextProvider, fixes the clock so generatedAt is asserted exactly, covers the empty case (provider not called), counts, severity ordering in the prompt and trimming of the summary, uses no snapshots, and has a behaviour comment before each assertion.
+context:
+  scaffold_script: place-files.sh

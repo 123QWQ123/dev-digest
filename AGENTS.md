@@ -21,6 +21,7 @@ Node ≥22 · TypeScript · Zod 3 · Postgres 16 + pgvector (the only thing in D
 | reviewer-core/ | diff → prompt → LLM → grounded findings |
 | e2e/ | deterministic browser flows |
 | mcp-server/ | devdigest MCP (stdio) — thin wrapper over the local API for Claude Code |
+| evals/ | harness evals (pnpm): skills, subagents, workflow tier (CLAUDE.md); CI: .github/workflows/evals.yml |
 | scripts/ | dev.sh (full stack), e2e.sh (hermetic e2e), agent-check.sh (compact package checks) |
 | docs/agent-prompts/ | built-in agent system prompts |
 | specs/ | SDD feature specs (spec-creator → approved → implementation-planner) |
@@ -30,6 +31,10 @@ Node ≥22 · TypeScript · Zod 3 · Postgres 16 + pgvector (the only thing in D
 - Per package: `typecheck` · `test` (pnpm in server/client, npm in reviewer-core/e2e/mcp-server)
 - Compact checks for agents: `./scripts/agent-check.sh <pkg> [check|full|test|typecheck|lint|arch]`
   (one line per green step; server unit lane without Docker; `test related <files>`, `test -t "AC-n"`)
+- Harness evals (`cd evals`): `pnpm eval:quality` (no model) · `pnpm eval:skills|eval:agents|eval:workflow` ·
+  one suite `pnpm vitest run skills/<name>` / `agents/<name>` · measure an edit:
+  `pnpm eval:repeat <suite> -n 5 --label baseline` → edit → `--label candidate` → `pnpm eval:delta baseline candidate`
+- Product eval pipeline (no model): `cd server && pnpm verify:l06`
 
 ## Cross-package gotchas
 - `@devdigest/shared` is COPIED: server/src/vendor/shared (canonical) AND client/src/vendor/shared
@@ -42,6 +47,12 @@ Node ≥22 · TypeScript · Zod 3 · Postgres 16 + pgvector (the only thing in D
 - DB schema already holds tables for the whole roadmap; empty tables are intentional.
 - API has no auth by design (local-only). Never expose it beyond 127.0.0.1.
 - Never `docker compose down -v` — deletes the dev DB volume with all imported data.
+
+## Harness evals rule
+Changed `.claude/skills/<name>/**` → run `evals/skills/<name>`; changed `.claude/agents/<name>.md` → run
+`evals/agents/<name>`; changed `CLAUDE.md` (a symlink: edits land in `AGENTS.md`) → run `pnpm eval:workflow`. Run them before pushing and say the result;
+for a prompt/rule edit you want to measure, use the repeat → delta loop. No `*.eval.ts` for that artifact → say so
+(CI prints `SKIP <name> (no evals)`). CI (`evals.yml`) runs the same mapping on every PR (OpenRouter, Haiku 5.5).
 
 ## Use when
 - Stack, roadmap, system architecture, how to run → read `README.md`

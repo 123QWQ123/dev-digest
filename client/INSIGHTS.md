@@ -25,6 +25,7 @@
 - 2026-12-03 · Review results were only refreshed by `FindingsTab`'s `RunStatus onDone`, so any other tab showing findings went stale after a run. The page now calls `useInvalidateOnRunsSettled(prId, liveRunIds.length)` (live count → 0 invalidates reviews + smart-diff); reuse it, don't add per-tab refetches (`src/lib/hooks/reviews.ts:274`)
 - 2026-12-07 · `useBlastResync` needs the baseline `updatedAt` before the click: render the resync UI only inside the resyncable branch so `useRepoIntelStatus` is already mounted and loaded (`src/lib/hooks/blast.ts`)
 - 2026-12-10 · The stored `## Project context` block is grouped by type (`### specs|docs|insights`, reviewer-core `renderProjectContext`), so its document order ≠ `project_context` entries / `specs_read` order. The trace matches texts to entries by label (`projectContextLabel` mirrors `wrapUntrusted`'s `["<>&\r\n]` → `_`), never by index; changing the label sanitizer in reviewer-core means changing it here too (`src/app/repos/[repoId]/pulls/[number]/_components/RunTraceDrawer/helpers.ts`)
+- 2026-12-15 · `lib/` may not import `components/` (`fe-lib-not-to-components`): a formatter that needs `components/run-cost` `formatCost` (e.g. `caseCheckLine`) lives in `components/<area>/*-helpers.ts`, not `lib/*-format.ts`; shared eval UI sits in `src/components/evals/*` once a second route (agent + skill) uses it (`src/components/evals/case-helpers.ts`)
 
 ## Tool & Library Notes
 - 2026-11-24 · jest-dom `toHaveTextContent` normalizes whitespace, so it fails on strings with a narrow no-break space (`\u202F`, used as the thousands separator by `formatTokenCount`) — assert `el.textContent` with `toBe` instead (`src/app/repos/[repoId]/pulls/[number]/_components/RunHistory/RunHistory.test.tsx:81`)
@@ -46,6 +47,8 @@
 - 2026-12-11 · Supersedes 2026-12-09 (vendor `Checkbox`) for on/off rows: the vendor `Toggle` takes `ariaLabel` and renders `role="switch"` + `aria-checked`, so `getByRole("switch", { name })` works in RTL and `toHaveAttribute("aria-checked", …)` checks it. The Context tab rows use it (`src/components/project-context/ContextAttachTab/_components/AttachRow/AttachRow.tsx`, `src/vendor/ui/primitives/Toggle.tsx`)
 
 - 2026-12-11 · client has no prettier config, but its code is written at width 120: a bare `npx prettier --write` (default 80) rewraps untouched lines and bloats the diff (here ~700 noise lines that pr-self-review had to re-review). If you format, use `npx prettier --print-width 120 --object-wrap collapse <files>`, and only on files you changed (`client/package.json` has no format script)
+- 2026-12-15 · The vendor `Toggle` is a `<button>` without `type`: inside a `<form>` a click submits it. Wrap it in `<span onClick={e => e.preventDefault()}>` or keep it outside the form (`src/components/evals/CaseEditor/CaseEditor.tsx`, `src/vendor/ui/primitives/Toggle.tsx`)
+- 2026-12-15 · `ApiError` constructor is `(message, status, code?, details?)`; swapped arguments give a silent empty alert in tests (`src/lib/api-error.ts:9`)
 
 ## Recurring Errors & Fixes
 - 2026-11-25 · `MISSING_MESSAGE: Could not resolve prReview.x` right after adding a key to `messages/en/*.json` while `next dev` runs — not a code bug: `loadMessages` reads the JSON with `readFileSync`, outside the webpack graph, so HMR hot-swaps the component but the open tab keeps the old messages. Fix: full page reload; confirm with `curl -s 127.0.0.1:3000/ | grep <key>` (`src/i18n/request.ts:16`)
@@ -55,6 +58,7 @@
 
 - 2026-11-25 · React warning "Updating a style property during rerender (borderColor) when a conflicting property is set (borderLeftColor)" — `borderColor` and `borderWidth` are shorthands too (all 4 sides), not just `border`. Fix: per-side longhands (`borderTopColor`… `borderLeftColor`) whenever one side differs and a value toggles on rerender (`src/app/repos/[repoId]/pulls/[number]/_components/FindingCard/styles.ts:5`)
 - 2026-11-27 · `import { SomeValue } from "@devdigest/shared"` passes `tsc` and vitest but breaks the Next page at runtime with `Module not found: Can't resolve './contracts/findings.js'` (webpack can't map the barrel's `.js` re-exports to `.ts`). Client code may only `import type` from shared — mirror values locally (zod schemas, limits) like `lib/feature-models.ts`. Once hit, a running `next dev` keeps the failed resolve cached (touching files doesn't help) — restart it (`src/app/skills/_components/SkillsView/constants.ts:24`)
+- 2026-12-15 · Several always-mounted `role="status"` regions in one list make the tab's `getByRole("status")` tests ambiguous — per-row announcements use `aria-live="polite"` on a plain span (`src/components/evals/RunCaseControl/RunCaseControl.tsx:47`). A "polling stops after settle" test must advance one extra interval before the baseline read count, because settle-invalidation adds one refetch (`src/lib/hooks/evals.test.tsx`)
 
 ## Session Notes
 - 2026-11-24 · M1 run cost badge: shared `RunCostBadge`/`formatCost` in `src/components/run-cost/` used by the PR list, run timeline, and trace drawer
@@ -69,5 +73,6 @@
 - 2026-12-09 · SPEC-01 Project Context: `/repos/[repoId]/context` catalog (+ token-total footer), Context tabs in agent/skill editors (`components/project-context/`), Settings → Review budget, trace section "Project context — attached specs"
 - 2026-12-10 · SPEC-04 PR Brief: Overview PR Brief section (banner on `VerdictBanner` slots, Risk areas, Review focus), `usePrBrief`/`useGenerateBrief` (409 → poll, never resend), Files changed deep link `?file=&line=` matched against `pr.files`
 - 2026-12-11 · Project Context aligned with the L05 lab video: Edit tab saves to the local clone (`useSaveContextFile`), no token cap (Settings "Review" removed, soft >20k notice), Context tab rows are switches with `#n` and a full-width filter
+- 2026-12-15 · SPEC-06 G + SPEC-07 UI: Run on case rows/Case Editor/dialog, skill Evals tab + case page, owner select in "Turn into eval case", Skills section on the Eval Dashboard; eval UI promoted to `components/evals/*`
 
 ## Open Questions

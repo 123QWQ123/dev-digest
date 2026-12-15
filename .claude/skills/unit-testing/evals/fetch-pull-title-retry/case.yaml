@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: fetch-pull-title-retry
+expected_outcome: |
+  A passing pull-title.test.ts that stubs global fetch (no network), covers success, 404 -> PullNotFoundError, retry on 5xx with backoff driven by fake timers, giving up after the retries and no retry on 4xx; stubs and timers are restored in afterEach; each assertion has a behaviour comment.
+context:
+  scaffold_script: place-files.sh

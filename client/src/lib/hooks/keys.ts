@@ -21,6 +21,8 @@ export const queryKeys = {
   contextAttachmentsAll: (repoId: Id) => ["context-attachments", repoId] as const,
   agents: () => ["agents"] as const,
   agent: (id: Id) => ["agent", id] as const,
+  /** Prefix matching every agent detail (Promote only knows the run id). */
+  agentAll: () => ["agent"] as const,
   agentSkills: (agentId: Id) => ["agent-skills", agentId] as const,
   /** Prefix matching every agent's link set (a skill edit changes all of them). */
   agentSkillsAll: () => ["agent-skills"] as const,
@@ -48,4 +50,23 @@ export const queryKeys = {
   prSmartDiff: (prId: Id) => ["pr-smart-diff", prId] as const,
   prComments: (prId: Id) => ["pr-comments", prId] as const,
   runTrace: (runId: Id) => ["run-trace", runId] as const,
+  evalCases: (agentId: Id) => ["eval-cases", agentId] as const,
+  /** Prefix matching every agent's cases (case edit/delete only know the case id). */
+  evalCasesAll: () => ["eval-cases"] as const,
+  /** Under the `eval-cases` prefix so every case invalidation also covers skill cases. */
+  skillEvalCases: (skillId: Id) => ["eval-cases", "skill", skillId] as const,
+  evalCase: (caseId: Id) => ["eval-case", caseId] as const,
+  /** Prefix matching every single-case read (a settled check refreshes them all). */
+  evalCaseAll: () => ["eval-case"] as const,
+  evalCasePreview: (findingId: Id) => ["eval-case-preview", findingId] as const,
+  evalRuns: (agentId: Id) => ["eval-runs", agentId] as const,
+  evalRunsAll: () => ["eval-runs"] as const,
+  evalRun: (runId: Id) => ["eval-run", runId] as const,
+  evalDashboard: (agentId: Id) => ["eval-dashboard", agentId] as const,
+  evalDashboardAll: () => ["eval-dashboard"] as const,
+  /** Under the `eval-dashboard` prefix so run/case invalidations also cover the skill dashboard. */
+  skillEvalDashboard: (skillId: Id) => ["eval-dashboard", "skill", skillId] as const,
+  evalOverview: () => ["eval-overview"] as const,
+  evalCompare: (a: Id, b: Id) => ["eval-compare", a, b] as const,
+  evalCompareAll: () => ["eval-compare"] as const,
 };

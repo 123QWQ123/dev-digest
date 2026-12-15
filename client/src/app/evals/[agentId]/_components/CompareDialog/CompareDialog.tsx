@@ -1,0 +1,118 @@
+/* CompareDialog — two eval runs side by side with deltas, prompt diff and Promote (SPEC-06 AC-35, 37..39).
+   Esc closes it and focus returns to the control that opened it. */
+"use client";
+
+import React from "react";
+import { useTranslations } from "next-intl";
+import { Button, ErrorState, Modal, Skeleton } from "@devdigest/ui";
+import { useEvalCompare, usePromoteEvalRun } from "@/lib/hooks/evals";
+import { DatasetWarning } from "@/components/evals/DatasetWarning";
+import { DIFF_PREFIX, comparisonRows, errorText, lineDiff } from "./helpers";
+import { s } from "./styles";
+
+/** `olderId` = run a, `newerId` = run b (the one Promote applies). */
+export function CompareDialog({ olderId, newerId, onClose }: { olderId: string; newerId: string; onClose: () => void }) {
+  const t = useTranslations("eval.compare");
+  const compare = useEvalCompare(olderId, newerId);
+  const promote = usePromoteEvalRun();
+  const bodyRef = React.useRef<HTMLDivElement>(null);
+  // The listener lives for the whole dialog; it calls the latest onClose without re-subscribing.
+  const onCloseRef = React.useRef(onClose);
+  React.useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  React.useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    bodyRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onCloseRef.current();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      opener?.focus?.();
+    };
+  }, []);
+
+  const data = compare.data;
+  const diff = React.useMemo(() => (data ? lineDiff(data.prompt_a, data.prompt_b) : []), [data]);
+  const promoteError = errorText(promote.error, t("promoteError"));
+
+  const rows = data ? comparisonRows(data) : [];
+
+  return (
+    <Modal
+      width={760}
+      title={t("title")}
+      onClose={onClose}
+      footer={
+        <div style={s.footer}>
+          {data && !data.promotable && (
+            <span style={s.hint}>
+              {data.promote_hint ? t("notPromotable", { hint: data.promote_hint }) : t("notPromotableNoHint")}
+            </span>
+          )}
+          {promote.isSuccess && <span role="status">{t("promoted", { version: promote.data.version })}</span>}
+          {promoteError && (
+            <span role="alert" style={s.error}>
+              {promoteError}
+            </span>
+          )}
+          <Button
+            kind="primary"
+            disabled={!data?.promotable || promote.isPending || promote.isSuccess}
+            loading={promote.isPending}
+            onClick={() => promote.mutate(newerId)}
+          >
+            {promote.isPending ? t("promoting") : t("promote")}
+          </Button>
+        </div>
+      }
+    >
+      <div ref={bodyRef} tabIndex={-1} style={s.body}>
+        {compare.isLoading && <Skeleton height={160} />}
+        {compare.isError && <ErrorState title={t("loadError")} onRetry={() => void compare.refetch()} />}
+        {data && (
+          <>
+            <DatasetWarning warning={data.dataset_warning} />
+            <table style={s.table}>
+              <thead>
+                <tr>
+                  <th scope="col" style={s.th}>{t("metric")}</th>
+                  <th scope="col" style={s.th}>{t("runA")}</th>
+                  <th scope="col" style={s.th}>{t("runB")}</th>
+                  <th scope="col" style={s.th}>{t("delta")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.key}>
+                    <th scope="row" style={s.rowHeader}>{t(`metrics.${r.key}`)}</th>
+                    <td style={s.td}>{r.a}</td>
+                    <td style={s.td}>{r.b}</td>
+                    <td style={s.td}>{r.d}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <h3 style={s.heading}>{t("promptHeading")}</h3>
+            {data.prompt_a === data.prompt_b ? (
+              <div>{t("promptSame")}</div>
+            ) : (
+              <pre style={s.diff} className="mono" tabIndex={0} aria-label={t("promptHeading")}>
+                {diff.map((l, i) => (
+                  <div key={i} style={s.line(l.type)}>
+                    {DIFF_PREFIX[l.type]}
+                    {l.text}
+                    {l.type !== "same" && <span className="sr-only"> ({l.type === "add" ? t("added") : t("removed")})</span>}
+                  </div>
+                ))}
+              </pre>
+            )}
+          </>
+        )}
+      </div>
+    </Modal>
+  );
+}

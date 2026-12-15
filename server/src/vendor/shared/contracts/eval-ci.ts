@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { Verdict, Finding } from './findings.js';
-import { EvalRun, EvalOwnerKind, Conformance, Provider, CiFailOn, ReviewStrategy } from './knowledge.js';
+import { Verdict, Finding, Severity, FindingCategory } from './findings.js';
+import { EvalOwnerKind, Conformance, Provider, CiFailOn, ReviewStrategy } from './knowledge.js';
 
 /**
  * A4 — Eval / CI / Compose / Conformance API contracts (L06).
@@ -13,80 +13,357 @@ import { EvalRun, EvalOwnerKind, Conformance, Provider, CiFailOn, ReviewStrategy
  */
 
 // ===========================================================================
-// Eval — case input + persisted run record + dashboard
+// Eval (L06) — regression set per agent, runs, metrics, dashboards
 // ===========================================================================
 
-/** Create/update payload for an eval case (id + owner resolved by the route). */
-export const EvalCaseInput = z.object({
+export const EvalCaseKind = z.enum(['must_find', 'must_not_flag']);
+export type EvalCaseKind = z.infer<typeof EvalCaseKind>;
+
+export const EvalCaseStatus = z.enum(['draft', 'confirmed']);
+export type EvalCaseStatus = z.infer<typeof EvalCaseStatus>;
+
+export const EvalRunStatus = z.enum(['running', 'done', 'failed']);
+export type EvalRunStatus = z.infer<typeof EvalRunStatus>;
+
+/** Hard limits for pasted input (Case Editor). */
+export const EVAL_DIFF_MAX_CHARS = 500_000;
+export const EVAL_NAME_MAX_CHARS = 200;
+export const EVAL_TRIALS_MAX = 5;
+
+/** Metric value where `null` means "n/a" (undefined denominator), never 0. */
+const Ratio = z.number().min(0).max(1).nullable();
+
+/** How a case did in the latest done run (shown in the case list). */
+export const EvalCaseLastResult = z.object({
+  /** `run`: rolled up from the latest done eval run; `check`: a single-case run (S6 section G). */
+  source: z.enum(['run', 'check']),
+  /** The eval run the result comes from; null for a single-case check (it is not a run, D9). */
+  run_id: z.string().nullable(),
+  pass: z.boolean(),
+  /** must_find: a grounded finding overlapped the expected range. */
+  found: z.boolean().nullable(),
+  /** must_not_flag: a grounded finding overlapped the forbidden range. */
+  violated: z.boolean().nullable(),
+  /** Grounded findings returned for this case (last trial). */
+  got_findings: z.number().int(),
+  /** AC-14: the case had no repo, so it was reviewed with prompt + skills + diff only. */
+  no_repo_context: z.boolean(),
+  error: z.string().nullable(),
+  /** Single-case checks only; null for a result rolled up from a run. */
+  duration_ms: z.number().int().nullable(),
+  /** Single-case checks only; null = the provider reported no cost (or a run result). */
+  cost_usd: z.number().nullable(),
+  /** When the run / check started — the "newer wins" and "edited after" rules compare it. */
+  started_at: z.string(),
+});
+export type EvalCaseLastResult = z.infer<typeof EvalCaseLastResult>;
+
+/** A persisted eval case (regression-set member). */
+export const EvalCaseRecord = z.object({
+  id: z.string(),
   owner_kind: EvalOwnerKind,
   owner_id: z.string(),
-  name: z.string().min(1),
-  input_diff: z.string().default(''),
-  input_files: z.unknown().nullish(),
-  input_meta: z.unknown().nullish(),
-  expected_output: z.unknown(),
-  notes: z.string().nullish(),
+  name: z.string(),
+  kind: EvalCaseKind,
+  status: EvalCaseStatus,
+  source_finding_id: z.string().nullable(),
+  pr_id: z.string().nullable(),
+  file: z.string(),
+  start_line: z.number().int(),
+  end_line: z.number().int(),
+  severity: Severity.nullable(),
+  category: FindingCategory.nullable(),
+  title: z.string().nullable(),
+  notes: z.string().nullable(),
+  created_at: z.string(),
+  updated_at: z.string(),
+  last_result: EvalCaseLastResult.nullable(),
+  /** A single-case run of this case is in progress (survives a page reload). */
+  check_running: z.boolean(),
 });
-export type EvalCaseInput = z.infer<typeof EvalCaseInput>;
+export type EvalCaseRecord = z.infer<typeof EvalCaseRecord>;
 
-/** A persisted eval run row (one execution of a case), returned by the API. */
-export const EvalRunRecord = z.object({
+/** `POST /eval-cases/:id/check` — `host_agent_id` is only read for skill cases. */
+export const EvalCaseCheckStart = z.object({ host_agent_id: z.string().uuid().optional() });
+export type EvalCaseCheckStart = z.infer<typeof EvalCaseCheckStart>;
+
+/** Who can own a case made from a finding: the agent that produced it, or a skill of that review. */
+export const EvalOwnerOption = z.object({ kind: EvalOwnerKind, id: z.string(), name: z.string() });
+export type EvalOwnerOption = z.infer<typeof EvalOwnerOption>;
+
+/** Optional body of `POST /findings/:id/eval-case` — the owner choice (S7/AC-6); default = the agent. */
+export const EvalCaseFromFinding = z.object({
+  owner_kind: EvalOwnerKind.default('agent'),
+  owner_id: z.string().uuid().optional(),
+});
+export type EvalCaseFromFinding = z.infer<typeof EvalCaseFromFinding>;
+/** Caller-facing input type — `.default()` fields stay optional (web hooks). */
+export type EvalCaseFromFindingBody = z.input<typeof EvalCaseFromFinding>;
+
+/** The case-to-be shown before "Save case" (nothing is persisted). */
+export const EvalCasePreview = z.object({
+  name: z.string(),
+  kind: EvalCaseKind,
+  status: EvalCaseStatus,
+  file: z.string(),
+  start_line: z.number().int(),
+  end_line: z.number().int(),
+  severity: Severity.nullable(),
+  category: FindingCategory.nullable(),
+  diff_excerpt: z.string(),
+  /** The agent first, then the skills that were in the review's prompt (name order). */
+  owner_options: z.array(EvalOwnerOption),
+});
+export type EvalCasePreview = z.infer<typeof EvalCasePreview>;
+
+/** Case Editor payload (`POST /agents/:id/eval-cases`) — saved as confirmed. */
+export const EvalCaseCreate = z.object({
+  name: z.string().trim().min(1).max(EVAL_NAME_MAX_CHARS),
+  diff: z.string().min(1).max(EVAL_DIFF_MAX_CHARS),
+  kind: EvalCaseKind,
+  file: z.string().trim().min(1).max(1000),
+  start_line: z.number().int().min(1),
+  end_line: z.number().int().min(1),
+  notes: z.string().max(2000).nullish(),
+});
+export type EvalCaseCreate = z.infer<typeof EvalCaseCreate>;
+
+/** Field errors of a rejected Case Editor payload (400 body `fields`). */
+export const EvalCaseFieldErrors = z.object({
+  name: z.string().optional(),
+  diff: z.string().optional(),
+  file: z.string().optional(),
+  lines: z.string().optional(),
+});
+export type EvalCaseFieldErrors = z.infer<typeof EvalCaseFieldErrors>;
+
+/** `PATCH /eval-cases/:id` — edit fields and/or confirm a draft. */
+export const EvalCasePatch = z
+  .object({
+    name: z.string().trim().min(1).max(EVAL_NAME_MAX_CHARS),
+    kind: EvalCaseKind,
+    status: z.literal('confirmed'),
+    file: z.string().trim().min(1).max(1000),
+    start_line: z.number().int().min(1),
+    end_line: z.number().int().min(1),
+    notes: z.string().max(2000).nullable(),
+  })
+  .partial();
+export type EvalCasePatch = z.infer<typeof EvalCasePatch>;
+
+/** `POST /agents/:id/eval-runs` */
+export const EvalRunStart = z.object({
+  trials: z.number().int().min(1).max(EVAL_TRIALS_MAX).default(1),
+});
+export type EvalRunStart = z.infer<typeof EvalRunStart>;
+/** Caller-facing input type — `.default()` fields stay optional (web hooks). */
+export type EvalRunStartBody = z.input<typeof EvalRunStart>;
+
+/** `POST /skills/:id/eval-runs` — the skill runs inside this host agent (S7/AC-7). */
+export const EvalSkillRunStart = EvalRunStart.extend({ host_agent_id: z.string().uuid() });
+export type EvalSkillRunStart = z.infer<typeof EvalSkillRunStart>;
+/** Caller-facing input type — `.default()` fields stay optional (web hooks). */
+export type EvalSkillRunStartBody = z.input<typeof EvalSkillRunStart>;
+
+/** Aggregate metrics of one run (mean over trials; counters averaged). */
+export const EvalMetrics = z.object({
+  recall: Ratio,
+  precision: Ratio,
+  grounding_pass_rate: Ratio,
+  traces_passed: z.number().min(0),
+  traces_total: z.number().int().min(0),
+  unlabeled: z.number().min(0),
+  invalid_citations: z.number().min(0),
+});
+export type EvalMetrics = z.infer<typeof EvalMetrics>;
+
+/** Agent config frozen at run start (what the run actually used). */
+export const EvalConfigSnapshot = z.object({
+  system_prompt: z.string(),
+  provider: Provider,
+  model: z.string(),
+  strategy: ReviewStrategy,
+  repo_intel: z.boolean(),
+  skills: z.array(z.object({ id: z.string(), name: z.string(), body: z.string() })),
+});
+export type EvalConfigSnapshot = z.infer<typeof EvalConfigSnapshot>;
+
+/** One row of run history. Metrics are null while running / failed. */
+export const EvalRunSummary = z.object({
   id: z.string(),
+  /** `agent`: an agent's run; `skill`: a skill run inside a host agent (then `agent_id` is null). */
+  owner_kind: EvalOwnerKind,
+  agent_id: z.string().nullable(),
+  agent_name: z.string().nullable(),
+  /** Skill runs only (null for agent runs, or once the skill was deleted). */
+  skill_id: z.string().nullable(),
+  skill_name: z.string().nullable(),
+  skill_version: z.number().int().nullable(),
+  /** Skill runs only: the host agent as frozen at run start (name / version stay after deleting it). */
+  host_agent_id: z.string().nullable(),
+  host_agent_name: z.string().nullable(),
+  host_agent_version: z.number().int().nullable(),
+  status: EvalRunStatus,
+  error: z.string().nullable(),
+  trials: z.number().int(),
+  agent_version: z.number().int().nullable(),
+  model: z.string().nullable(),
+  provider: Provider.nullable(),
+  dataset_version: z.number().int(),
+  dataset_hash: z.string().nullable(),
+  metrics: EvalMetrics.nullable(),
+  cost_usd: z.number().nullable(),
+  started_at: z.string(),
+  finished_at: z.string().nullable(),
+});
+export type EvalRunSummary = z.infer<typeof EvalRunSummary>;
+
+/** Per case (and trial) result of a run. */
+export const EvalCaseResult = z.object({
   case_id: z.string(),
-  case_name: z.string().nullish(),
-  ran_at: z.string(),
-  actual_output: z.unknown(),
-  pass: z.boolean().nullable(),
+  case_name: z.string(),
+  kind: EvalCaseKind,
+  file: z.string(),
+  start_line: z.number().int(),
+  end_line: z.number().int(),
+  trial: z.number().int(),
+  pass: z.boolean(),
+  found: z.boolean().nullable(),
+  violated: z.boolean().nullable(),
+  actual_findings: z.array(Finding),
+  no_repo_context: z.boolean(),
+  error: z.string().nullable(),
+});
+export type EvalCaseResult = z.infer<typeof EvalCaseResult>;
+
+export const EvalRunDetail = EvalRunSummary.extend({
+  config: EvalConfigSnapshot.nullable(),
+  results: z.array(EvalCaseResult),
+});
+export type EvalRunDetail = z.infer<typeof EvalRunDetail>;
+
+/** Change of one metric vs the previous done run (null = not comparable). */
+export const EvalMetricDeltas = z.object({
   recall: z.number().nullable(),
   precision: z.number().nullable(),
-  citation_accuracy: z.number().nullable(),
-  duration_ms: z.number().int().nullable(),
-  cost_usd: z.number().nullable(),
+  grounding_pass_rate: z.number().nullable(),
 });
-export type EvalRunRecord = z.infer<typeof EvalRunRecord>;
+export type EvalMetricDeltas = z.infer<typeof EvalMetricDeltas>;
 
-/** Result of running a single case: the metrics (EvalRun) + the persisted row id. */
-export const EvalRunResult = z.object({
-  run_id: z.string(),
-  case_id: z.string(),
-  result: EvalRun,
+/** A metric that dropped vs the previous done run (AC-36). */
+export const EvalMetricDrop = z.object({
+  metric: z.enum(['recall', 'precision', 'grounding_pass_rate']),
+  /** Drop size in percentage points (positive number). */
+  points: z.number(),
 });
-export type EvalRunResult = z.infer<typeof EvalRunResult>;
+export type EvalMetricDrop = z.infer<typeof EvalMetricDrop>;
 
-/** One point on the dashboard trend (per run, chronological). */
+/** Point of the trend chart (one done run). */
 export const EvalTrendPoint = z.object({
-  ran_at: z.string(),
-  recall: z.number(),
-  precision: z.number(),
-  citation_accuracy: z.number(),
-  pass_rate: z.number(),
+  run_id: z.string(),
+  started_at: z.string(),
+  recall: Ratio,
+  precision: Ratio,
+  grounding_pass_rate: Ratio,
+  model: z.string().nullable(),
+  agent_version: z.number().int().nullable(),
+  dataset_version: z.number().int(),
   cost_usd: z.number().nullable(),
+  trials: z.number().int(),
 });
 export type EvalTrendPoint = z.infer<typeof EvalTrendPoint>;
 
-/** Aggregate dashboard for an owner (agent/skill) or the whole workspace. */
-export const EvalDashboard = z.object({
-  owner_kind: EvalOwnerKind.nullable(),
-  owner_id: z.string().nullable(),
+/** Two dataset versions present in one trend (AC-35). */
+export const EvalDatasetWarning = z.object({ a: z.number().int(), b: z.number().int() });
+export type EvalDatasetWarning = z.infer<typeof EvalDatasetWarning>;
+
+/** `GET /agents/:id/eval-dashboard` */
+export const EvalAgentDashboard = z.object({
+  agent_id: z.string(),
+  agent_name: z.string(),
   cases_total: z.number().int(),
-  current: z.object({
-    recall: z.number(),
-    precision: z.number(),
-    citation_accuracy: z.number(),
-    traces_passed: z.number().int(),
-    traces_total: z.number().int(),
-    cost_usd: z.number().nullable(),
-  }),
-  delta: z.object({
-    recall: z.number(),
-    precision: z.number(),
-    citation_accuracy: z.number(),
-  }),
+  cases_confirmed: z.number().int(),
+  latest: EvalRunSummary.nullable(),
+  deltas: EvalMetricDeltas.nullable(),
+  drops: z.array(EvalMetricDrop),
   trend: z.array(EvalTrendPoint),
-  recent_runs: z.array(EvalRunRecord),
-  alert: z.string().nullable(),
+  runs: z.array(EvalRunSummary),
+  dataset_warning: EvalDatasetWarning.nullable(),
 });
-export type EvalDashboard = z.infer<typeof EvalDashboard>;
+export type EvalAgentDashboard = z.infer<typeof EvalAgentDashboard>;
+
+/** An agent that can host a skill's eval run (name A→Z). */
+export const EvalHostOption = z.object({ id: z.string(), name: z.string() });
+export type EvalHostOption = z.infer<typeof EvalHostOption>;
+
+/** `GET /skills/:id/eval-dashboard` */
+export const EvalSkillDashboard = z.object({
+  skill_id: z.string(),
+  skill_name: z.string(),
+  cases_total: z.number().int(),
+  cases_confirmed: z.number().int(),
+  latest: EvalRunSummary.nullable(),
+  deltas: EvalMetricDeltas.nullable(),
+  runs: z.array(EvalRunSummary),
+  dataset_warning: EvalDatasetWarning.nullable(),
+  hosts: z.array(EvalHostOption),
+  /** First agent with this skill ticked and enabled, else the first host (S7/AC-19). */
+  default_host_agent_id: z.string().nullable(),
+});
+export type EvalSkillDashboard = z.infer<typeof EvalSkillDashboard>;
+
+/** One agent row of the Eval Dashboard overview. */
+export const EvalOverviewAgent = z.object({
+  agent_id: z.string(),
+  agent_name: z.string(),
+  model: z.string(),
+  cases_confirmed: z.number().int(),
+  latest: EvalRunSummary.nullable(),
+});
+export type EvalOverviewAgent = z.infer<typeof EvalOverviewAgent>;
+
+/** One skill row of the Eval Dashboard overview (skills with at least one case). */
+export const EvalOverviewSkill = z.object({
+  skill_id: z.string(),
+  skill_name: z.string(),
+  cases_total: z.number().int(),
+  cases_confirmed: z.number().int(),
+  latest: EvalRunSummary.nullable(),
+});
+export type EvalOverviewSkill = z.infer<typeof EvalOverviewSkill>;
+
+/** `GET /evals/overview` */
+export const EvalOverview = z.object({
+  agents: z.array(EvalOverviewAgent),
+  skills: z.array(EvalOverviewSkill),
+  recent_runs: z.array(EvalRunSummary),
+});
+export type EvalOverview = z.infer<typeof EvalOverview>;
+
+/** `POST /evals/run-all` */
+export const EvalRunAllResponse = z.object({
+  started: z.array(z.object({ agent_id: z.string(), agent_name: z.string(), run_id: z.string() })),
+  skipped: z.array(z.object({ agent_id: z.string(), agent_name: z.string(), reason: z.string() })),
+});
+export type EvalRunAllResponse = z.infer<typeof EvalRunAllResponse>;
+
+/** `GET /eval-runs/compare?a=&b=` */
+export const EvalCompare = z.object({
+  a: EvalRunDetail,
+  b: EvalRunDetail,
+  deltas: EvalMetricDeltas,
+  prompt_a: z.string(),
+  prompt_b: z.string(),
+  dataset_warning: EvalDatasetWarning.nullable(),
+  /** Run `b` config differs from the agent's current config. */
+  promotable: z.boolean(),
+  promote_hint: z.string().nullable(),
+});
+export type EvalCompare = z.infer<typeof EvalCompare>;
+
+/** `POST /eval-runs/:id/promote` */
+export const EvalPromoteResponse = z.object({ version: z.number().int() });
+export type EvalPromoteResponse = z.infer<typeof EvalPromoteResponse>;
 
 // ===========================================================================
 // Compose Review

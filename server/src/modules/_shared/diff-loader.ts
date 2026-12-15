@@ -20,8 +20,8 @@ export interface PrFilesSource {
 export async function loadDiff(
   container: DiffLoaderDeps,
   repo: PrFilesSource,
-  pull: PullRow,
-  repoRow: RepoRow,
+  pull: Pick<PullRow, 'id' | 'base' | 'headSha'>,
+  repoRow: Pick<RepoRow, 'owner' | 'name'>,
 ): Promise<UnifiedDiff> {
   try {
     const diff = await container.git.diff(

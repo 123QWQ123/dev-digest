@@ -72,6 +72,9 @@ flowchart TB
     blast["blast (M4)<br/>GET /pulls/:id/blast · /history"]
     brief["brief (SPEC-04)<br/>GET · POST /pulls/:id/brief"]
   end
+  subgraph Evals["Evals (SPEC-06, SPEC-07)"]
+    evals["evals<br/>/findings/:id/eval-case · /(agents|skills)/:id/(eval-cases|eval-runs|eval-dashboard)<br/>/eval-cases/:id(/check) · /eval-runs/:id · /evals/(overview|run-all)"]
+  end
   subgraph Review["Review & runs"]
     reviews["reviews<br/>/pulls/:id/review · /reviews · /findings/:id/(accept|dismiss)<br/>/runs/:id/(events|trace)"]
   end
@@ -123,6 +126,31 @@ stored brief kept); `429` rate limit (10 requests per minute per client across a
 `502` `brief_generation_failed` (fixed message, no `details` — provider text and raw output never
 reach the response or the logs). The stored brief carries the head SHA of the persisted PR detail
 snapshot (`pull_requests.detail_head_sha`), not the list-sync head.
+
+### Eval routes (SPEC-06)
+
+`modules/evals/routes.ts`; behaviour in [`specs/eval-pipeline.md`](../specs/eval-pipeline.md). A regression set per
+agent (cases from accepted/dismissed findings or the Case Editor), background runs scored by location (no LLM judge).
+
+| Route | Body | Response |
+|-------|------|----------|
+| `GET /findings/:id/eval-case/preview` | — | `EvalCasePreview` (nothing saved; `owner_options` = agent, then the review's skills) |
+| `POST /findings/:id/eval-case` | none, or `{ owner_kind?, owner_id? }` (the agent, or a skill of the review; else `400`) | `EvalCaseRecord` — `201` new, `200` existing (one case per finding) |
+| `GET` · `POST /agents/:id/eval-cases` | Case Editor payload | `EvalCaseRecord[]` · `201` `EvalCaseRecord` |
+| `GET` · `PATCH` · `DELETE /eval-cases/:id` | — / fields / `status: "confirmed"` | `EvalCaseRecord` (incl. `last_result`, `check_running`) · `EvalCaseRecord` · `204` |
+| `POST /eval-cases/:id/check` | `{ host_agent_id? }` (skill cases only; default host when omitted) | `202 { id }`; one review of the case with the agent's current config (skill case: host + only that skill), result stored only as the case's last result (not an eval run); `404` case / agent; `409 Case run already in progress` |
+| `POST /agents/:id/eval-runs` | `{ trials?: 1-5 }` | `202 { id }`; the run executes in the background |
+| `GET` · `POST /skills/:id/eval-cases` | Case Editor payload | `EvalCaseRecord[]` · `201` `EvalCaseRecord` (owned by the skill, own dataset version) |
+| `POST /skills/:id/eval-runs` | `{ trials?: 1-5, host_agent_id }` | `202 { id }`; the skill runs inside the host agent with ONLY this skill; `400` reason · `404` skill · `409 Run already in progress` |
+| `GET /skills/:id/eval-dashboard` | — | `EvalSkillDashboard` (latest + deltas, history, host choices + default) |
+| `GET /agents/:id/eval-runs` · `GET /eval-runs/:id` | — | `EvalRunSummary[]` · `EvalRunDetail` |
+| `GET /eval-runs/compare?a=&b=` · `POST /eval-runs/:id/promote` | — | `EvalCompare` · `{ version }` |
+| `GET /agents/:id/eval-dashboard` · `GET /evals/overview` · `POST /evals/run-all` | — | dashboards · `EvalRunAllResponse` |
+
+Errors: `400` invalid Case Editor input (`details.fields`), `trials` outside 1–5, no confirmed case; `404` unknown
+finding/agent/case/run; `409` finding undecided, PR diff not stored, "Run already in progress" (one running run per
+agent, enforced by a partial unique index), "Already the current config". Runs left `running` by a dead process are
+marked `failed` on boot.
 
 ### Smart Diff route (M3)
 

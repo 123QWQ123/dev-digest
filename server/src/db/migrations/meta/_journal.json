@@ -148,6 +148,48 @@
       "when": 1796935093751,
       "tag": "0020_tired_pandemic",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797190643815,
+      "tag": "0021_rapid_shadow_king",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797321449055,
+      "tag": "0022_cheerful_mimic",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797322525892,
+      "tag": "0023_striped_firebrand",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797324317135,
+      "tag": "0024_fixed_enchantress",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797364854680,
+      "tag": "0025_modern_pixie",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797365766662,
+      "tag": "0026_certain_skin",
+      "breakpoints": true
     }
   ]
 }
