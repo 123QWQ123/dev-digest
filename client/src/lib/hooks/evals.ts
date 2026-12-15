@@ -7,6 +7,7 @@ import React from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type {
   EvalAgentDashboard,
+  EvalCaseCreate,
   EvalCaseFromFindingBody,
   EvalCasePatch,
   EvalCasePreview,
@@ -29,17 +30,6 @@ export const EVAL_POLL_MS = 2_000;
 
 const isRunning = (r: { status: string } | null | undefined) => r?.status === "running";
 const poll = (running: boolean) => (running ? EVAL_POLL_MS : false);
-
-/** Input of the Case Editor (`POST /agents/:id/eval-cases`); the server validates it (400 + `details.fields`). */
-export interface CreateEvalCaseInput {
-  name: string;
-  diff: string;
-  kind: "must_find" | "must_not_flag";
-  file: string;
-  start_line: number;
-  end_line: number;
-  notes?: string | null;
-}
 
 /** Re-reads cases once the last running single-case check has settled (its result is new). */
 function useInvalidateOnChecksSettled(running: boolean) {
@@ -171,7 +161,7 @@ export function useCreateEvalCaseFromFinding(findingId: string) {
 export function useCreateEvalCase(agentId: string) {
   const invalidate = useInvalidateCases();
   return useMutation({
-    mutationFn: (input: CreateEvalCaseInput) => api.post<EvalCaseRecord>(`/agents/${agentId}/eval-cases`, input),
+    mutationFn: (input: EvalCaseCreate) => api.post<EvalCaseRecord>(`/agents/${agentId}/eval-cases`, input),
     onSuccess: invalidate,
   });
 }
@@ -271,7 +261,7 @@ export function useSkillEvalCases(skillId: string | null | undefined) {
 export function useCreateSkillEvalCase(skillId: string) {
   const invalidate = useInvalidateCases();
   return useMutation({
-    mutationFn: (input: CreateEvalCaseInput) => api.post<EvalCaseRecord>(`/skills/${skillId}/eval-cases`, input),
+    mutationFn: (input: EvalCaseCreate) => api.post<EvalCaseRecord>(`/skills/${skillId}/eval-cases`, input),
     onSuccess: invalidate,
   });
 }

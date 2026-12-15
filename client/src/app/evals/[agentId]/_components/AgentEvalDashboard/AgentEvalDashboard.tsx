@@ -14,11 +14,12 @@ import { s } from "./styles";
 
 export function AgentEvalDashboard({ agentId }: { agentId: string }) {
   const t = useTranslations("eval.agentDashboard");
+  const tp = useTranslations("eval.page");
   const dashboard = useEvalDashboard(agentId);
   const [pair, setPair] = React.useState<{ older: string; newer: string } | null>(null);
   const data = dashboard.data;
   const crumb = [
-    { label: "Skills Lab" },
+    { label: tp("crumbSkillsLab") },
     { label: t("crumb"), href: "/evals" },
     { label: data?.agent_name ?? "…" },
   ];

@@ -41,6 +41,10 @@ const SKILL_COLUMNS = [
 ] as const;
 
 const byNewest = (a: EvalRunSummary, b: EvalRunSummary) => Date.parse(b.started_at) - Date.parse(a.started_at);
+const versionLabel = (v: number | null) => (v == null ? EVAL_NA : `v${v}`);
+/** Host column of a skill run: "name · vN", "—" when the run has no host. */
+const hostLabel = (r: EvalRunSummary) =>
+  r.host_agent_name == null ? EVAL_NA : `${r.host_agent_name} · ${versionLabel(r.host_agent_version)}`;
 
 /** With `onCompare`, finished runs get a checkbox and a Compare button enabled only for exactly two (AC-37). */
 export function RunHistoryTable({
@@ -104,11 +108,7 @@ export function RunHistoryTable({
               {variant === "skill" ? (
                 <>
                   <td style={s.td}>{r.skill_version == null ? EVAL_NA : `v${r.skill_version}`}</td>
-                  <td style={s.td}>
-                    {r.host_agent_name == null
-                      ? EVAL_NA
-                      : `${r.host_agent_name} · ${r.host_agent_version == null ? EVAL_NA : `v${r.host_agent_version}`}`}
-                  </td>
+                  <td style={s.td}>{hostLabel(r)}</td>
                 </>
               ) : (
                 <td style={s.td}>{r.agent_version == null ? EVAL_NA : `v${r.agent_version}`}</td>

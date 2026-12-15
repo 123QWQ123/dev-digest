@@ -13,9 +13,10 @@ import { s } from "./styles";
 export function EvalOverview() {
   const t = useTranslations("eval.overview");
   const tr = useTranslations("eval.runHistory");
+  const tp = useTranslations("eval.page");
   const overview = useEvalOverview();
   const runAll = useRunAllEvals();
-  const crumb = [{ label: "Skills Lab" }, { label: t("title") }];
+  const crumb = [{ label: tp("crumbSkillsLab") }, { label: t("title") }];
 
   const running = !!overview.data?.recent_runs.some((r) => r.status === "running") || runAll.isPending;
   const runError = runAll.error instanceof ApiError ? runAll.error.message : runAll.error ? t("runAllError") : null;
