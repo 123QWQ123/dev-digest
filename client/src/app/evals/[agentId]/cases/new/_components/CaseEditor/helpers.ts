@@ -1,4 +1,6 @@
 import type { EvalCaseFieldErrors, EvalCaseKind } from "@devdigest/shared";
+import { ApiError } from "@/lib/api-error";
+import { FIELD_ORDER } from "./constants";
 
 /** File paths named by a unified diff (`+++ b/path`, `diff --git a/x b/path`) — a hint only, the server validates. */
 export function parseDiffPaths(diff: string): string[] {
@@ -24,15 +26,6 @@ export function fieldErrorsOf(details: unknown): EvalCaseFieldErrors {
   return out;
 }
 
-/** Form order, which decides the field that gets focus after a failed submit. */
-export const FIELD_ORDER = ["name", "diff", "file", "lines"] as const;
-export const FIELD_ELEMENT: Record<(typeof FIELD_ORDER)[number], string> = {
-  name: "case-name",
-  diff: "case-diff",
-  file: "case-file",
-  lines: "case-start",
-};
-
 /** What the user typed; line numbers stay strings until submit. */
 export interface CaseFormValues {
   name: string;
@@ -55,12 +48,6 @@ export type CaseEditorAction =
   | { type: "edit"; values: Partial<CaseFormValues> }
   | { type: "submit" }
   | { type: "rejected"; errors: EvalCaseFieldErrors };
-
-export const INITIAL_CASE_EDITOR: CaseEditorState = {
-  values: { name: "", diff: "", kind: "must_find", file: "", start: "1", end: "1", notes: "" },
-  errors: {},
-  attempt: 0,
-};
 
 /** The form keeps the typed values on a rejected submit and shows the server's field errors. */
 export function caseEditorReducer(state: CaseEditorState, action: CaseEditorAction): CaseEditorState {
@@ -85,4 +72,15 @@ export function caseCreateBody(v: CaseFormValues) {
     end_line: Number(v.end),
     notes: v.notes.trim() === "" ? null : v.notes,
   };
+}
+
+/** aria props of an input whose field has a server error, so the message is read with the field. */
+export function describedBy(errors: EvalCaseFieldErrors, field: keyof EvalCaseFieldErrors) {
+  return errors[field] ? { "aria-describedby": `case-${field}-error`, "aria-invalid": true } : {};
+}
+
+/** The generic message under the form: only when no field error explains the failure. */
+export function genericError(error: unknown, errors: EvalCaseFieldErrors, fallback: string): string | null {
+  if (!error || FIELD_ORDER.some((f) => errors[f])) return null;
+  return error instanceof ApiError ? error.message : fallback;
 }

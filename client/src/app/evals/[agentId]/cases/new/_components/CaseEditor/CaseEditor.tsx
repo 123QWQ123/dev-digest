@@ -9,13 +9,13 @@ import { Button, TextInput } from "@devdigest/ui";
 import type { EvalCaseFieldErrors, EvalCaseKind } from "@devdigest/shared";
 import { ApiError } from "@/lib/api-error";
 import { useCreateEvalCase } from "@/lib/hooks/evals";
+import { FIELD_ELEMENT, FIELD_ORDER, INITIAL_CASE_EDITOR } from "./constants";
 import {
-  FIELD_ELEMENT,
-  FIELD_ORDER,
-  INITIAL_CASE_EDITOR,
   caseCreateBody,
   caseEditorReducer,
+  describedBy,
   fieldErrorsOf,
+  genericError,
   parseDiffPaths,
   type CaseFormValues,
 } from "./helpers";
@@ -57,13 +57,8 @@ export function CaseEditor({
       });
   };
 
-  const generic =
-    create.error && !FIELD_ORDER.some((f) => errors[f])
-      ? create.error instanceof ApiError
-        ? create.error.message
-        : t("saveError")
-      : null;
-  const described = (f: keyof EvalCaseFieldErrors) => (errors[f] ? { "aria-describedby": `case-${f}-error`, "aria-invalid": true } : {});
+  const generic = genericError(create.error, errors, t("saveError"));
+  const described = (f: keyof EvalCaseFieldErrors) => describedBy(errors, f);
 
   return (
     <form style={s.form} onSubmit={submit} noValidate>
@@ -95,7 +90,7 @@ export function CaseEditor({
             ))}
           </select>
         </div>
-        <div style={{ flex: 1, minWidth: 220 }}>
+        <div style={s.field}>
           <label htmlFor="case-file" style={s.label}>{t("file")}</label>
           <TextInput id="case-file" mono value={v.file} onChange={(file) => edit({ file })} list="case-file-paths" {...described("file")} />
           <datalist id="case-file-paths">

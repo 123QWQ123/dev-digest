@@ -7,31 +7,19 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { EvalDatasetWarning, EvalTrendPoint } from "@devdigest/shared";
-import { formatCost } from "@/components/run-cost";
 import { DatasetWarning } from "../DatasetWarning";
-import { EVAL_NA, formatRatio } from "@/lib/eval-format";
-import { byOldest, toChartRows } from "./helpers";
+import { POINT_FIELD_KEYS, byOldest, pointValues, toChartRows } from "./helpers";
 import { s } from "./styles";
 
 function PointDetails({ point }: { point: EvalTrendPoint }) {
   const t = useTranslations("eval.trend");
-  const rows: [string, string][] = [
-    [t("fields.date"), new Date(point.started_at).toLocaleString()],
-    [t("fields.model"), point.model ?? EVAL_NA],
-    [t("fields.prompt"), point.agent_version == null ? EVAL_NA : `v${point.agent_version}`],
-    [t("fields.dataset"), `v${point.dataset_version}`],
-    [t("recall"), formatRatio(point.recall)],
-    [t("precision"), formatRatio(point.precision)],
-    [t("citation"), formatRatio(point.grounding_pass_rate)],
-    [t("fields.cost"), formatCost(point.cost_usd)],
-    [t("fields.trials"), String(point.trials)],
-  ];
+  const values = pointValues(point);
   return (
     <dl style={s.tooltip}>
-      {rows.map(([k, v]) => (
-        <React.Fragment key={k}>
-          <dt style={s.dt}>{k}</dt>
-          <dd style={s.dd}>{v}</dd>
+      {POINT_FIELD_KEYS.map((key, i) => (
+        <React.Fragment key={key}>
+          <dt style={s.dt}>{t(key)}</dt>
+          <dd style={s.dd}>{values[i]}</dd>
         </React.Fragment>
       ))}
     </dl>
@@ -97,9 +85,9 @@ export function TrendChart({
           <caption className="sr-only">{t("caption")}</caption>
           <thead>
             <tr>
-              {[t("fields.date"), t("fields.model"), t("fields.prompt"), t("fields.dataset"), t("recall"), t("precision"), t("citation"), t("fields.cost"), t("fields.trials")].map((h) => (
-                <th key={h} scope="col" style={s.th}>
-                  {h}
+              {POINT_FIELD_KEYS.map((key) => (
+                <th key={key} scope="col" style={s.th}>
+                  {t(key)}
                 </th>
               ))}
             </tr>
@@ -107,15 +95,11 @@ export function TrendChart({
           <tbody>
             {points.map((p) => (
               <tr key={p.run_id}>
-                <td style={s.td}>{new Date(p.started_at).toLocaleString()}</td>
-                <td style={s.td}>{p.model ?? EVAL_NA}</td>
-                <td style={s.td}>{p.agent_version == null ? EVAL_NA : `v${p.agent_version}`}</td>
-                <td style={s.td}>{`v${p.dataset_version}`}</td>
-                <td style={s.td}>{formatRatio(p.recall)}</td>
-                <td style={s.td}>{formatRatio(p.precision)}</td>
-                <td style={s.td}>{formatRatio(p.grounding_pass_rate)}</td>
-                <td style={s.td}>{formatCost(p.cost_usd)}</td>
-                <td style={s.td}>{p.trials}</td>
+                {pointValues(p).map((value, i) => (
+                  <td key={POINT_FIELD_KEYS[i]} style={s.td}>
+                    {value}
+                  </td>
+                ))}
               </tr>
             ))}
           </tbody>

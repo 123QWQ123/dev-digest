@@ -5,10 +5,9 @@
 import React from "react";
 import { useTranslations } from "next-intl";
 import { Button, ErrorState, Modal, Skeleton } from "@devdigest/ui";
-import { ApiError } from "@/lib/api-error";
 import { useEvalCompare, usePromoteEvalRun } from "@/lib/hooks/evals";
 import { DatasetWarning } from "../DatasetWarning";
-import { comparisonRows, lineDiff } from "./helpers";
+import { DIFF_PREFIX, comparisonRows, errorText, lineDiff } from "./helpers";
 import { s } from "./styles";
 
 /** `olderId` = run a, `newerId` = run b (the one Promote applies). */
@@ -38,8 +37,7 @@ export function CompareDialog({ olderId, newerId, onClose }: { olderId: string; 
 
   const data = compare.data;
   const diff = React.useMemo(() => (data ? lineDiff(data.prompt_a, data.prompt_b) : []), [data]);
-  const promoteError =
-    promote.error instanceof ApiError ? promote.error.message : promote.error ? t("promoteError") : null;
+  const promoteError = errorText(promote.error, t("promoteError"));
 
   const rows = data ? comparisonRows(data) : [];
 
@@ -105,7 +103,7 @@ export function CompareDialog({ olderId, newerId, onClose }: { olderId: string; 
               <pre style={s.diff} className="mono" tabIndex={0} aria-label={t("promptHeading")}>
                 {diff.map((l, i) => (
                   <div key={i} style={s.line(l.type)}>
-                    {l.type === "add" ? "+ " : l.type === "del" ? "− " : "  "}
+                    {DIFF_PREFIX[l.type]}
                     {l.text}
                     {l.type !== "same" && <span className="sr-only"> ({l.type === "add" ? t("added") : t("removed")})</span>}
                   </div>

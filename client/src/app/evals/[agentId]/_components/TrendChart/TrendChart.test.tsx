@@ -43,8 +43,9 @@ describe("TrendChart", () => {
     expect(panel).toHaveTextContent("v3");
     expect(panel).toHaveTextContent("v2");
     expect(panel).toHaveTextContent("$0.01");
-    // Trials sit next to their own label, not just anywhere in the panel.
-    expect(within(panel).getByText("Trials").nextElementSibling).toHaveTextContent("3");
+    // Each value is paired with its own term: Trials reads 3.
+    const terms = within(panel).getAllByRole("term").map((el) => el.textContent);
+    expect(within(panel).getAllByRole("definition")[terms.indexOf("Trials")]).toHaveTextContent("3");
   });
 
   it("AC-35: mixed dataset versions show the warning text", () => {

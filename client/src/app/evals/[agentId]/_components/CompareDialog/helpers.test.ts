@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
 import type { EvalCompare } from "@devdigest/shared";
 import { evalRun } from "@/components/evals/test-utils";
-import { comparisonRows, lineDiff } from "./helpers";
+import { ApiError } from "@/lib/api-error";
+import { comparisonRows, errorText, lineDiff } from "./helpers";
 
 describe("lineDiff", () => {
   it("marks removed and added lines and keeps common ones in order", () => {
@@ -34,5 +35,14 @@ describe("comparisonRows", () => {
     // No delta for citation is shown as n/a; cost has no delta column.
     expect(rows.map((r) => r.key)).toEqual(["recall", "precision", "citation", "cost"]);
     expect(rows.find((r) => r.key === "cost")?.d).toBe("");
+  });
+});
+
+describe("errorText", () => {
+  it("AC-39: a refused promote shows the server's reason, any other failure the fallback, success nothing", () => {
+    // The 409 message explains why the run cannot be promoted.
+    expect(errorText(new ApiError("config equals the current one", 409), "Promote failed")).toBe("config equals the current one");
+    expect(errorText(new Error("offline"), "Promote failed")).toBe("Promote failed");
+    expect(errorText(null, "Promote failed")).toBeNull();
   });
 });

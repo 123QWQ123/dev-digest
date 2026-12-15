@@ -1,10 +1,20 @@
 import type { EvalCompare } from "@devdigest/shared";
 import { formatCost } from "@/components/run-cost";
+import { ApiError } from "@/lib/api-error";
 import { formatDeltaPoints, formatRatio } from "@/lib/eval-format";
 
 export interface DiffLine {
   type: "same" | "add" | "del";
   text: string;
+}
+
+/** Gutter mark of a prompt diff line. */
+export const DIFF_PREFIX: Record<DiffLine["type"], string> = { add: "+ ", del: "− ", same: "  " };
+
+/** The server's message for an API error, the fallback text for any other failure, nothing when there is none. */
+export function errorText(error: unknown, fallback: string): string | null {
+  if (error instanceof ApiError) return error.message;
+  return error ? fallback : null;
 }
 
 /** Line diff via longest common subsequence (no dependency). Prompts are small, O(n·m) is fine. */

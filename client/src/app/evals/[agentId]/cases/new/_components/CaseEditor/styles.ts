@@ -21,6 +21,7 @@ export const s = {
     color: "var(--text-primary)",
   } satisfies CSSProperties,
   row: { display: "flex", gap: 12, flexWrap: "wrap" } satisfies CSSProperties,
+  field: { flex: 1, minWidth: 220 } satisfies CSSProperties,
   error: { fontSize: 12.5, color: "var(--danger, #e5484d)", marginTop: 4 } satisfies CSSProperties,
   hint: { fontSize: 12, color: "var(--text-muted)", marginTop: 4 } satisfies CSSProperties,
   actions: { display: "flex", gap: 10 } satisfies CSSProperties,
