@@ -1,5 +1,5 @@
-# Spec: Eval Pipeline (L06)   |   Spec ID: SPEC-06   |   Status: approved (2026-12-13, user delegated autonomous run; final review pending)
-Supersedes: —
+# Spec: Eval Pipeline (L06)   |   Spec ID: SPEC-06   |   Status: approved (rev 2, 2026-12-15; rev 1 approved 2026-12-13)
+Supersedes: —   (rev 2: its skill non-goal is superseded by SPEC-07 `specs/2026-12-15-skill-evals.md`)
 Related: homework L06 "Eval Pipeline для DevDigest" (PDF, mockups p.3–15); analysis + user decisions of
 2026-12-13 (`~/.claude/plans/users-oleksandrnovickij-downlo-purring-clover-…md`); README roadmap M7/L06;
 `evals/` lab package. File name has no date prefix on purpose: the homework requires `specs/eval-pipeline.md`.
@@ -20,14 +20,18 @@ own `unit-testing` skill extend the same "measure before you trust" discipline t
 - Goal: Evals tab in the AgentEditor, Eval Dashboard in the sidebar, trends, Compare with Promote.
 - Goal: `cd server && pnpm verify:l06` — model-free check; a hard pre-push gate running it.
 - Goal: own-skill eval for `unit-testing` in `evals/skills/unit-testing/` with a shown regression.
-- Non-goal: Evals tab on the Skills page (mockup p.14) and skill-owned eval cases in the product UI.
+- ~~Non-goal: Evals tab on the Skills page (mockup p.14) and skill-owned eval cases in the product UI.~~
+  Superseded in rev 2 by SPEC-07 Skill Evals (`specs/2026-12-15-skill-evals.md`).
+- Goal (rev 2): run one case on its own and see its result at once, without waiting for the whole set (D8, section G).
 - Non-goal: LLM-as-judge in recall / precision; any explanation-quality score would be a separate metric (homework p.11).
 - Non-goal: semantic matching of a finding to an expectation (see "Scoring limitations").
 - Non-goal: a production-grade dataset; ≥ 8 cases is the exercise minimum.
 - Non-goal: a prompt-based (LLM) review before push; the gate is a mechanical test command only.
 - Non-goal: exposing eval data through `mcp-server` (no route it reads changes).
 - Non-goal: more than one expectation per case, and an "expect no findings" case kind (mockup `empty []`); use `must_not_flag` ranges instead (D1).
-- Non-goal: running a single case ("Run case", "Run on save", per-row run icon); only the whole set runs (D3).
+- ~~Non-goal: running a single case ("Run case", "Run on save", per-row run icon); only the whole set runs (D3).~~
+  Superseded in rev 2 by D8 (section G).
+- Non-goal (rev 2): running a case that has not been saved yet (an unsaved preview or editor draft) (D10).
 - Non-goal: agent selector and "30 days" range filter on the agent dashboard page (D6).
 - Non-goal: Case Editor "Files" / "PR meta" input tabs; the editor has the Diff input only (D7).
 - Non-goal: queueing eval runs (D2).
@@ -70,7 +74,7 @@ own `unit-testing` skill extend the same "measure before you trust" discipline t
 
 ### D. Evals tab (AgentEditor)
 - **AC-28** (verify: test) The AgentEditor shall have an "Evals" tab showing the latest done run's recall, precision, citation accuracy (= grounding pass rate) and traces passed, each with its delta vs the previous done run.
-- **AC-29** (verify: test) The Evals tab shall list the agent's cases with name, last-run state (pass / fail / never run / draft), "expected N finding(s), got M", severity · category, and edit and delete actions, with a "passing" counter (passed / total).
+- **AC-29** (verify: test) The Evals tab shall list the agent's cases with name, last-run state (pass / fail / never run / draft), "expected N finding(s), got M", severity · category, and edit and delete actions, with a "passing" counter (passed / total). *(rev 2: each row also has a "Run" action — AC-49; its last-run state may come from a single-case run — AC-52.)*
 - **AC-30** (verify: test) IF the agent has no cases, THEN the Evals tab shall show an empty state explaining how to create one ("Turn into eval case" on a finding, or "New eval case").
 - **AC-31** (verify: test) The Evals tab shall show the run history newest first, each row with date, prompt version, model, dataset version, recall, precision, citation, traces passed, unlabeled count, trials, cost and status, and a "View full dashboard" link.
 
@@ -93,6 +97,23 @@ own `unit-testing` skill extend the same "measure before you trust" discipline t
 - **AC-45** (verify: demonstration) The repository shall document one real case where the push gate stopped an agent: what it tried and what stopped it.
 - **AC-46** (verify: demonstration) `evals/skills/unit-testing/` shall hold 3–4 real cases with mechanical checks, using the LLM judge only for semantic checks; removing one important rule shall show a regression over repeated trials, and restoring it shall be green.
 - **AC-47** (verify: demonstration) The dataset shall hold ≥ 8 curated confirmed cases including both kinds; a sensitivity test baseline → changed prompt → deliberately bad prompt with DeepSeek via OpenRouter shall change at least one metric in the expected direction, with a screenshot of a Compare of two runs.
+
+### G. Single-case run (rev 2, D8)
+A "single-case run" (a "case check") runs ONE saved case once with the agent's current config and shows that
+case's result. It is not an eval run: its result lives only as the case's last result (D9).
+- **AC-49** (verify: test) WHEN the user clicks the "Run" action of a case row in the Evals tab, the API shall review that case's frozen diff once (1 trial) with the agent's current system prompt, model, provider, strategy, repo-intel setting and effective skills, using the same context rules as AC-14.
+- **AC-50** (verify: test) WHILE a single-case run of a case is in progress, that case's "Run" / "Run case" control shall be disabled with a loading state and the text "Running…" announced politely, and this state shall be shown again after a page reload until the run ends.
+- **AC-51** (verify: test) WHEN a single-case run finishes, the case row (and the Case Editor or "Turn into eval case" dialog, if open on that case) shall show "Last run passed" or "Last run failed" followed by "expected N finding(s), got M", the duration in seconds with one decimal and the cost in USD ("—" when the provider reported no cost).
+- **AC-52** (verify: test) The last result of a case shown in the Evals tab shall be the newer of its result in the latest done eval run and its latest finished single-case run; IF the case was edited after that run started, THEN it shall show "never run" (same rule as full runs).
+- **AC-53** (verify: test) A single-case run shall create no entry in the run history (AC-31) or the Eval Dashboard recent runs (AC-32), and shall not change any run's metrics, the deltas (AC-28), the trend (AC-33), Compare (AC-37) or the dataset version (AC-13) (D9).
+- **AC-54** (verify: test) IF a single-case run fails (provider error, the existing 30-minute run deadline, agent deleted), THEN the case shall show "Last run failed" with the fixed user-readable reason of AC-16, count as not passed, and show no provider text.
+- **AC-55** (verify: test) IF a single-case run is requested for a case that already has a single-case run in progress, THEN the API shall answer 409 "Case run already in progress" and start no second run.
+- **AC-56** (verify: test) WHILE a full eval run of the agent is `running`, the API shall accept a single-case run request for one of its cases and run it independently of the full run (no 409; D9).
+- **AC-57** (verify: test) WHERE a case is a `draft`, the user shall be able to run it as a single-case run and see its result, and the case shall stay excluded from full runs until confirmed (AC-6) (D10).
+- **AC-58** (verify: test) WHEN the case of the "Turn into eval case" dialog has been saved (or already existed, AC-48), the dialog shall offer "Run case" (never before the save) and show that run's progress and result in the dialog without closing it (D10).
+- **AC-59** (verify: test) WHERE the "Run on save" toggle is on in the "Turn into eval case" dialog or the Case Editor, a successful save shall start a single-case run of the saved case; the toggle shall be off each time the dialog / editor opens and its last value shall not be remembered (D11).
+- **AC-60** (verify: test) WHEN the user opens a saved case in the Case Editor (edit), the editor shall show the case's last result line (AC-51 format, or "never run") and a "Run case" action.
+- **AC-61** (verify: test) IF a single-case run request names a case that does not exist or whose agent no longer exists, THEN the API shall answer 404 and the UI shall show "Eval case not found" (resp. "Agent not found") next to the control.
 
 ## Scoring limitations ("same file + overlapping line range")
 The rule is cheap, deterministic and explainable, but it measures **location**, not **meaning**:
@@ -129,7 +150,13 @@ Accepted for L06; each needs a schema change to fix properly, so they are record
 - Run of an agent whose config changed during the run → the snapshot (AC-12) is used.
 - Very long system prompts in Compare → diff scrolls; no truncation of content.
 - No done runs yet → metrics cards show "—", trend shows the empty state; Compare unavailable.
-- Draft must_not_flag cases → excluded from runs until confirmed (AC-6).
+- Draft must_not_flag cases → excluded from runs until confirmed (AC-6); a draft can still be run as a single-case run (AC-57, D10).
+- (rev 2) Case whose last result comes from a full run → the row shows pass / fail and "expected N, got M" only;
+  per-case duration and cost exist only for single-case runs (a full run stores cost per run, not per case).
+- (rev 2) Case edited while its single-case run is in progress → the result is stored but the case shows "never run" (AC-52).
+- (rev 2) Case deleted while its single-case run is in progress → the result is discarded; nothing is shown.
+- (rev 2) Repeated clicks on "Run" → one run (control disabled, AC-50; server 409, AC-55).
+- (rev 2) Several cases of one agent run one by one via their row "Run" → each runs independently, one at a time per case.
 
 ## Module interaction
 client (FindingCard, AgentEditor Evals tab, `/evals` pages) → new eval API routes → server evals module →
@@ -138,6 +165,10 @@ builders (repo-intel, skills, memory, project context) → reviewer-core review 
 Postgres (`eval_cases`, `eval_runs`, optional `eval_run_results`; Zod contracts from the template
 `eval-ci.ts` / `knowledge.ts`, mirrored server → client). LLM down → run `failed` (AC-16); DB down → API 5xx,
 UI error state with Retry. Push gate and `evals/skills/` are developer tooling outside the running app.
+(rev 2) Single-case run: client (case row / Case Editor / "Turn into eval case" dialog) → new eval API action on one
+case → evals module → the same review context builder + reviewer-core path as a full run (1 call, current agent
+config) → deterministic scoring of that one case → stored as the case's latest single-case result; the client polls
+the case until it ends. LLM down → the case shows "Last run failed" with the fixed reason (AC-54).
 
 ```mermaid
 sequenceDiagram
@@ -159,6 +190,8 @@ sequenceDiagram
 
 ## Non-functional
 - Cost: per run ≤ cases × trials review calls; scoring adds 0 LLM calls; cost shown in USD per run.
+  (rev 2) A single-case run = exactly 1 review call; its cost is shown on the case (AC-51); "Run on save" is off by
+  default so a save never spends money unasked (AC-59).
 - Security: API stays local-only, no auth (project rule); pasted diffs and finding text are data (see below).
 - Accessibility: all actions keyboard-operable; Compare and Case Editor dialogs trap focus and return it on Esc;
   running / done status announced politely; metric deltas and pass / fail never colour-only; trend has a table alternative.
@@ -170,6 +203,7 @@ sequenceDiagram
 - Agent config, version, skills — [reused: agents + agent_versions].
 - Repo context (repo-intel, memory, project context) — [reused: L01–L05 review context].
 - Agent output on each case — [new: cases × trials LLM calls per run].
+- (rev 2) Single-case run output — [new: 1 LLM call per single-case run]; its score — [deterministic: section C rules].
 - Scores — [deterministic: scoring rule of section C].
 
 ## Untrusted inputs
@@ -183,10 +217,15 @@ sequenceDiagram
 - p.4 "Run all agents", agent rows, recent runs → AC-18, AC-32. Sparklines per agent → part of AC-32 (trend data).
 - p.6 agent selector + "30 days" range → non-goal (D6). Banner "Precision dipped" → AC-36. Trend → AC-33/34.
 - p.8 Compare + Promote → AC-37–39.
-- p.10 Evals tab; per-case "run" icon → non-goal (D3). "CI" tab → non-goal (untouched).
+- p.10 Evals tab; per-case "run" icon → ~~non-goal (D3)~~ rev 2: AC-49 (D8). "CI" tab → non-goal (untouched).
 - p.11 Case Editor: JSON "Expected output" / "Finding skeleton" → replaced by one expectation (kind, file, range) per case (D1);
-  Files / PR meta tabs → non-goal (D7); Run case / Run on save → non-goal (D3).
-- p.14 Skills Evals tab → non-goal (user decision).
+  Files / PR meta tabs → non-goal (D7); Run case / Run on save → ~~non-goal (D3)~~ rev 2: AC-58–60 (D8, D10, D11; the main session confirmed p.11 shows "Run case" and a "Run on save" toggle);
+  "Last run passed · expected 1 finding, got 1 · 1.8s · $0.02" → AC-51 (the mockup's recall / precision in that line
+  are not shown for one case: one case has one expectation, so pass / fail already says it).
+- p.14 Skills Evals tab → ~~non-goal (user decision)~~ rev 2: SPEC-07.
+- (rev 2) Mentor review of L06, item 3: "Turn into eval case" has only Save / Cancel, the case list has no Run → AC-49, AC-58.
+- (rev 2) spec-creator could not render the mockup PDF; the main session read it and confirmed p.11 shows "Run case"
+  and a "Run on save" toggle (2026-12-15).
 - Gaps added: empty state (AC-30), failed run (AC-16), running state (AC-17), dataset-version warning (AC-35).
 
 ## Verified facts
@@ -200,16 +239,36 @@ sequenceDiagram
 | `evals/skills/` is absent on this branch; unit-testing cases live on `feat/unit-testing-skill-evals` | `ls evals`; `git branch -a` |
 | DeepSeek varies run to run → trials needed | `server/INSIGHTS.md:9` |
 
-## Decisions (user, 2026-12-13)
+## Decisions (user, 2026-12-13; D8–D11 2026-12-15)
 | # | Decision | ACs |
 |---|---|---|
 | D1 | One expectation (kind, file, line range) per case; no "expect no findings" kind | AC-1, AC-8, AC-26 |
 | D2 | Concurrent run for the same agent → 409, no queue | AC-19 |
-| D3 | Single-case run is a non-goal | AC-29 |
+| ~~D3~~ | ~~Single-case run is a non-goal~~ — superseded by D8 (rev 2) | AC-29 |
 | D4 | `out_of_scope` drops excluded from grounding pass rate | AC-25 |
 | D5 | Duplicate case from one finding → existing case returned | AC-48 |
 | D6 | Agent selector / "30 days" filter is a non-goal | AC-33 |
 | D7 | Case Editor has the Diff input only | AC-8 |
+| D8 | (user, 2026-12-15, after the mentor's L06 review) A single saved case can be run on its own from the case list, the Case Editor and the "Turn into eval case" dialog | AC-49–61 |
+| D9 | (user, 2026-12-15) A single-case run is a lightweight "case check", not an eval run: 1 trial, the agent's current config, result stored only as the case's last result (with duration and cost); never in run history, metrics, trends, Compare or the dataset version; allowed while a full run of the agent is running | AC-49, AC-51–53, AC-56 |
+| D10 | (user, 2026-12-15) "Run case" appears in the "Turn into eval case" dialog only after Save, with the result shown in the dialog; a draft `must_not_flag` can be run and stays excluded from full runs until confirmed | AC-57, AC-58 |
+| D11 | (user, 2026-12-15) "Run on save" is in scope, off by default, not remembered | AC-59 |
+
+## Verified facts (rev 2)
+| Fact | Evidence |
+|---|---|
+| A case's last result comes only from the agent's latest `done` eval run; cases edited after that run started get none | `server/src/modules/evals/repository/cases.repo.ts:310-348`, `domain/last-results.ts:15-19` |
+| At most one `running` eval run per agent (unique index) — a single-case run stored as an `eval_runs` row would collide with a full run | `server/src/db/schema/eval.ts:98-101` |
+| Cost is stored per run; per-case results have no cost or duration | `server/src/db/schema/eval.ts:93,108-126` |
+| The dialog has only Cancel / Save case; the case row has Confirm (draft) / Edit / Delete, no Run | `client/src/components/findings/FindingCard/_components/TurnIntoEvalCase/TurnIntoEvalCase.tsx:45-56`, `client/src/app/agents/[id]/_components/AgentEditor/_components/EvalsTab/_components/CaseList/CaseList.tsx:75-96` |
+| Message keys "Run case", "Running…", "Last run passed / failed" already exist, unused | `client/messages/en/eval.json:36-37,56-57` |
+| Eval run deadline is 30 minutes | `server/src/modules/evals/constants.ts:2` |
 
 ## [NEEDS CLARIFICATION]
-None.
+None (rev 2 questions C-1…C-3 answered 2026-12-15 → D9–D11).
+
+## Revisions
+- rev 2 (2026-12-15): mentor's L06 review, item 3 — single-case run added (section G, new AC-49–61, D8 supersedes D3,
+  non-goal struck); AC-29 annotated (row gets "Run"); skill non-goal superseded by SPEC-07. Status back to draft.
+  ACs unchanged otherwise; implementation-planner / test-writer redo: AC-29 + AC-49–61.
+  Same day: user answers recorded as D9–D11; AC-53, AC-56–59 made final. Status stays draft until the user approves.
