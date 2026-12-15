@@ -31,8 +31,15 @@ export const evalCase = (over: Partial<EvalCaseRecord> = {}): EvalCaseRecord => 
 
 export const evalRun = (over: Partial<EvalRunSummary> = {}): EvalRunSummary => ({
   id: "r1",
+  owner_kind: "agent",
   agent_id: "a1",
   agent_name: "Reviewer",
+  skill_id: null,
+  skill_name: null,
+  skill_version: null,
+  host_agent_id: null,
+  host_agent_name: null,
+  host_agent_version: null,
   status: "done",
   error: null,
   trials: 1,

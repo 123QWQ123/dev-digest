@@ -11,8 +11,16 @@ import type {
   EvalRunAllResponse,
   EvalRunDetail,
   EvalRunSummary,
+  EvalSkillDashboard,
 } from '@devdigest/shared';
-import type { EvalCaseCheckStart, EvalCaseCreate, EvalCasePatch, EvalRunStart } from '@devdigest/shared';
+import type {
+  EvalCaseCheckStart,
+  EvalCaseCreate,
+  EvalCaseFromFinding,
+  EvalCasePatch,
+  EvalRunStart,
+  EvalSkillRunStart,
+} from '@devdigest/shared';
 import { parseUnifiedDiff } from '@devdigest/reviewer-core';
 import type { Container } from '../../platform/container.js';
 import { ConflictError, NotFoundError } from '../../platform/errors.js';
@@ -20,13 +28,16 @@ import type { AgentRow } from '../../db/rows.js';
 import { diffFromPrFiles, loadDiff } from '../_shared/diff-loader.js';
 import { changesConfirmedSet } from './domain/dataset.js';
 import { datasetWarning, deltas, diffExcerpt, isSameConfig, metricDrops } from './domain/metrics.js';
+import { defaultHostId, hostOptions, skillRunConfig } from './domain/skill-host.js';
 import { validateCaseEditorInput } from './domain/validation.js';
 import {
   EVAL_OVERVIEW_RECENT_RUNS,
   EVAL_RUN_LIST_LIMIT,
   MSG_ALREADY_CURRENT,
+  MSG_BAD_OWNER_CHOICE,
   MSG_CASE_RUN_IN_PROGRESS,
   MSG_DIFF_UNAVAILABLE,
+  MSG_HOST_NOT_FOUND,
   MSG_NOT_DECIDED,
   MSG_RUN_IN_PROGRESS,
 } from './constants.js';
@@ -37,7 +48,9 @@ import {
   RunInProgressError,
   type EvalRunExecutorPort,
   type EvalsStore,
+  type EvalOwner,
   type FindingForCase,
+  type SkillForEval,
   type StoredCase,
 } from './ports.js';
 
@@ -57,11 +70,27 @@ export interface EvalsServiceDeps {
 
 interface ResolvedFinding {
   finding: FindingForCase & { agentId: string };
+  /** Who may own the case: the agent, then the skills of the review (S7/AC-6). */
+  ownerOptions: EvalCasePreview['owner_options'];
   diff: string;
   preview: EvalCasePreview;
 }
 
 const MSG_NO_CASES = 'No confirmed eval cases to run';
+
+/**
+ * The owner a case from a finding is saved for (S7/AC-6): the agent by default, or a skill that
+ * was in the review's prompt. Anything else is a 400 — never an arbitrary skill id.
+ */
+function chooseOwner(options: ResolvedFinding['ownerOptions'], choice: EvalCaseFromFinding): EvalOwner {
+  const wanted =
+    choice.owner_kind === 'agent' ? options[0] : options.find((o) => o.kind === 'skill' && o.id === choice.owner_id);
+  // `options[0]` is always the agent; an explicit agent id must be that agent.
+  if (!wanted || (choice.owner_kind === 'agent' && choice.owner_id !== undefined && choice.owner_id !== wanted.id)) {
+    throw new EvalInputError(MSG_BAD_OWNER_CHOICE);
+  }
+  return { kind: wanted.kind, id: wanted.id };
+}
 
 type WithMetrics<T extends EvalRunSummary> = T & { metrics: EvalMetrics };
 
@@ -97,8 +126,10 @@ export class EvalsService {
   async createFromFinding(
     workspaceId: string,
     findingId: string,
+    choice: EvalCaseFromFinding = { owner_kind: 'agent' },
   ): Promise<{ record: EvalCaseRecord; created: boolean }> {
-    const { finding, diff, preview } = await this.resolveFinding(workspaceId, findingId);
+    const { finding, diff, preview, ownerOptions } = await this.resolveFinding(workspaceId, findingId);
+    const owner = chooseOwner(ownerOptions, choice);
     // AC-13: only a confirmed case enters the dataset, so only then does the version move.
     const bump = changesConfirmedSet(null, {
       name: preview.name,
@@ -110,7 +141,8 @@ export class EvalsService {
       notes: null,
     });
     const { case: stored, created } = await this.store.createFromFinding(workspaceId, {
-      ownerId: finding.agentId,
+      ownerKind: owner.kind,
+      ownerId: owner.id,
       name: preview.name,
       kind: preview.kind,
       status: preview.status,
@@ -133,7 +165,8 @@ export class EvalsService {
     if (!f) throw new NotFoundError('Finding not found');
     const accepted = f.acceptedAt !== null;
     if (!accepted && f.dismissedAt === null) throw new ConflictError(MSG_NOT_DECIDED);
-    if (!f.agentId || !(await this.deps.agents.getById(workspaceId, f.agentId))) {
+    const agent = f.agentId ? await this.deps.agents.getById(workspaceId, f.agentId) : undefined;
+    if (!f.agentId || !agent) {
       throw new ConflictError('The agent that produced this finding no longer exists');
     }
     const pull = await this.store.getPull(workspaceId, f.prId);
@@ -142,8 +175,14 @@ export class EvalsService {
     // The case is only usable when its diff contains the finding's file (a truncated diff would never be able to match).
     const bare = (p: string) => p.replace(/^[ab]\//, '');
     if (!parsed.files.some((file) => bare(file.path) === bare(f.file))) throw new ConflictError(MSG_DIFF_UNAVAILABLE);
+    const skills = await this.store.reviewSkills(workspaceId, findingId);
+    const ownerOptions: ResolvedFinding['ownerOptions'] = [
+      { kind: 'agent', id: f.agentId, name: agent.name },
+      ...skills.map((s) => ({ kind: 'skill' as const, id: s.id, name: s.name })),
+    ];
     return {
       finding: { ...f, agentId: f.agentId },
+      ownerOptions,
       diff: parsed.raw,
       preview: {
         name: f.title,
@@ -155,6 +194,7 @@ export class EvalsService {
         end_line: f.endLine,
         ...findingLabels(f.severity, f.category),
         diff_excerpt: diffExcerpt(parsed.raw, f.file, f.startLine, f.endLine),
+        owner_options: ownerOptions,
       },
     };
   }
@@ -163,9 +203,19 @@ export class EvalsService {
 
   async listCases(workspaceId: string, agentId: string): Promise<EvalCaseRecord[]> {
     await this.requireAgent(workspaceId, agentId);
+    return this.recordsOf(workspaceId, { kind: 'agent', id: agentId });
+  }
+
+  /** The skill's cases with their last results (S7/AC-1). */
+  async listSkillCases(workspaceId: string, skillId: string): Promise<EvalCaseRecord[]> {
+    await this.requireSkill(workspaceId, skillId);
+    return this.recordsOf(workspaceId, { kind: 'skill', id: skillId });
+  }
+
+  private async recordsOf(workspaceId: string, owner: EvalOwner): Promise<EvalCaseRecord[]> {
     const [cases, last] = await Promise.all([
-      this.store.listCases(workspaceId, agentId),
-      this.store.lastResults(workspaceId, agentId),
+      this.store.listCases(workspaceId, owner),
+      this.store.lastResults(workspaceId, owner),
     ]);
     const running = await this.store.runningCheckCaseIds(
       workspaceId,
@@ -184,15 +234,19 @@ export class EvalsService {
    * CURRENT config, stored only as the case's last result — never a run, never the dataset (D9).
    * A draft can be run (S6/AC-57); a full run of the agent does not block it (S6/AC-56).
    */
-  async startCaseCheck(workspaceId: string, caseId: string, _body: EvalCaseCheckStart): Promise<{ id: string }> {
+  async startCaseCheck(workspaceId: string, caseId: string, body: EvalCaseCheckStart): Promise<{ id: string }> {
     const c = await this.requireCase(workspaceId, caseId);
-    const agent = await this.requireAgent(workspaceId, c.ownerId);
+    // An agent case runs with its owner's current config; a skill case with a host + only that skill (S7/AC-17).
+    const { agent, config } =
+      c.ownerKind === 'skill'
+        ? await this.skillCaseConfig(workspaceId, c.ownerId, body.host_agent_id)
+        : await this.agentCaseConfig(workspaceId, c.ownerId);
     let id: string;
     try {
       id = await this.store.createCheck(workspaceId, {
         caseId: c.id,
         agentId: agent.id,
-        config: await this.currentConfig(agent),
+        config,
         case: toSnapshotCase(c),
       });
     } catch (err) {
@@ -206,9 +260,27 @@ export class EvalsService {
     return { id };
   }
 
+  private async agentCaseConfig(workspaceId: string, agentId: string) {
+    const agent = await this.requireAgent(workspaceId, agentId);
+    return { agent, config: await this.currentConfig(agent) };
+  }
+
+  /** Host = the body's agent, else the S7/AC-19 default; none or unknown → 404 "Agent not found". */
+  private async skillCaseConfig(workspaceId: string, skillId: string, hostId: string | undefined) {
+    const skill = await this.requireSkill(workspaceId, skillId);
+    const host = await this.agentOrDefaultHost(workspaceId, skill.id, hostId);
+    return { agent: host, config: skillRunConfig(host, skill) };
+  }
+
+  private async agentOrDefaultHost(workspaceId: string, skillId: string, hostId: string | undefined): Promise<AgentRow> {
+    const id = hostId ?? defaultHostId(await this.store.hostCandidates(workspaceId, skillId));
+    if (!id) throw new NotFoundError('Agent not found');
+    return this.requireAgent(workspaceId, id);
+  }
+
   private async recordOf(workspaceId: string, c: StoredCase): Promise<EvalCaseRecord> {
     const [last, running] = await Promise.all([
-      this.store.lastResults(workspaceId, c.ownerId),
+      this.store.lastResults(workspaceId, { kind: c.ownerKind, id: c.ownerId }),
       this.store.runningCheckCaseIds(workspaceId, [c.id]),
     ]);
     return toRecord(c, last.get(c.id) ?? null, running.has(c.id));
@@ -217,6 +289,16 @@ export class EvalsService {
   /** Case Editor: a hand-written case, saved as confirmed (AC-8); invalid input → 400 per field (AC-9). */
   async createFromEditor(workspaceId: string, agentId: string, input: EvalCaseCreate): Promise<EvalCaseRecord> {
     await this.requireAgent(workspaceId, agentId);
+    return this.createEditorCase(workspaceId, { kind: 'agent', id: agentId }, input);
+  }
+
+  /** Case Editor on the skill's Evals tab: same input rules, owned by the skill (S7/AC-3). */
+  async createSkillCaseFromEditor(workspaceId: string, skillId: string, input: EvalCaseCreate): Promise<EvalCaseRecord> {
+    await this.requireSkill(workspaceId, skillId);
+    return this.createEditorCase(workspaceId, { kind: 'skill', id: skillId }, input);
+  }
+
+  private async createEditorCase(workspaceId: string, owner: EvalOwner, input: EvalCaseCreate): Promise<EvalCaseRecord> {
     const errors = validateCaseEditorInput(
       { name: input.name, file: input.file, start_line: input.start_line, end_line: input.end_line },
       parseUnifiedDiff(input.diff),
@@ -225,7 +307,8 @@ export class EvalsService {
     const stored = await this.store.createCase(
       workspaceId,
       {
-        ownerId: agentId,
+        ownerKind: owner.kind,
+        ownerId: owner.id,
         name: input.name,
         kind: input.kind,
         status: 'confirmed',
@@ -292,7 +375,10 @@ export class EvalsService {
   async startRun(workspaceId: string, agentId: string, start: EvalRunStart): Promise<{ id: string }> {
     const agent = await this.requireAgent(workspaceId, agentId);
     // One tx under the case-mutation lock: the cases and the dataset version belong together.
-    const { cases: confirmed, datasetVersion } = await this.store.confirmedSnapshot(workspaceId, agentId);
+    const { cases: confirmed, datasetVersion } = await this.store.confirmedSnapshot(workspaceId, {
+      kind: 'agent',
+      id: agentId,
+    });
     if (confirmed.length === 0) throw new EvalInputError(MSG_NO_CASES);
 
     const cases = confirmed.map(toSnapshotCase);
@@ -301,6 +387,7 @@ export class EvalsService {
     try {
       id = await this.store.createRunning(workspaceId, {
         workspaceId,
+        ownerKind: 'agent',
         agentId,
         trials: start.trials,
         agentVersion: agent.version,
@@ -313,10 +400,61 @@ export class EvalsService {
       if (err instanceof RunInProgressError) throw new ConflictError(MSG_RUN_IN_PROGRESS);
       throw err;
     }
-    // Fire-and-forget (the executor persists every outcome); NOT the JobRunner — its 120 s timeout is too short.
-    void this.deps.executor.execute(id).catch((err: unknown) => {
-      this.deps.log.error({ runId: id, err: err instanceof Error ? err.message : String(err) }, 'eval run executor failed');
+    this.launch(id);
+    return { id };
+  }
+
+  /**
+   * Fire-and-forget (the executor persists every outcome); NOT the JobRunner — its 120 s timeout is
+   * too short. The rejection handler keeps the API alive.
+   */
+  private launch(runId: string): void {
+    void this.deps.executor.execute(runId).catch((err: unknown) => {
+      this.deps.log.error({ runId, err: err instanceof Error ? err.message : String(err) }, 'eval run executor failed');
     });
+  }
+
+  /**
+   * Skill run (SPEC-07): the skill's confirmed cases + the host agent's config with ONLY this skill,
+   * frozen with the skill version and the host's id / name / version (S7/AC-7, AC-9). Accepted for a
+   * globally disabled skill (AC-20); one running run per skill (AC-11).
+   */
+  async startSkillRun(workspaceId: string, skillId: string, start: EvalSkillRunStart): Promise<{ id: string }> {
+    const skill = await this.requireSkill(workspaceId, skillId);
+    const host = await this.deps.agents.getById(workspaceId, start.host_agent_id);
+    if (!host) throw new EvalInputError(MSG_HOST_NOT_FOUND);
+    const { cases: confirmed, datasetVersion } = await this.store.confirmedSnapshot(workspaceId, {
+      kind: 'skill',
+      id: skill.id,
+    });
+    if (confirmed.length === 0) throw new EvalInputError(MSG_NO_CASES);
+
+    const cases = confirmed.map(toSnapshotCase);
+    let id: string;
+    try {
+      id = await this.store.createRunning(workspaceId, {
+        workspaceId,
+        ownerKind: 'skill',
+        agentId: null,
+        skill: {
+          skillId: skill.id,
+          skillVersion: skill.version,
+          hostAgentId: host.id,
+          hostAgentName: host.name,
+          hostAgentVersion: host.version,
+        },
+        trials: start.trials,
+        agentVersion: null,
+        config: skillRunConfig(host, skill),
+        cases,
+        datasetVersion,
+        datasetHash: datasetHash(cases),
+      });
+    } catch (err) {
+      if (err instanceof RunInProgressError) throw new ConflictError(MSG_RUN_IN_PROGRESS);
+      throw err;
+    }
+    this.launch(id);
     return { id };
   }
 
@@ -324,7 +462,7 @@ export class EvalsService {
   async runAll(workspaceId: string): Promise<EvalRunAllResponse> {
     const [agents, counts] = await Promise.all([
       this.deps.agents.listEnabled(workspaceId),
-      this.store.caseCounts(workspaceId),
+      this.store.caseCounts(workspaceId, 'agent'),
     ]);
     const out: EvalRunAllResponse = { started: [], skipped: [] };
     for (const a of agents) {
@@ -347,7 +485,7 @@ export class EvalsService {
 
   async listRuns(workspaceId: string, agentId: string): Promise<EvalRunSummary[]> {
     await this.requireAgent(workspaceId, agentId);
-    return this.store.listRuns(workspaceId, agentId, EVAL_RUN_LIST_LIMIT);
+    return this.store.listRuns(workspaceId, { kind: 'agent', id: agentId }, EVAL_RUN_LIST_LIMIT);
   }
 
   async getRun(workspaceId: string, runId: string): Promise<EvalRunDetail> {
@@ -421,8 +559,8 @@ export class EvalsService {
   async agentDashboard(workspaceId: string, agentId: string): Promise<EvalAgentDashboard> {
     const agent = await this.requireAgent(workspaceId, agentId);
     const [runs, counts] = await Promise.all([
-      this.store.listRuns(workspaceId, agentId, EVAL_RUN_LIST_LIMIT),
-      this.store.caseCounts(workspaceId),
+      this.store.listRuns(workspaceId, { kind: 'agent', id: agentId }, EVAL_RUN_LIST_LIMIT),
+      this.store.caseCounts(workspaceId, 'agent'),
     ]);
     const done = runs.filter(hasMetrics); // newest first
     const [latest, previous] = [done[0] ?? null, done[1] ?? null];
@@ -452,12 +590,39 @@ export class EvalsService {
     };
   }
 
+  /** `GET /skills/:id/eval-dashboard`: latest done run + deltas, history, dataset warning, host choices. */
+  async skillDashboard(workspaceId: string, skillId: string): Promise<EvalSkillDashboard> {
+    const skill = await this.requireSkill(workspaceId, skillId);
+    const owner: EvalOwner = { kind: 'skill', id: skill.id };
+    const [runs, counts, candidates] = await Promise.all([
+      this.store.listRuns(workspaceId, owner, EVAL_RUN_LIST_LIMIT),
+      this.store.caseCounts(workspaceId, 'skill'),
+      this.store.hostCandidates(workspaceId, skill.id),
+    ]);
+    const done = runs.filter(hasMetrics); // newest first
+    const [latest, previous] = [done[0] ?? null, done[1] ?? null];
+    return {
+      skill_id: skill.id,
+      skill_name: skill.name,
+      cases_total: counts.get(skill.id)?.total ?? 0,
+      cases_confirmed: counts.get(skill.id)?.confirmed ?? 0,
+      latest,
+      deltas: latest ? deltas(latest.metrics, previous?.metrics ?? null) : null,
+      runs,
+      dataset_warning: datasetWarning(runs),
+      hosts: hostOptions(candidates).map((h) => ({ id: h.id, name: h.name })),
+      default_host_agent_id: defaultHostId(candidates),
+    };
+  }
+
   async overview(workspaceId: string): Promise<EvalOverview> {
-    const [agents, counts, latest, recent] = await Promise.all([
+    const [agents, counts, latest, recent, skills, latestSkill] = await Promise.all([
       this.deps.agents.list(workspaceId),
-      this.store.caseCounts(workspaceId),
+      this.store.caseCounts(workspaceId, 'agent'),
       this.store.latestDonePerAgent(workspaceId),
       this.store.recentRuns(workspaceId, EVAL_OVERVIEW_RECENT_RUNS),
+      this.store.skillsWithCases(workspaceId),
+      this.store.latestDonePerSkill(workspaceId),
     ]);
     return {
       agents: agents.map((a) => ({
@@ -466,6 +631,13 @@ export class EvalsService {
         model: a.model,
         cases_confirmed: counts.get(a.id)?.confirmed ?? 0,
         latest: latest.get(a.id) ?? null,
+      })),
+      skills: skills.map((s) => ({
+        skill_id: s.id,
+        skill_name: s.name,
+        cases_total: s.total,
+        cases_confirmed: s.confirmed,
+        latest: latestSkill.get(s.id) ?? null,
       })),
       recent_runs: recent,
     };
@@ -477,6 +649,12 @@ export class EvalsService {
     const agent = await this.deps.agents.getById(workspaceId, agentId);
     if (!agent) throw new NotFoundError('Agent not found');
     return agent;
+  }
+
+  private async requireSkill(workspaceId: string, skillId: string): Promise<SkillForEval> {
+    const skill = await this.store.getSkill(workspaceId, skillId);
+    if (!skill) throw new NotFoundError('Skill not found');
+    return skill;
   }
 
   private async requireCase(workspaceId: string, id: string): Promise<StoredCase> {

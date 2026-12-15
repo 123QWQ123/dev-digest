@@ -87,6 +87,19 @@ export type EvalCaseRecord = z.infer<typeof EvalCaseRecord>;
 export const EvalCaseCheckStart = z.object({ host_agent_id: z.string().uuid().optional() });
 export type EvalCaseCheckStart = z.infer<typeof EvalCaseCheckStart>;
 
+/** Who can own a case made from a finding: the agent that produced it, or a skill of that review. */
+export const EvalOwnerOption = z.object({ kind: EvalOwnerKind, id: z.string(), name: z.string() });
+export type EvalOwnerOption = z.infer<typeof EvalOwnerOption>;
+
+/** Optional body of `POST /findings/:id/eval-case` — the owner choice (S7/AC-6); default = the agent. */
+export const EvalCaseFromFinding = z.object({
+  owner_kind: EvalOwnerKind.default('agent'),
+  owner_id: z.string().uuid().optional(),
+});
+export type EvalCaseFromFinding = z.infer<typeof EvalCaseFromFinding>;
+/** Caller-facing input type — `.default()` fields stay optional (web hooks). */
+export type EvalCaseFromFindingBody = z.input<typeof EvalCaseFromFinding>;
+
 /** The case-to-be shown before "Save case" (nothing is persisted). */
 export const EvalCasePreview = z.object({
   name: z.string(),
@@ -98,6 +111,8 @@ export const EvalCasePreview = z.object({
   severity: Severity.nullable(),
   category: FindingCategory.nullable(),
   diff_excerpt: z.string(),
+  /** The agent first, then the skills that were in the review's prompt (name order). */
+  owner_options: z.array(EvalOwnerOption),
 });
 export type EvalCasePreview = z.infer<typeof EvalCasePreview>;
 
@@ -144,6 +159,12 @@ export type EvalRunStart = z.infer<typeof EvalRunStart>;
 /** Caller-facing input type — `.default()` fields stay optional (web hooks). */
 export type EvalRunStartBody = z.input<typeof EvalRunStart>;
 
+/** `POST /skills/:id/eval-runs` — the skill runs inside this host agent (S7/AC-7). */
+export const EvalSkillRunStart = EvalRunStart.extend({ host_agent_id: z.string().uuid() });
+export type EvalSkillRunStart = z.infer<typeof EvalSkillRunStart>;
+/** Caller-facing input type — `.default()` fields stay optional (web hooks). */
+export type EvalSkillRunStartBody = z.input<typeof EvalSkillRunStart>;
+
 /** Aggregate metrics of one run (mean over trials; counters averaged). */
 export const EvalMetrics = z.object({
   recall: Ratio,
@@ -170,8 +191,18 @@ export type EvalConfigSnapshot = z.infer<typeof EvalConfigSnapshot>;
 /** One row of run history. Metrics are null while running / failed. */
 export const EvalRunSummary = z.object({
   id: z.string(),
+  /** `agent`: an agent's run; `skill`: a skill run inside a host agent (then `agent_id` is null). */
+  owner_kind: EvalOwnerKind,
   agent_id: z.string().nullable(),
   agent_name: z.string().nullable(),
+  /** Skill runs only (null for agent runs, or once the skill was deleted). */
+  skill_id: z.string().nullable(),
+  skill_name: z.string().nullable(),
+  skill_version: z.number().int().nullable(),
+  /** Skill runs only: the host agent as frozen at run start (name / version stay after deleting it). */
+  host_agent_id: z.string().nullable(),
+  host_agent_name: z.string().nullable(),
+  host_agent_version: z.number().int().nullable(),
   status: EvalRunStatus,
   error: z.string().nullable(),
   trials: z.number().int(),
@@ -261,6 +292,26 @@ export const EvalAgentDashboard = z.object({
 });
 export type EvalAgentDashboard = z.infer<typeof EvalAgentDashboard>;
 
+/** An agent that can host a skill's eval run (name A→Z). */
+export const EvalHostOption = z.object({ id: z.string(), name: z.string() });
+export type EvalHostOption = z.infer<typeof EvalHostOption>;
+
+/** `GET /skills/:id/eval-dashboard` */
+export const EvalSkillDashboard = z.object({
+  skill_id: z.string(),
+  skill_name: z.string(),
+  cases_total: z.number().int(),
+  cases_confirmed: z.number().int(),
+  latest: EvalRunSummary.nullable(),
+  deltas: EvalMetricDeltas.nullable(),
+  runs: z.array(EvalRunSummary),
+  dataset_warning: EvalDatasetWarning.nullable(),
+  hosts: z.array(EvalHostOption),
+  /** First agent with this skill ticked and enabled, else the first host (S7/AC-19). */
+  default_host_agent_id: z.string().nullable(),
+});
+export type EvalSkillDashboard = z.infer<typeof EvalSkillDashboard>;
+
 /** One agent row of the Eval Dashboard overview. */
 export const EvalOverviewAgent = z.object({
   agent_id: z.string(),
@@ -271,9 +322,20 @@ export const EvalOverviewAgent = z.object({
 });
 export type EvalOverviewAgent = z.infer<typeof EvalOverviewAgent>;
 
+/** One skill row of the Eval Dashboard overview (skills with at least one case). */
+export const EvalOverviewSkill = z.object({
+  skill_id: z.string(),
+  skill_name: z.string(),
+  cases_total: z.number().int(),
+  cases_confirmed: z.number().int(),
+  latest: EvalRunSummary.nullable(),
+});
+export type EvalOverviewSkill = z.infer<typeof EvalOverviewSkill>;
+
 /** `GET /evals/overview` */
 export const EvalOverview = z.object({
   agents: z.array(EvalOverviewAgent),
+  skills: z.array(EvalOverviewSkill),
   recent_runs: z.array(EvalRunSummary),
 });
 export type EvalOverview = z.infer<typeof EvalOverview>;

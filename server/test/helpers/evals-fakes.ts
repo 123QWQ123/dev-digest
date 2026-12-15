@@ -1,11 +1,12 @@
 import { vi } from 'vitest';
-import type { EvalCaseCreate, EvalCaseLastResult, EvalConfigSnapshot, EvalRunDetail, Finding, GitClient, PrIntent, Review } from '@devdigest/shared';
+import type { EvalCaseCreate, EvalCaseLastResult, EvalConfigSnapshot, EvalRunDetail, EvalRunSummary, Finding, GitClient, PrIntent, Review } from '@devdigest/shared';
 import type { AgentRow, SkillRow } from '../../src/db/rows.js';
 import { MockLLMProvider } from '../../src/adapters/mocks.js';
 import { EvalsService, type EvalsAgents } from '../../src/modules/evals/service.js';
 import { EvalRunExecutor, type EvalContextBuilder } from '../../src/modules/evals/run-executor.js';
 import { pickLastResult } from '../../src/modules/evals/domain/last-results.js';
 import { lastResultOfCheck, type FinishedCheck } from '../../src/modules/evals/domain/case-check.js';
+import type { HostCandidate } from '../../src/modules/evals/domain/skill-host.js';
 import {
   CaseCheckInProgressError,
   RunInProgressError,
@@ -13,11 +14,13 @@ import {
   type CompleteRunInput,
   type CreateCheckInput,
   type CreateRunInput,
+  type EvalOwner,
   type EvalsStore,
   type ExecutionCheck,
   type ExecutionRun,
   type FindingForCase,
   type NewCase,
+  type SkillForEval,
   type StoredCase,
 } from '../../src/modules/evals/ports.js';
 
@@ -78,20 +81,35 @@ export class FakeStore implements EvalsStore {
   prFiles: { path: string; patch: string | null }[] = [{ path: 'src/a.ts', patch: PATCH }];
   cases = new Map<string, StoredCase>();
   version = 0;
-  runs = new Map<string, ExecutionRun & { error?: string; metrics?: CompleteRunInput; datasetVersion: number; datasetHash: string; agentVersion: number }>();
+  /** The skill's own dataset counter (S7/AC-5), separate from the agent's `version`. */
+  skillVersion = 0;
+  runs = new Map<string, ExecutionRun & { error?: string; metrics?: CompleteRunInput; datasetVersion: number; datasetHash: string; agentVersion: number | null; input: CreateRunInput }>();
   agentGone = false;
+  skillGone = false;
+  hostGone = false;
+  /** Skills known to the store (SPEC-07); `getSkill` reads from here. */
+  skills = new Map<string, SkillForEval>([[SKILL, skillForEval()]]);
+  /** Skills that were in the prompt of the review a finding came from. */
+  reviewSkillList: { id: string; name: string }[] = [];
+  hosts: HostCandidate[] = [{ id: AGENT, name: 'Agent', version: 3, hasSkillEffective: false }];
+  /** What `listRuns` returns (newest first) and `latestDonePerSkill` offers. */
+  summaries: EvalRunSummary[] = [];
+  latestSkill = new Map<string, EvalRunSummary>();
   seq = 0;
   async findingForCase(_w: string, id: string) { return this.findings.get(id); }
   async getPrFiles() { return this.prFiles; }
   pullBody: string | null = null;
   async getPull() { return { id: 'pr1', repoId: 'repo1', number: 1, title: 't', author: 'a', body: this.pullBody, base: 'main', headSha: 'sha1' }; }
   async getRepo() { return { owner: 'o', name: 'n' }; }
-  async confirmedSnapshot() { return { cases: [...this.cases.values()].filter((c) => c.status === 'confirmed'), datasetVersion: this.version }; }
-  async listCases() { return [...this.cases.values()]; }
+  private ownerCases(owner: EvalOwner) { return [...this.cases.values()].filter((c) => c.ownerKind === owner.kind && c.ownerId === owner.id); }
+  private versionOf(kind: string) { return kind === 'skill' ? this.skillVersion : this.version; }
+  private bumpOf(kind: string) { if (kind === 'skill') this.skillVersion++; else this.version++; }
+  async confirmedSnapshot(_w: string, owner: EvalOwner) { return { cases: this.ownerCases(owner).filter((c) => c.status === 'confirmed'), datasetVersion: this.versionOf(owner.kind) }; }
+  async listCases(_w: string, owner: EvalOwner) { return this.ownerCases(owner); }
   async getCase(_w: string, id: string) { return this.cases.get(id); }
   private insert(input: NewCase): StoredCase {
     const c: StoredCase = {
-      id: `case${++this.seq}`, workspaceId: WS, ownerId: input.ownerId, name: input.name, kind: input.kind,
+      id: `case${++this.seq}`, workspaceId: WS, ownerKind: input.ownerKind, ownerId: input.ownerId, name: input.name, kind: input.kind,
       status: input.status, sourceFindingId: input.sourceFindingId ?? null, prId: input.prId ?? null, file: input.file,
       startLine: input.startLine, endLine: input.endLine, severity: input.severity ?? null, category: input.category ?? null,
       title: input.title ?? null, notes: input.notes ?? null, inputDiff: input.inputDiff, createdAt: new Date(), updatedAt: new Date(),
@@ -99,32 +117,32 @@ export class FakeStore implements EvalsStore {
     this.cases.set(c.id, c);
     return c;
   }
-  async createCase(_w: string, input: NewCase, bump: boolean) { if (bump) this.version++; return this.insert(input); }
+  async createCase(_w: string, input: NewCase, bump: boolean) { if (bump) this.bumpOf(input.ownerKind); return this.insert(input); }
   async createFromFinding(_w: string, input: NewCase, bump: boolean) {
     const existing = [...this.cases.values()].find((c) => c.sourceFindingId === input.sourceFindingId);
     if (existing) return { case: existing, created: false };
-    if (bump) this.version++;
+    if (bump) this.bumpOf(input.ownerKind);
     return { case: this.insert(input), created: true };
   }
   async updateCase(_w: string, id: string, v: Parameters<EvalsStore['updateCase']>[2], bump: boolean) {
     const c = this.cases.get(id);
     if (!c) return undefined;
     Object.assign(c, v);
-    if (bump) this.version++;
+    if (bump) this.bumpOf(c.ownerKind);
     return c;
   }
   async deleteCase(_w: string, id: string, bump: boolean) {
-    if (bump) this.version++;
+    const kind = this.cases.get(id)?.ownerKind ?? 'agent';
+    if (bump) this.bumpOf(kind);
     for (const [k, v] of this.checks) if (v.caseId === id) this.checks.delete(k);
     return this.cases.delete(id);
   }
-  async datasetVersion() { return this.version; }
+  async datasetVersion(_w: string, owner: EvalOwner) { return this.versionOf(owner.kind); }
   /** Single-case checks (S6 section G); a deleted case drops its checks like the FK cascade. */
   checks = new Map<string, FakeCheck>();
-  async lastResults(_w: string, ownerId: string) {
+  async lastResults(_w: string, owner: EvalOwner) {
     const out = new Map<string, EvalCaseLastResult>();
-    for (const c of this.cases.values()) {
-      if (c.ownerId !== ownerId) continue;
+    for (const c of this.ownerCases(owner)) {
       const finished = [...this.checks.values()].filter((k) => k.caseId === c.id && k.status !== 'running');
       const last = finished.sort((x, y) => y.startedAt.getTime() - x.startedAt.getTime())[0];
       const picked = pickLastResult(null, last ? { result: lastResultOfCheck(last.finished()), startedAt: last.startedAt } : null, c.updatedAt);
@@ -160,33 +178,64 @@ export class FakeStore implements EvalsStore {
   async runningCheckCaseIds(_w: string, caseIds: string[]) {
     return new Set([...this.checks.values()].filter((k) => k.status === 'running' && caseIds.includes(k.caseId)).map((k) => k.caseId));
   }
-  async caseCounts() {
-    const confirmed = [...this.cases.values()].filter((c) => c.status === 'confirmed').length;
-    return new Map([[AGENT, { total: this.cases.size, confirmed }]]);
+  async caseCounts(_w: string, kind: string) {
+    const out = new Map<string, { total: number; confirmed: number }>();
+    for (const c of this.cases.values()) {
+      if (c.ownerKind !== kind) continue;
+      const n = out.get(c.ownerId) ?? { total: 0, confirmed: 0 };
+      out.set(c.ownerId, { total: n.total + 1, confirmed: n.confirmed + (c.status === 'confirmed' ? 1 : 0) });
+    }
+    return out;
+  }
+  async getSkill(_w: string, id: string) { return this.skills.get(id); }
+  async reviewSkills() { return this.reviewSkillList; }
+  async hostCandidates() { return this.hosts; }
+  async skillsWithCases() {
+    const counts = await this.caseCounts(WS, 'skill');
+    return [...counts].map(([id, n]) => ({ id, name: this.skills.get(id)?.name ?? id, ...n }));
+  }
+  /** One running run per agent and per skill (the two partial unique indexes); the two kinds never block each other. */
+  private runKey(input: { ownerKind: string; agentId: string | null; skill?: { skillId: string } }) {
+    return input.ownerKind === 'skill' ? `skill:${input.skill?.skillId}` : `agent:${input.agentId}`;
   }
   async createRunning(_w: string, input: CreateRunInput) {
-    if ([...this.runs.values()].some((r) => r.status === 'running')) throw new RunInProgressError();
+    if ([...this.runs.values()].some((r) => r.status === 'running' && this.runKey(r.input) === this.runKey(input))) throw new RunInProgressError();
     const id = `run${++this.seq}`;
-    this.runs.set(id, { id, workspaceId: WS, agentId: input.agentId, status: 'running', trials: input.trials, config: input.config,
-      cases: input.cases, datasetVersion: input.datasetVersion, datasetHash: input.datasetHash, agentVersion: input.agentVersion });
+    this.runs.set(id, { id, workspaceId: WS, ownerKind: input.ownerKind, agentId: input.agentId, skillId: input.skill?.skillId ?? null,
+      hostAgentId: input.skill?.hostAgentId ?? null, status: 'running', trials: input.trials, config: input.config,
+      cases: input.cases, datasetVersion: input.datasetVersion, datasetHash: input.datasetHash, agentVersion: input.agentVersion, input });
     return id;
   }
   async getExecutionRun(id: string) { return this.runs.get(id); }
-  async agentIdOfRun(id: string) { return this.agentGone ? null : (this.runs.get(id)?.agentId ?? null); }
+  async runOwnersAlive(id: string) {
+    const r = this.runs.get(id);
+    if (r?.ownerKind === 'skill') {
+      if (this.skillGone) return { ok: false as const, reason: 'skill' as const };
+      return this.hostGone ? { ok: false as const, reason: 'host' as const } : { ok: true as const };
+    }
+    return this.agentGone ? { ok: false as const, reason: 'agent' as const } : { ok: true as const };
+  }
   async completeRun(id: string, input: CompleteRunInput) { const r = this.runs.get(id)!; r.status = 'done'; r.metrics = input; }
   async failRun(id: string, error: string) { const r = this.runs.get(id)!; r.status = 'failed'; r.error = error; }
   async failOrphanedRuns() { return 0; }
-  async listRuns() { return []; }
+  async listRuns() { return this.summaries; }
   runDetails = new Map<string, EvalRunDetail>();
   async getRunDetail(_w: string, id: string) { return this.runDetails.get(id); }
   async recentRuns() { return []; }
   async latestDonePerAgent() { return new Map(); }
+  async latestDonePerSkill() { return this.latestSkill; }
 }
 
 export const agentRow = (over: Partial<AgentRow> = {}): AgentRow => ({
   id: AGENT, workspaceId: WS, name: 'Agent', description: '', provider: 'openai', model: 'gpt-4.1', systemPrompt: 'PROMPT',
   outputSchema: null, strategy: 'single-pass', ciFailOn: 'never', repoIntel: true, enabled: true, version: 3, createdBy: null,
   createdAt: new Date(), ...over,
+});
+
+export const SKILL = 'sk-under-test';
+/** The skill whose evals SPEC-07 tests run (version 4, so history can show a version other than 1). */
+export const skillForEval = (over: Partial<SkillForEval> = {}): SkillForEval => ({
+  id: SKILL, name: 'under-test', body: 'SKILL BODY', version: 4, enabled: true, ...over,
 });
 
 export const skillRow = (): SkillRow => ({
@@ -202,10 +251,10 @@ export function setup(opts: {
 } = {}) {
   const store = opts.store ?? new FakeStore();
   const llm = opts.llm ?? new MockLLMProvider('openai', { structuredBySchema: { Review: review([FINDING]) } });
-  const built: { pull: unknown; skills: unknown }[] = [];
+  const built: { pull: unknown; skills: unknown; agent: unknown }[] = [];
   const contexts: EvalContextBuilder = opts.contexts ?? {
     build: async (input) => {
-      built.push({ pull: input.pull, skills: input.skills });
+      built.push({ pull: input.pull, skills: input.skills, agent: input.agent });
       return { llm, skills: input.skills ?? [], projectContext: { included: [], entries: [], totalTokens: 0 }, task: 'task', repoContext: input.pull !== undefined };
     },
   };

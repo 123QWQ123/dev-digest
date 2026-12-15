@@ -9,6 +9,8 @@ import {
   EVAL_RUN_DEADLINE_MS,
   MSG_AGENT_DELETED,
   MSG_DEADLINE,
+  MSG_HOST_DELETED,
+  MSG_SKILL_DELETED,
 } from './constants.js';
 import { readableReason, runFailureReason } from './helpers.js';
 import type {
@@ -17,6 +19,7 @@ import type {
   EvalsStore,
   ExecutionCheck,
   ExecutionRun,
+  RunOwnersState,
   RunResultRow,
   SnapshotCaseFull,
 } from './ports.js';
@@ -58,6 +61,12 @@ interface ReviewedCase {
 
 /** A condition that ends the whole run as `failed` with a user-readable reason. */
 class RunAborted extends Error {}
+
+/** The fixed failure reason of a run whose owner (agent, skill or host agent) is gone. */
+function goneReason(state: Extract<RunOwnersState, { ok: false }>): string {
+  if (state.reason === 'skill') return MSG_SKILL_DELETED;
+  return state.reason === 'host' ? MSG_HOST_DELETED : MSG_AGENT_DELETED;
+}
 
 const SILENT_LOG = {
   info: () => {},
@@ -102,11 +111,14 @@ export class EvalRunExecutor implements EvalRunExecutorPort {
     // left: the run fails on time and the per-agent "running" lock is released (no restart needed).
     const withinDeadline = <T>(p: Promise<T>): Promise<T> =>
       raceDeadline(p, EVAL_RUN_DEADLINE_MS - (this.now() - startedAt));
-    if (run.agentId === null) throw new RunAborted(MSG_AGENT_DELETED);
+    // The context builder's agent is the run's agent, or the HOST agent of a skill run (S7/AC-8).
+    const contextAgentId = run.ownerKind === 'skill' ? run.hostAgentId : run.agentId;
+    if (run.ownerKind === 'skill' && run.skillId === null) throw new RunAborted(MSG_SKILL_DELETED);
+    if (contextAgentId === null) throw new RunAborted(run.ownerKind === 'skill' ? MSG_HOST_DELETED : MSG_AGENT_DELETED);
     const env: CaseReviewEnv = {
       workspaceId: run.workspaceId,
       config: run.config,
-      agent: { id: run.agentId, provider: run.config.provider, repoIntel: run.config.repo_intel },
+      agent: { id: contextAgentId, provider: run.config.provider, repoIntel: run.config.repo_intel },
       sessionId: `eval:${run.id}`,
       checkDeadline,
       withinDeadline,
@@ -125,7 +137,8 @@ export class EvalRunExecutor implements EvalRunExecutorPort {
       const perCase: CaseTrialInput[] = [];
       for (const c of run.cases) {
         checkDeadline();
-        if ((await this.store.agentIdOfRun(run.id)) === null) throw new RunAborted(MSG_AGENT_DELETED);
+        const owners = await this.store.runOwnersAlive(run.id);
+        if (!owners.ok) throw new RunAborted(goneReason(owners));
         attempts += 1;
         try {
           const reviewed = await this.reviewCase(env, c);

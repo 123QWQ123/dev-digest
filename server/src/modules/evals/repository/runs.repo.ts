@@ -14,17 +14,26 @@ import {
   RunInProgressError,
   type CompleteRunInput,
   type CreateRunInput,
+  type EvalOwner,
   type ExecutionRun,
+  type RunOwnersState,
   type SnapshotCaseFull,
 } from '../ports.js';
 
 type RunRow = typeof t.evalRuns.$inferSelect;
 
-function toSummary(r: RunRow, agentName: string | null): EvalRunSummary {
+function toSummary(r: RunRow, agentName: string | null, skillName: string | null = null): EvalRunSummary {
   return {
     id: r.id,
+    owner_kind: r.ownerKind,
     agent_id: r.agentId,
     agent_name: agentName,
+    skill_id: r.skillId,
+    skill_name: skillName,
+    skill_version: r.skillVersion,
+    host_agent_id: r.hostAgentId,
+    host_agent_name: r.hostAgentName,
+    host_agent_version: r.hostAgentVersion,
     status: r.status,
     error: r.error,
     trials: r.trials,
@@ -57,11 +66,12 @@ function isUniqueViolation(err: unknown): boolean {
   return e?.code === '23505' || e?.cause?.code === '23505';
 }
 
-const withAgentName = (db: Db) =>
+const withNames = (db: Db) =>
   db
-    .select({ run: t.evalRuns, agentName: t.agents.name })
+    .select({ run: t.evalRuns, agentName: t.agents.name, skillName: t.skills.name })
     .from(t.evalRuns)
-    .leftJoin(t.agents, eq(t.evalRuns.agentId, t.agents.id));
+    .leftJoin(t.agents, eq(t.evalRuns.agentId, t.agents.id))
+    .leftJoin(t.skills, eq(t.evalRuns.skillId, t.skills.id));
 
 export async function createRunning(
   db: Db,
@@ -73,7 +83,13 @@ export async function createRunning(
       .insert(t.evalRuns)
       .values({
         workspaceId,
+        ownerKind: input.ownerKind,
         agentId: input.agentId,
+        skillId: input.skill?.skillId ?? null,
+        skillVersion: input.skill?.skillVersion ?? null,
+        hostAgentId: input.skill?.hostAgentId ?? null,
+        hostAgentName: input.skill?.hostAgentName ?? null,
+        hostAgentVersion: input.skill?.hostAgentVersion ?? null,
         status: 'running',
         trials: input.trials,
         agentVersion: input.agentVersion,
@@ -88,7 +104,7 @@ export async function createRunning(
     if (!row) throw new Error('eval run insert returned no row');
     return row.id;
   } catch (err) {
-    // AC-19: the partial unique index (one running run per agent) is the race-free guard.
+    // AC-19 / S7/AC-11: the partial unique indexes (one running run per agent, per skill) are the race-free guard.
     if (isUniqueViolation(err)) throw new RunInProgressError();
     throw err;
   }
@@ -141,7 +157,10 @@ export async function getExecutionRun(db: Db, runId: string): Promise<ExecutionR
   return {
     id: r.id,
     workspaceId: r.workspaceId,
+    ownerKind: r.ownerKind,
     agentId: r.agentId,
+    skillId: r.skillId,
+    hostAgentId: r.hostAgentId,
     status: r.status,
     trials: r.trials,
     config: config.data,
@@ -149,12 +168,24 @@ export async function getExecutionRun(db: Db, runId: string): Promise<ExecutionR
   };
 }
 
-export async function agentIdOfRun(db: Db, runId: string): Promise<string | null> {
+/** Which owner of the run is gone: the agent (agent run), or the skill / its host agent (skill run). */
+export async function runOwnersAlive(db: Db, runId: string): Promise<RunOwnersState> {
   const [r] = await db
-    .select({ agentId: t.evalRuns.agentId })
+    .select({
+      ownerKind: t.evalRuns.ownerKind,
+      agentId: t.evalRuns.agentId,
+      skillId: t.evalRuns.skillId,
+      hostAgentId: t.evalRuns.hostAgentId,
+    })
     .from(t.evalRuns)
     .where(eq(t.evalRuns.id, runId));
-  return r?.agentId ?? null;
+  if (!r) return { ok: false, reason: 'agent' };
+  if (r.ownerKind === 'skill') {
+    if (r.skillId === null) return { ok: false, reason: 'skill' };
+    if (r.hostAgentId === null) return { ok: false, reason: 'host' };
+    return { ok: true };
+  }
+  return r.agentId === null ? { ok: false, reason: 'agent' } : { ok: true };
 }
 
 export async function completeRun(db: Db, runId: string, input: CompleteRunInput): Promise<void> {
@@ -210,19 +241,21 @@ export async function failOrphanedRuns(db: Db): Promise<number> {
 export async function listRuns(
   db: Db,
   workspaceId: string,
-  agentId: string,
+  owner: EvalOwner,
   limit: number,
 ): Promise<EvalRunSummary[]> {
-  const rows = await withAgentName(db)
-    .where(and(eq(t.evalRuns.workspaceId, workspaceId), eq(t.evalRuns.agentId, agentId)))
+  const mine = owner.kind === 'skill' ? eq(t.evalRuns.skillId, owner.id) : eq(t.evalRuns.agentId, owner.id);
+  const rows = await withNames(db)
+    .where(and(eq(t.evalRuns.workspaceId, workspaceId), mine))
     .orderBy(desc(t.evalRuns.startedAt), desc(t.evalRuns.id))
     .limit(limit);
-  return rows.map((r) => toSummary(r.run, r.agentName));
+  return rows.map((r) => toSummary(r.run, r.agentName, r.skillName));
 }
 
+/** Agent runs only: skill runs stay out of "Recent runs" (TD11). */
 export async function recentRuns(db: Db, workspaceId: string, limit: number): Promise<EvalRunSummary[]> {
-  const rows = await withAgentName(db)
-    .where(eq(t.evalRuns.workspaceId, workspaceId))
+  const rows = await withNames(db)
+    .where(and(eq(t.evalRuns.workspaceId, workspaceId), eq(t.evalRuns.ownerKind, 'agent')))
     .orderBy(desc(t.evalRuns.startedAt), desc(t.evalRuns.id))
     .limit(limit);
   return rows.map((r) => toSummary(r.run, r.agentName));
@@ -236,10 +269,37 @@ export async function latestDonePerAgent(
     .selectDistinctOn([t.evalRuns.agentId], { run: t.evalRuns, agentName: t.agents.name })
     .from(t.evalRuns)
     .leftJoin(t.agents, eq(t.evalRuns.agentId, t.agents.id))
-    .where(and(eq(t.evalRuns.workspaceId, workspaceId), eq(t.evalRuns.status, 'done')))
+    .where(
+      and(
+        eq(t.evalRuns.workspaceId, workspaceId),
+        eq(t.evalRuns.ownerKind, 'agent'),
+        eq(t.evalRuns.status, 'done'),
+      ),
+    )
     .orderBy(t.evalRuns.agentId, desc(t.evalRuns.startedAt), desc(t.evalRuns.id));
   const out = new Map<string, EvalRunSummary>();
   for (const r of rows) if (r.run.agentId) out.set(r.run.agentId, toSummary(r.run, r.agentName));
+  return out;
+}
+
+export async function latestDonePerSkill(
+  db: Db,
+  workspaceId: string,
+): Promise<Map<string, EvalRunSummary>> {
+  const rows = await db
+    .selectDistinctOn([t.evalRuns.skillId], { run: t.evalRuns, skillName: t.skills.name })
+    .from(t.evalRuns)
+    .leftJoin(t.skills, eq(t.evalRuns.skillId, t.skills.id))
+    .where(
+      and(
+        eq(t.evalRuns.workspaceId, workspaceId),
+        eq(t.evalRuns.ownerKind, 'skill'),
+        eq(t.evalRuns.status, 'done'),
+      ),
+    )
+    .orderBy(t.evalRuns.skillId, desc(t.evalRuns.startedAt), desc(t.evalRuns.id));
+  const out = new Map<string, EvalRunSummary>();
+  for (const r of rows) if (r.run.skillId) out.set(r.run.skillId, toSummary(r.run, null, r.skillName));
   return out;
 }
 
@@ -248,7 +308,7 @@ export async function getRunDetail(
   workspaceId: string,
   runId: string,
 ): Promise<EvalRunDetail | undefined> {
-  const [row] = await withAgentName(db).where(
+  const [row] = await withNames(db).where(
     and(eq(t.evalRuns.workspaceId, workspaceId), eq(t.evalRuns.id, runId)),
   );
   if (!row) return undefined;
@@ -279,7 +339,7 @@ export async function getRunDetail(
     };
   });
   return {
-    ...toSummary(row.run, row.agentName),
+    ...toSummary(row.run, row.agentName, row.skillName),
     // A snapshot that fails its schema is shown as "no config" (Compare/Promote then refuse it).
     config: EvalConfigSnapshot.safeParse(row.run.configSnapshot).data ?? null,
     results,

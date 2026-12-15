@@ -1,5 +1,6 @@
 import type {
   EvalCaseKind,
+  EvalOwnerKind,
   EvalCaseLastResult,
   EvalCaseStatus,
   EvalConfigSnapshot,
@@ -10,6 +11,13 @@ import type {
   Finding,
 } from '@devdigest/shared';
 import type { CheckOutcome } from './domain/case-check.js';
+import type { HostCandidate } from './domain/skill-host.js';
+
+/** Whose dataset / cases / runs an operation is about: an agent or a skill (SPEC-07). */
+export interface EvalOwner {
+  kind: EvalOwnerKind;
+  id: string;
+}
 
 /** The PR fields review-context assembly needs (repo-intel lookups, task line). */
 export interface CasePull {
@@ -27,6 +35,7 @@ export interface CasePull {
 export interface StoredCase {
   id: string;
   workspaceId: string;
+  ownerKind: EvalOwnerKind;
   ownerId: string;
   name: string;
   kind: EvalCaseKind;
@@ -47,6 +56,7 @@ export interface StoredCase {
 }
 
 export interface NewCase {
+  ownerKind: EvalOwnerKind;
   ownerId: string;
   name: string;
   kind: EvalCaseKind;
@@ -101,11 +111,23 @@ export interface SnapshotCaseFull {
   diff: string;
 }
 
+/** A skill run's owner columns (S7/AC-9): the skill version and the host agent, frozen at start. */
+export interface SkillRunOwner {
+  skillId: string;
+  skillVersion: number;
+  hostAgentId: string;
+  hostAgentName: string;
+  hostAgentVersion: number;
+}
+
 export interface CreateRunInput {
   workspaceId: string;
-  agentId: string;
+  ownerKind: EvalOwnerKind;
+  /** The agent of an agent run; null for a skill run (the host is in `skill`). */
+  agentId: string | null;
+  skill?: SkillRunOwner;
   trials: number;
-  agentVersion: number;
+  agentVersion: number | null;
   config: EvalConfigSnapshot;
   cases: SnapshotCaseFull[];
   datasetVersion: number;
@@ -116,11 +138,35 @@ export interface CreateRunInput {
 export interface ExecutionRun {
   id: string;
   workspaceId: string;
+  ownerKind: EvalOwnerKind;
   agentId: string | null;
+  /** Skill runs: the skill under test / its host (null once deleted). */
+  skillId: string | null;
+  hostAgentId: string | null;
   status: EvalRunStatus;
   trials: number;
   config: EvalConfigSnapshot;
   cases: SnapshotCaseFull[];
+}
+
+/** Which owner of a running run is gone (fixed reasons live in `constants.ts`). */
+export type RunOwnersState = { ok: true } | { ok: false; reason: 'agent' | 'skill' | 'host' };
+
+/** A skill as the evals module reads it (the body is what a run injects). */
+export interface SkillForEval {
+  id: string;
+  name: string;
+  body: string;
+  version: number;
+  enabled: boolean;
+}
+
+/** A skill with cases, for the Eval Dashboard. */
+export interface SkillWithCases {
+  id: string;
+  name: string;
+  total: number;
+  confirmed: number;
 }
 
 export interface RunResultRow {
@@ -172,7 +218,7 @@ export class CaseCheckInProgressError extends Error {
   }
 }
 
-/** Thrown by `createRunning` when the agent already has a running run (partial unique index). */
+/** Thrown by `createRunning` when the agent / skill already has a running run (partial unique index). */
 export class RunInProgressError extends Error {
   constructor() {
     super('Run already in progress');
@@ -189,7 +235,7 @@ export interface EvalsStore {
   getRepo(workspaceId: string, repoId: string): Promise<{ owner: string; name: string } | undefined>;
 
   // cases
-  listCases(workspaceId: string, agentId: string): Promise<StoredCase[]>;
+  listCases(workspaceId: string, owner: EvalOwner): Promise<StoredCase[]>;
   getCase(workspaceId: string, id: string): Promise<StoredCase | undefined>;
   createCase(workspaceId: string, input: NewCase, bumpDataset: boolean): Promise<StoredCase>;
   /** One case per source finding: an existing one is returned with `created: false` (AC-48). */
@@ -197,11 +243,20 @@ export interface EvalsStore {
   createFromFinding(workspaceId: string, input: NewCase, bump: boolean): Promise<{ case: StoredCase; created: boolean }>;
   updateCase(workspaceId: string, id: string, values: CaseValues, bumpDataset: boolean): Promise<StoredCase | undefined>;
   deleteCase(workspaceId: string, id: string, bumpDataset: boolean): Promise<boolean>;
-  datasetVersion(workspaceId: string, agentId: string): Promise<number>;
-  /** Confirmed cases + dataset version read in one tx under the agent's case-mutation lock (AC-12/13). */
-  confirmedSnapshot(workspaceId: string, agentId: string): Promise<{ cases: StoredCase[]; datasetVersion: number }>;
-  lastResults(workspaceId: string, agentId: string): Promise<Map<string, EvalCaseLastResult>>;
-  caseCounts(workspaceId: string): Promise<Map<string, { total: number; confirmed: number }>>;
+  datasetVersion(workspaceId: string, owner: EvalOwner): Promise<number>;
+  /** Confirmed cases + dataset version read in one tx under the owner's case-mutation lock (AC-12/13). */
+  confirmedSnapshot(workspaceId: string, owner: EvalOwner): Promise<{ cases: StoredCase[]; datasetVersion: number }>;
+  lastResults(workspaceId: string, owner: EvalOwner): Promise<Map<string, EvalCaseLastResult>>;
+  /** Case counts per owner id for one owner kind. */
+  caseCounts(workspaceId: string, kind: EvalOwnerKind): Promise<Map<string, { total: number; confirmed: number }>>;
+
+  // skills (read-only lookups for SPEC-07)
+  getSkill(workspaceId: string, skillId: string): Promise<SkillForEval | undefined>;
+  /** Skills that were in the prompt of the review that produced the finding (`run_skills`), name order. */
+  reviewSkills(workspaceId: string, findingId: string): Promise<{ id: string; name: string }[]>;
+  /** Every agent of the workspace as a possible host for the skill. */
+  hostCandidates(workspaceId: string, skillId: string): Promise<HostCandidate[]>;
+  skillsWithCases(workspaceId: string): Promise<SkillWithCases[]>;
 
   // single-case checks (SPEC-06 section G) — never touch eval_runs / eval_datasets (D9)
   createCheck(workspaceId: string, input: CreateCheckInput): Promise<string>;
@@ -218,14 +273,16 @@ export interface EvalsStore {
   // runs
   createRunning(workspaceId: string, input: CreateRunInput): Promise<string>;
   getExecutionRun(runId: string): Promise<ExecutionRun | undefined>;
-  agentIdOfRun(runId: string): Promise<string | null>;
+  /** Which owner (agent / skill / host agent) of the run no longer exists. */
+  runOwnersAlive(runId: string): Promise<RunOwnersState>;
   completeRun(runId: string, input: CompleteRunInput): Promise<void>;
   failRun(runId: string, error: string): Promise<void>;
   failOrphanedRuns(): Promise<number>;
-  listRuns(workspaceId: string, agentId: string, limit: number): Promise<EvalRunSummary[]>;
+  listRuns(workspaceId: string, owner: EvalOwner, limit: number): Promise<EvalRunSummary[]>;
   getRunDetail(workspaceId: string, runId: string): Promise<EvalRunDetail | undefined>;
   recentRuns(workspaceId: string, limit: number): Promise<EvalRunSummary[]>;
   latestDonePerAgent(workspaceId: string): Promise<Map<string, EvalRunSummary>>;
+  latestDonePerSkill(workspaceId: string): Promise<Map<string, EvalRunSummary>>;
 }
 
 /** Runs one stored eval run to its end state (never throws; failures are persisted). */

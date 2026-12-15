@@ -12,7 +12,7 @@
     "arch:check": "depcruise src --config .dependency-cruiser.cjs --ignore-known --output-type err",
     "arch:baseline": "depcruise-baseline --config .dependency-cruiser.cjs src",
     "test": "vitest run",
-    "verify:l06": "vitest run test/evals-scoring.test.ts test/evals-domain.test.ts test/evals-service.test.ts test/evals-case-check.test.ts test/shared-copy.test.ts test/evals.it.test.ts",
+    "verify:l06": "vitest run test/evals-scoring.test.ts test/evals-domain.test.ts test/evals-service.test.ts test/evals-case-check.test.ts test/evals-skill.test.ts test/shared-copy.test.ts test/evals.it.test.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
     "db:seed": "tsx src/db/seed.ts"

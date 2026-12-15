@@ -158,14 +158,14 @@ describe('EvalsService — single-case run', () => {
     await ctx.settle();
     expect((await ctx.svc.getCaseRecord(WS, record.id)).last_result).toMatchObject({ source: 'check' });
     // Still a draft: the run snapshot (confirmed cases) is empty.
-    expect((await ctx.store.confirmedSnapshot()).cases).toEqual([]);
+    expect((await ctx.store.confirmedSnapshot(WS, { kind: 'agent', id: AGENT })).cases).toEqual([]);
   });
 
   it('S6/AC-61: unknown case -> 404 "Eval case not found"; agent gone -> 404 "Agent not found"', async () => {
     const ctx = setup({ agent: null });
     // A stored case whose agent no longer exists.
     const stored = await ctx.store.createCase(WS, {
-      ownerId: AGENT, name: 'Orphan', kind: 'must_find', status: 'confirmed', file: 'src/a.ts', startLine: 2, endLine: 2, inputDiff: DIFF,
+      ownerKind: 'agent', ownerId: AGENT, name: 'Orphan', kind: 'must_find', status: 'confirmed', file: 'src/a.ts', startLine: 2, endLine: 2, inputDiff: DIFF,
     }, false);
     await expect(ctx.svc.startCaseCheck(WS, 'nope', CHECK)).rejects.toThrow(new NotFoundError('Eval case not found'));
     await expect(ctx.svc.startCaseCheck(WS, stored.id, CHECK)).rejects.toThrow(new NotFoundError('Agent not found'));

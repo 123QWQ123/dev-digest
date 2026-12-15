@@ -11,6 +11,7 @@ import { WS, AGENT, PATCH, FINDING, review, finding, FakeStore, setup, editorBod
 
 /** A done run detail as the store returns it. */
 const runDetail = (over: Partial<EvalRunDetail> & { id: string }): EvalRunDetail => ({
+  owner_kind: 'agent', skill_id: null, skill_name: null, skill_version: null, host_agent_id: null, host_agent_name: null, host_agent_version: null,
   agent_id: AGENT, agent_name: 'Agent', status: 'done', error: null, trials: 1, agent_version: 3, model: 'gpt-4.1',
   provider: 'openai', dataset_version: 1, dataset_hash: null, started_at: '2026-12-01T10:00:00Z', finished_at: null, cost_usd: null,
   metrics: null, config: null, results: [], ...over,

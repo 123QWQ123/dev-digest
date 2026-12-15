@@ -183,6 +183,13 @@
       "when": 1797364854680,
       "tag": "0025_modern_pixie",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797365766662,
+      "tag": "0026_certain_skin",
+      "breakpoints": true
     }
   ]
 }

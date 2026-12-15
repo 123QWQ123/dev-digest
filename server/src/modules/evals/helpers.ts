@@ -8,7 +8,7 @@ import { failureReason, type LlmFailureReason } from '../_shared/llm-failure.js'
 import { parseUnifiedDiff } from '@devdigest/reviewer-core';
 import { validateCaseEditorInput } from './domain/validation.js';
 import { EvalInputError } from './errors.js';
-import { MSG_BAD_CASE_CHECK, MSG_BAD_TRIALS } from './constants.js';
+import { MSG_BAD_CASE_CHECK, MSG_BAD_HOST, MSG_BAD_OWNER_CHOICE, MSG_BAD_TRIALS } from './constants.js';
 
 /** JSON with object keys sorted, so equal data always hashes equal. */
 export function canonicalJson(value: unknown): string {
@@ -70,7 +70,7 @@ export function toRecord(
 ): EvalCaseRecord {
   return {
     id: c.id,
-    owner_kind: 'agent',
+    owner_kind: c.ownerKind,
     owner_id: c.ownerId,
     name: c.name,
     kind: c.kind,
@@ -176,4 +176,14 @@ export function caseCheckInputError(): EvalInputError {
 /** Run start body failed its schema. */
 export function runStartInputError(): EvalInputError {
   return new EvalInputError(MSG_BAD_TRIALS);
+}
+
+/** Skill run start body failed its schema: name the broken field (S7/AC-10). */
+export function skillRunStartInputError(issues: Issue[]): EvalInputError {
+  return new EvalInputError(issues.some((i) => i.path[0] === 'trials') ? MSG_BAD_TRIALS : MSG_BAD_HOST);
+}
+
+/** Owner choice of "Turn into eval case" failed its schema. */
+export function ownerChoiceInputError(): EvalInputError {
+  return new EvalInputError(MSG_BAD_OWNER_CHOICE);
 }

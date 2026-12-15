@@ -17,6 +17,7 @@ import { workspaces } from './core';
 import { pullRequests } from './pulls';
 import { findings } from './reviews';
 import { agents } from './agents';
+import { skills } from './skills';
 
 // ============================================================ Eval / Conformance / Compose
 
@@ -72,7 +73,16 @@ export const evalRuns = pgTable(
     workspaceId: uuid('workspace_id')
       .notNull()
       .references(() => workspaces.id, { onDelete: 'cascade' }),
+    /** `agent`: an agent's run (agent_id set); `skill`: a skill run inside a host agent (agent_id stays NULL). */
+    ownerKind: text('owner_kind', { enum: ['agent', 'skill'] }).notNull().default('agent'),
     agentId: uuid('agent_id').references(() => agents.id, { onDelete: 'set null' }),
+    /** Skill runs: the skill under test and the version frozen at start (NULL once the skill is deleted). */
+    skillId: uuid('skill_id').references(() => skills.id, { onDelete: 'set null' }),
+    skillVersion: integer('skill_version'),
+    /** Skill runs: the host agent the skill ran in, and its name / version frozen at start. */
+    hostAgentId: uuid('host_agent_id').references(() => agents.id, { onDelete: 'set null' }),
+    hostAgentName: text('host_agent_name'),
+    hostAgentVersion: integer('host_agent_version'),
     status: text('status', { enum: ['running', 'done', 'failed'] }).notNull(),
     error: text('error'),
     trials: integer('trials').notNull().default(1),
@@ -99,6 +109,13 @@ export const evalRuns = pgTable(
     uniqueIndex('eval_runs_one_running_uq')
       .on(t.agentId)
       .where(sql`${t.status} = 'running'`),
+    // S7/AC-11: at most one running run per skill, race-free (independent of the per-agent index).
+    uniqueIndex('eval_runs_one_running_skill_uq')
+      .on(t.skillId)
+      .where(sql`${t.status} = 'running'`),
+    index('eval_runs_skill_started_idx').on(t.skillId, t.startedAt.desc(), t.id.desc()),
+    index('eval_runs_host_agent_idx').on(t.hostAgentId),
+    check('eval_runs_owner_kind_check', sql`${t.ownerKind} IN ('agent', 'skill')`),
     index('eval_runs_agent_started_idx').on(t.agentId, t.startedAt.desc(), t.id.desc()),
     index('eval_runs_workspace_started_idx').on(t.workspaceId, t.startedAt.desc()),
     check('eval_runs_status_check', sql`${t.status} IN ('running', 'done', 'failed')`),

@@ -11,6 +11,7 @@ import {
   diffExcerpt,
 } from '../src/modules/evals/domain/metrics.js';
 import { checkOutcome, failedCheck } from '../src/modules/evals/domain/case-check.js';
+import { defaultHostId, hostOptions, skillRunConfig, type HostCandidate } from '../src/modules/evals/domain/skill-host.js';
 import type { EvalCaseLastResult, EvalConfigSnapshot, EvalMetrics } from '@devdigest/shared';
 
 const st = (over: Partial<CaseState> = {}): CaseState => ({
@@ -271,5 +272,47 @@ describe('checkOutcome / failedCheck (S6 section G)', () => {
     expect(failedCheck('The model call failed', new Date('2026-12-15T10:00:00Z'), 12)).toMatchObject({
       source: 'check', run_id: null, pass: false, got_findings: 0, error: 'The model call failed', duration_ms: 12,
     });
+  });
+});
+
+describe('skill host rules (SPEC-07)', () => {
+  const host = (id: string, name: string, hasSkillEffective = false): HostCandidate => ({ id, name, version: 1, hasSkillEffective });
+
+  it('S7/AC-19: hosts are listed by name A→Z, ties by id', () => {
+    const list = hostOptions([host('3', 'beta'), host('2', 'Alpha'), host('1', 'Alpha')]);
+    // Expected order: Alpha(1), Alpha(2), beta(3) — locale-aware, id breaks the tie.
+    expect(list.map((h) => h.id)).toEqual(['1', '2', '3']);
+  });
+
+  it('S7/AC-19: default = first host (A→Z) with the skill effective', () => {
+    expect(defaultHostId([host('a', 'Alpha'), host('b', 'Beta', true), host('c', 'Gamma', true)])).toBe('b');
+  });
+
+  it('S7/AC-19: no host has the skill effective → the first host in the list', () => {
+    expect(defaultHostId([host('b', 'Beta'), host('a', 'Alpha')])).toBe('a');
+  });
+
+  it('S7/AC-19: a workspace without agents has no default host', () => {
+    expect(defaultHostId([])).toBeNull();
+  });
+
+  it('S7/AC-8: config = the host prompt, model, provider, strategy and repo-intel with ONLY this skill', () => {
+    const cfg = skillRunConfig(
+      { systemPrompt: 'HOST PROMPT', provider: 'anthropic', model: 'm1', strategy: 'map-reduce', repoIntel: false },
+      { id: 's1', name: 'skill', body: 'BODY' },
+    );
+    expect(cfg).toEqual({
+      system_prompt: 'HOST PROMPT', provider: 'anthropic', model: 'm1', strategy: 'map-reduce', repo_intel: false,
+      skills: [{ id: 's1', name: 'skill', body: 'BODY' }],
+    });
+  });
+
+  it('S7/AC-20: a globally disabled skill is still part of the config', () => {
+    const skill = { id: 's1', name: 'skill', body: 'BODY', enabled: false };
+    const cfg = skillRunConfig(
+      { systemPrompt: 'p', provider: 'openai', model: 'm', strategy: 'single-pass', repoIntel: true },
+      skill,
+    );
+    expect(cfg.skills.map((x) => x.id)).toEqual(['s1']);
   });
 });

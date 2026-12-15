@@ -1,5 +1,6 @@
 import type { Db } from '../../db/client.js';
-import type { EvalCaseLastResult, EvalRunDetail, EvalRunSummary } from '@devdigest/shared';
+import type { EvalCaseLastResult, EvalOwnerKind, EvalRunDetail, EvalRunSummary } from '@devdigest/shared';
+import type { HostCandidate } from './domain/skill-host.js';
 import type {
   CasePull,
   CaseValues,
@@ -10,17 +11,22 @@ import type {
   EvalsStore,
   ExecutionCheck,
   ExecutionRun,
+  EvalOwner,
   FindingForCase,
   NewCase,
+  RunOwnersState,
+  SkillForEval,
+  SkillWithCases,
   StoredCase,
 } from './ports.js';
 import * as cases from './repository/cases.repo.js';
 import * as checks from './repository/checks.repo.js';
 import * as runs from './repository/runs.repo.js';
+import * as skills from './repository/skills.repo.js';
 
 /**
  * Evals data access — the only layer touching the DB for this module. Owns `eval_cases`,
- * `eval_datasets`, `eval_runs`, `eval_run_results`, `eval_case_checks`; reads findings / PR rows for case creation.
+ * `eval_datasets`, `eval_runs`, `eval_run_results`, `eval_case_checks`; reads findings / PR / skill / agent rows for case creation and skill runs.
  * Query bodies live under `./repository/` (cases + lookups, runs). Workspace-scoped throughout.
  */
 export class EvalsRepository implements EvalsStore {
@@ -39,12 +45,12 @@ export class EvalsRepository implements EvalsStore {
   getRepo(workspaceId: string, repoId: string): Promise<{ owner: string; name: string } | undefined> {
     return cases.getRepo(this.db, workspaceId, repoId);
   }
-  confirmedSnapshot(workspaceId: string, agentId: string): Promise<{ cases: StoredCase[]; datasetVersion: number }> {
-    return cases.confirmedSnapshot(this.db, workspaceId, agentId);
+  confirmedSnapshot(workspaceId: string, owner: EvalOwner): Promise<{ cases: StoredCase[]; datasetVersion: number }> {
+    return cases.confirmedSnapshot(this.db, workspaceId, owner);
   }
 
-  listCases(workspaceId: string, agentId: string): Promise<StoredCase[]> {
-    return cases.listCases(this.db, workspaceId, agentId);
+  listCases(workspaceId: string, owner: EvalOwner): Promise<StoredCase[]> {
+    return cases.listCases(this.db, workspaceId, owner);
   }
   getCase(workspaceId: string, id: string): Promise<StoredCase | undefined> {
     return cases.getCase(this.db, workspaceId, id);
@@ -61,14 +67,27 @@ export class EvalsRepository implements EvalsStore {
   deleteCase(workspaceId: string, id: string, bumpDataset: boolean): Promise<boolean> {
     return cases.deleteCase(this.db, workspaceId, id, bumpDataset);
   }
-  datasetVersion(workspaceId: string, agentId: string): Promise<number> {
-    return cases.datasetVersion(this.db, workspaceId, agentId);
+  datasetVersion(workspaceId: string, owner: EvalOwner): Promise<number> {
+    return cases.datasetVersion(this.db, workspaceId, owner);
   }
-  lastResults(workspaceId: string, agentId: string): Promise<Map<string, EvalCaseLastResult>> {
-    return cases.lastResults(this.db, workspaceId, agentId);
+  lastResults(workspaceId: string, owner: EvalOwner): Promise<Map<string, EvalCaseLastResult>> {
+    return cases.lastResults(this.db, workspaceId, owner);
   }
-  caseCounts(workspaceId: string): Promise<Map<string, { total: number; confirmed: number }>> {
-    return cases.caseCounts(this.db, workspaceId);
+  caseCounts(workspaceId: string, kind: EvalOwnerKind): Promise<Map<string, { total: number; confirmed: number }>> {
+    return cases.caseCounts(this.db, workspaceId, kind);
+  }
+
+  getSkill(workspaceId: string, skillId: string): Promise<SkillForEval | undefined> {
+    return skills.getSkill(this.db, workspaceId, skillId);
+  }
+  reviewSkills(workspaceId: string, findingId: string): Promise<{ id: string; name: string }[]> {
+    return skills.reviewSkills(this.db, workspaceId, findingId);
+  }
+  hostCandidates(workspaceId: string, skillId: string): Promise<HostCandidate[]> {
+    return skills.hostCandidates(this.db, workspaceId, skillId);
+  }
+  skillsWithCases(workspaceId: string): Promise<SkillWithCases[]> {
+    return skills.skillsWithCases(this.db, workspaceId);
   }
 
   createCheck(workspaceId: string, input: CreateCheckInput): Promise<string> {
@@ -99,8 +118,8 @@ export class EvalsRepository implements EvalsStore {
   getExecutionRun(runId: string): Promise<ExecutionRun | undefined> {
     return runs.getExecutionRun(this.db, runId);
   }
-  agentIdOfRun(runId: string): Promise<string | null> {
-    return runs.agentIdOfRun(this.db, runId);
+  runOwnersAlive(runId: string): Promise<RunOwnersState> {
+    return runs.runOwnersAlive(this.db, runId);
   }
   completeRun(runId: string, input: CompleteRunInput): Promise<void> {
     return runs.completeRun(this.db, runId, input);
@@ -111,8 +130,8 @@ export class EvalsRepository implements EvalsStore {
   failOrphanedRuns(): Promise<number> {
     return runs.failOrphanedRuns(this.db);
   }
-  listRuns(workspaceId: string, agentId: string, limit: number): Promise<EvalRunSummary[]> {
-    return runs.listRuns(this.db, workspaceId, agentId, limit);
+  listRuns(workspaceId: string, owner: EvalOwner, limit: number): Promise<EvalRunSummary[]> {
+    return runs.listRuns(this.db, workspaceId, owner, limit);
   }
   getRunDetail(workspaceId: string, runId: string): Promise<EvalRunDetail | undefined> {
     return runs.getRunDetail(this.db, workspaceId, runId);
@@ -122,5 +141,8 @@ export class EvalsRepository implements EvalsStore {
   }
   latestDonePerAgent(workspaceId: string): Promise<Map<string, EvalRunSummary>> {
     return runs.latestDonePerAgent(this.db, workspaceId);
+  }
+  latestDonePerSkill(workspaceId: string): Promise<Map<string, EvalRunSummary>> {
+    return runs.latestDonePerSkill(this.db, workspaceId);
   }
 }

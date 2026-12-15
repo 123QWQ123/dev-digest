@@ -210,12 +210,37 @@ export class SkillsRepository {
     }
   }
 
+  /**
+   * Deletes the skill together with its eval cases and dataset counter (they are skill-owned and have
+   * no FK to `skills`). Its eval runs stay (`skill_id` → NULL) so a running run can end `failed`.
+   */
   async deleteById(workspaceId: string, id: string): Promise<boolean> {
-    const rows = await this.db
-      .delete(t.skills)
-      .where(and(eq(t.skills.workspaceId, workspaceId), eq(t.skills.id, id)))
-      .returning({ id: t.skills.id });
-    return rows.length > 0;
+    return this.db.transaction(async (tx) => {
+      const rows = await tx
+        .delete(t.skills)
+        .where(and(eq(t.skills.workspaceId, workspaceId), eq(t.skills.id, id)))
+        .returning({ id: t.skills.id });
+      if (rows.length === 0) return false;
+      await tx
+        .delete(t.evalCases)
+        .where(
+          and(
+            eq(t.evalCases.workspaceId, workspaceId),
+            eq(t.evalCases.ownerKind, 'skill'),
+            eq(t.evalCases.ownerId, id),
+          ),
+        );
+      await tx
+        .delete(t.evalDatasets)
+        .where(
+          and(
+            eq(t.evalDatasets.workspaceId, workspaceId),
+            eq(t.evalDatasets.ownerKind, 'skill'),
+            eq(t.evalDatasets.ownerId, id),
+          ),
+        );
+      return true;
+    });
   }
 
   async listVersions(skillId: string): Promise<SkillVersionRow[]> {

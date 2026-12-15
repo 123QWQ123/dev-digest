@@ -10,8 +10,15 @@ afterEach(cleanup);
 
 const run = (over: Partial<EvalRunSummary>): EvalRunSummary => ({
   id: "r",
+  owner_kind: "agent",
   agent_id: "a1",
   agent_name: "Reviewer",
+  skill_id: null,
+  skill_name: null,
+  skill_version: null,
+  host_agent_id: null,
+  host_agent_name: null,
+  host_agent_version: null,
   status: "done",
   error: null,
   trials: 1,

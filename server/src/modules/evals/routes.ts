@@ -5,6 +5,7 @@ import {
   EvalAgentDashboard,
   EvalCaseCheckStart,
   EvalCaseCreate,
+  EvalCaseFromFinding,
   EvalCasePatch,
   EvalRunStart,
   EvalCaseRecord,
@@ -15,11 +16,21 @@ import {
   EvalRunAllResponse,
   EvalRunDetail,
   EvalRunSummary,
+  EvalSkillDashboard,
+  EvalSkillRunStart,
 } from '@devdigest/shared';
 import { getContext } from '../_shared/context.js';
 import { IdParams } from '../_shared/schemas.js';
 import { createEvalsService } from './compose.js';
-import { caseCheckInputError, caseCreateInputError, casePatchInputError, runStartInputError, validationIssues } from './helpers.js';
+import {
+  caseCheckInputError,
+  caseCreateInputError,
+  casePatchInputError,
+  ownerChoiceInputError,
+  runStartInputError,
+  skillRunStartInputError,
+  validationIssues,
+} from './helpers.js';
 
 const CompareQuery = z.object({ a: z.string().uuid(), b: z.string().uuid() });
 /** An empty body arrives as `null` (insights 2026-11-27), so `.default()`s still apply. */
@@ -27,9 +38,11 @@ const orEmpty = <T extends z.ZodTypeAny>(schema: T) => z.preprocess((v) => v ?? 
 const CasePatchBody = orEmpty(EvalCasePatch);
 const RunStartBody = orEmpty(EvalRunStart);
 const CaseCheckBody = orEmpty(EvalCaseCheckStart);
+const SkillRunStartBody = orEmpty(EvalSkillRunStart);
+const CaseFromFindingBody = orEmpty(EvalCaseFromFinding);
 
 /**
- * Eval pipeline (SPEC-06): regression cases per agent, background runs, dashboards, Compare/Promote.
+ * Eval pipeline (SPEC-06, SPEC-07): regression cases per agent or skill, background runs, dashboards, Compare/Promote.
  * Case/run write bodies are validated by their route schema with `attachValidation`, so a failure
  * becomes a 400 with per-field errors (spec AC-9 / AC-11) instead of the generic 422.
  */
@@ -63,10 +76,14 @@ export default async function evalsRoutes(appBase: FastifyInstance) {
 
   app.post(
     '/findings/:id/eval-case',
-    { schema: { params: IdParams, response: { 200: EvalCaseRecord, 201: EvalCaseRecord } } },
+    {
+      attachValidation: true,
+      schema: { params: IdParams, body: CaseFromFindingBody, response: { 200: EvalCaseRecord, 201: EvalCaseRecord } },
+    },
     async (req, reply) => {
+      if (req.validationError) throw ownerChoiceInputError();
       const { workspaceId } = await getContext(app.container, req);
-      const { record, created } = await service.createFromFinding(workspaceId, req.params.id);
+      const { record, created } = await service.createFromFinding(workspaceId, req.params.id, req.body);
       return reply.code(created ? 201 : 200).send(record);
     },
   );
@@ -88,6 +105,26 @@ export default async function evalsRoutes(appBase: FastifyInstance) {
       if (req.validationError) throw caseCreateInputError(validationIssues(req.validationError), req.body);
       const { workspaceId } = await getContext(app.container, req);
       return reply.code(201).send(await service.createFromEditor(workspaceId, req.params.id, req.body));
+    },
+  );
+
+  // ---- skill cases (SPEC-07) ----
+  app.get(
+    '/skills/:id/eval-cases',
+    { schema: { params: IdParams, response: { 200: z.array(EvalCaseRecord) } } },
+    async (req) => {
+      const { workspaceId } = await getContext(app.container, req);
+      return service.listSkillCases(workspaceId, req.params.id);
+    },
+  );
+
+  app.post(
+    '/skills/:id/eval-cases',
+    { attachValidation: true, schema: { params: IdParams, body: EvalCaseCreate, response: { 201: EvalCaseRecord } } },
+    async (req, reply) => {
+      if (req.validationError) throw caseCreateInputError(validationIssues(req.validationError), req.body);
+      const { workspaceId } = await getContext(app.container, req);
+      return reply.code(201).send(await service.createSkillCaseFromEditor(workspaceId, req.params.id, req.body));
     },
   );
 
@@ -144,6 +181,19 @@ export default async function evalsRoutes(appBase: FastifyInstance) {
     },
   );
 
+  app.post(
+    '/skills/:id/eval-runs',
+    {
+      attachValidation: true,
+      schema: { params: IdParams, body: SkillRunStartBody, response: { 202: z.object({ id: z.string() }) } },
+    },
+    async (req, reply) => {
+      if (req.validationError) throw skillRunStartInputError(validationIssues(req.validationError));
+      const { workspaceId } = await getContext(app.container, req);
+      return reply.code(202).send(await service.startSkillRun(workspaceId, req.params.id, req.body));
+    },
+  );
+
   app.get(
     '/agents/:id/eval-runs',
     { schema: { params: IdParams, response: { 200: z.array(EvalRunSummary) } } },
@@ -188,6 +238,15 @@ export default async function evalsRoutes(appBase: FastifyInstance) {
     async (req) => {
       const { workspaceId } = await getContext(app.container, req);
       return service.agentDashboard(workspaceId, req.params.id);
+    },
+  );
+
+  app.get(
+    '/skills/:id/eval-dashboard',
+    { schema: { params: IdParams, response: { 200: EvalSkillDashboard } } },
+    async (req) => {
+      const { workspaceId } = await getContext(app.container, req);
+      return service.skillDashboard(workspaceId, req.params.id);
     },
   );
 

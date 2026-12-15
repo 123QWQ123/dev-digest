@@ -23,6 +23,7 @@ const overview = (over: Partial<Overview> = {}): Overview => ({
     { agent_id: "a1", agent_name: "Reviewer", model: "gpt-4.1", cases_confirmed: 3, latest: evalRun() },
     { agent_id: "a2", agent_name: "Security", model: "gpt-4.1", cases_confirmed: 0, latest: null },
   ],
+  skills: [],
   recent_runs: [evalRun()],
   ...over,
 });

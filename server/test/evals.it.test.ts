@@ -272,13 +272,13 @@ d('eval pipeline (Testcontainers pg)', () => {
     let locked!: () => void;
     const gotLock = new Promise<void>((r) => (locked = r));
     const holder = pg.handle.db.transaction(async (tx) => {
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`eval:${agentId}`}))`);
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`eval:agent:${agentId}`}))`);
       locked();
       await held;
     });
     await gotLock;
     let settled = false;
-    const snap = repo.confirmedSnapshot(workspaceId, agentId).then((r) => { settled = true; return r; });
+    const snap = repo.confirmedSnapshot(workspaceId, { kind: 'agent', id: agentId }).then((r) => { settled = true; return r; });
     await new Promise((r) => setTimeout(r, 300));
     expect(settled).toBe(false);
     release();
@@ -385,5 +385,124 @@ d('eval pipeline (Testcontainers pg)', () => {
     const [after] = await pg.handle.db.select().from(t.evalCaseChecks).where(eq(t.evalCaseChecks.id, row!.id));
     expect(after).toMatchObject({ status: 'failed', error: 'Server restarted while the run was in progress' });
     await app2.close();
+  });
+  // ---- SPEC-07: skill evals (migration 0026, skill routes) ----
+
+  async function newSkill(app: Awaited<ReturnType<typeof makeApp>>, name: string): Promise<string> {
+    const res = await app.inject({
+      method: 'POST', url: '/skills',
+      payload: { name, description: 'Use when testing. Flag things.', type: 'rubric', body: `# ${name}\n\nRULE-${name}` },
+    });
+    return res.json().id as string;
+  }
+
+  async function newSkillCase(app: Awaited<ReturnType<typeof makeApp>>, skillId: string) {
+    const created = await app.inject({
+      method: 'POST', url: `/skills/${skillId}/eval-cases`,
+      payload: { name: 'skill must find b', diff: DIFF, kind: 'must_find', file: 'src/a.ts', start_line: 2, end_line: 2 },
+    });
+    expect(created.statusCode).toBe(201);
+    return created.json().id as string;
+  }
+
+  it('S7/AC-3/AC-5: a skill case is owned by the skill with a dataset row of its own; the agent dataset is untouched', async () => {
+    const app = await makeApp();
+    const agentId = await newAgent(app, 'Dataset agent');
+    const skillId = await newSkill(app, 'dataset-skill');
+    const caseId = await newSkillCase(app, skillId);
+    const rec = (await app.inject({ method: 'GET', url: `/eval-cases/${caseId}` })).json();
+    expect(rec).toMatchObject({ owner_kind: 'skill', owner_id: skillId, status: 'confirmed' });
+    expect((await app.inject({ method: 'GET', url: `/skills/${skillId}/eval-cases` })).json()).toHaveLength(1);
+    const rows = await pg.handle.db.select().from(t.evalDatasets).where(eq(t.evalDatasets.ownerId, skillId));
+    expect(rows).toMatchObject([{ ownerKind: 'skill', version: 1 }]);
+    expect(await pg.handle.db.select().from(t.evalDatasets).where(eq(t.evalDatasets.ownerId, agentId))).toHaveLength(0);
+    // Same 400 per field as the agent Case Editor.
+    const bad = await app.inject({ method: 'POST', url: `/skills/${skillId}/eval-cases`, payload: { name: '', diff: DIFF, kind: 'must_find', file: 'src/a.ts', start_line: 2, end_line: 2 } });
+    expect(bad.statusCode).toBe(400);
+    await app.close();
+  });
+
+  it('S7/AC-7/AC-9/AC-13: a skill run answers 202, runs inside the host with the skill snapshot and ends done with metrics', async () => {
+    const app = await makeApp();
+    const hostId = await newAgent(app, 'Host agent', 'HOST PROMPT');
+    const skillId = await newSkill(app, 'run-skill');
+    await newSkillCase(app, skillId);
+    const started = await app.inject({ method: 'POST', url: `/skills/${skillId}/eval-runs`, payload: { host_agent_id: hostId } });
+    expect(started.statusCode).toBe(202);
+    const run = await waitDone(app, started.json().id);
+    expect(run).toMatchObject({
+      status: 'done', owner_kind: 'skill', agent_id: null, skill_id: skillId, skill_name: 'run-skill', skill_version: 1,
+      host_agent_id: hostId, host_agent_name: 'Host agent', host_agent_version: 1, dataset_version: 1,
+    });
+    expect(run.config.skills.map((x: { id: string }) => x.id)).toEqual([skillId]);
+    expect(run.metrics).toMatchObject({ recall: 1, precision: 1 });
+    const dash = (await app.inject({ method: 'GET', url: `/skills/${skillId}/eval-dashboard` })).json();
+    expect(dash).toMatchObject({ cases_confirmed: 1, latest: { id: run.id } });
+    expect(dash.hosts.map((h: { id: string }) => h.id)).toContain(hostId);
+    // The skill shows up on the Eval Dashboard; its run stays out of the agents' "Recent runs".
+    const overview = (await app.inject({ method: 'GET', url: '/evals/overview' })).json();
+    expect(overview.skills.find((x: { skill_id: string }) => x.skill_id === skillId)).toMatchObject({ cases_confirmed: 1, latest: { id: run.id } });
+    expect(overview.recent_runs.map((r: { id: string }) => r.id)).not.toContain(run.id);
+    await app.close();
+  });
+
+  it('S7/AC-10/AC-11: 400 reasons and one running run per skill, independent of the host agent\'s own runs', async () => {
+    const app = await makeApp(300);
+    const hostId = await newAgent(app, 'Lock host');
+    const skillId = await newSkill(app, 'lock-skill');
+    const none = await app.inject({ method: 'POST', url: `/skills/${skillId}/eval-runs`, payload: { host_agent_id: hostId } });
+    expect(none.statusCode).toBe(400);
+    expect(none.json().error.message).toBe('No confirmed eval cases to run');
+    await newSkillCase(app, skillId);
+    const badTrials = await app.inject({ method: 'POST', url: `/skills/${skillId}/eval-runs`, payload: { host_agent_id: hostId, trials: 6 } });
+    expect(badTrials.json().error.message).toBe('trials must be an integer from 1 to 5');
+    const noHost = await app.inject({ method: 'POST', url: `/skills/${skillId}/eval-runs`, payload: {} });
+    expect(noHost.json().error.message).toBe('Select a host agent');
+    const ghost = await app.inject({ method: 'POST', url: `/skills/${skillId}/eval-runs`, payload: { host_agent_id: '00000000-0000-4000-8000-000000000002' } });
+    expect(ghost.json().error.message).toBe('Host agent not found');
+    const first = await app.inject({ method: 'POST', url: `/skills/${skillId}/eval-runs`, payload: { host_agent_id: hostId } });
+    expect(first.statusCode).toBe(202);
+    const second = await app.inject({ method: 'POST', url: `/skills/${skillId}/eval-runs`, payload: { host_agent_id: hostId } });
+    expect(second.statusCode).toBe(409);
+    expect(second.json().error.message).toBe('Run already in progress');
+    // The host agent's own run is not blocked by the skill run.
+    await newCase(app, hostId);
+    const own = await app.inject({ method: 'POST', url: `/agents/${hostId}/eval-runs`, payload: {} });
+    expect(own.statusCode).toBe(202);
+    await waitDone(app, first.json().id);
+    await waitDone(app, own.json().id);
+    await app.close();
+  });
+
+  it('S7/AC-17: a skill case check runs with the selected host (or the default one) and only this skill', async () => {
+    const app = await makeApp();
+    const hostId = await newAgent(app, 'Check host');
+    const skillId = await newSkill(app, 'check-skill');
+    const caseId = await newSkillCase(app, skillId);
+    expect((await app.inject({ method: 'POST', url: `/eval-cases/${caseId}/check`, payload: { host_agent_id: hostId } })).statusCode).toBe(202);
+    const rec = await waitCheck(app, caseId);
+    expect(rec.last_result).toMatchObject({ source: 'check', pass: true, error: null });
+    // Without a host the server picks the default one (the seeded agents may use other mocks, so only that a check result is stored is pinned).
+    expect((await app.inject({ method: 'POST', url: `/eval-cases/${caseId}/check`, payload: {} })).statusCode).toBe(202);
+    expect((await waitCheck(app, caseId)).last_result).toMatchObject({ source: 'check' });
+    const ghost = await app.inject({ method: 'POST', url: `/eval-cases/${caseId}/check`, payload: { host_agent_id: '00000000-0000-4000-8000-000000000003' } });
+    expect(ghost.statusCode).toBe(404);
+    expect(ghost.json().error.message).toBe('Agent not found');
+    await app.close();
+  });
+
+  it('S7 edge: deleting a skill deletes its cases and dataset; its running run ends failed "Skill was deleted"', async () => {
+    const app = await makeApp(300);
+    const hostId = await newAgent(app, 'Delete host');
+    const skillId = await newSkill(app, 'doomed-skill');
+    await newSkillCase(app, skillId);
+    await newSkillCase(app, skillId); // two cases: the owners are checked again before the second one
+    const started = await app.inject({ method: 'POST', url: `/skills/${skillId}/eval-runs`, payload: { host_agent_id: hostId } });
+    expect((await app.inject({ method: 'DELETE', url: `/skills/${skillId}` })).statusCode).toBeLessThan(300);
+    const run = await waitDone(app, started.json().id);
+    expect(run).toMatchObject({ status: 'failed', error: 'Skill was deleted', skill_id: null });
+    expect(await pg.handle.db.select().from(t.evalCases).where(eq(t.evalCases.ownerId, skillId))).toHaveLength(0);
+    expect(await pg.handle.db.select().from(t.evalDatasets).where(eq(t.evalDatasets.ownerId, skillId))).toHaveLength(0);
+    await app.close();
   });
 });
