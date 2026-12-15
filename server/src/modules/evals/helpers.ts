@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import type { EvalCaseRecord, EvalCaseFieldErrors, EvalMetrics } from '@devdigest/shared';
+import type { EvalCaseRecord, EvalCaseFieldErrors } from '@devdigest/shared';
+import { FindingCategory, Severity } from '@devdigest/shared';
 import type { CaseState } from './domain/dataset.js';
 import type { StoredCase, SnapshotCaseFull } from './ports.js';
 import { AppError, ExternalServiceError } from '../../platform/errors.js';
@@ -24,6 +25,17 @@ export function canonicalJson(value: unknown): string {
 export function datasetHash(cases: SnapshotCaseFull[]): string {
   const ordered = [...cases].sort((a, b) => a.id.localeCompare(b.id));
   return createHash('sha256').update(canonicalJson(ordered)).digest('hex');
+}
+
+/** Severity / category copied from a finding (text columns): a value outside the enums shows as none. */
+export function findingLabels(
+  severity: string | null,
+  category: string | null,
+): { severity: Severity | null; category: FindingCategory | null } {
+  return {
+    severity: Severity.safeParse(severity).data ?? null,
+    category: FindingCategory.safeParse(category).data ?? null,
+  };
 }
 
 export function caseState(c: StoredCase): CaseState {
@@ -64,8 +76,7 @@ export function toRecord(c: StoredCase, lastResult: EvalCaseRecord['last_result'
     file: c.file,
     start_line: c.startLine,
     end_line: c.endLine,
-    severity: c.severity,
-    category: c.category,
+    ...findingLabels(c.severity, c.category),
     title: c.title,
     notes: c.notes,
     created_at: c.createdAt.toISOString(),
@@ -83,19 +94,6 @@ export function fieldErrorsFromIssues(issues: { path: (string | number)[]; messa
     else if (key === 'start_line' || key === 'end_line') out.lines ??= issue.message;
   }
   return out;
-}
-
-/** Trial means are stored as-is (double precision), never rounded. */
-export function metricsToColumns(m: EvalMetrics) {
-  return {
-    recall: m.recall,
-    precision: m.precision,
-    groundingPassRate: m.grounding_pass_rate,
-    tracesPassed: m.traces_passed,
-    tracesTotal: m.traces_total,
-    unlabeled: m.unlabeled,
-    invalidCitations: m.invalid_citations,
-  };
 }
 
 /** Shorten a provider message to something safe to show (no stack, bounded). */

@@ -161,7 +161,8 @@ export interface EvalsStore {
   getCase(workspaceId: string, id: string): Promise<StoredCase | undefined>;
   createCase(workspaceId: string, input: NewCase, bumpDataset: boolean): Promise<StoredCase>;
   /** One case per source finding: an existing one is returned with `created: false` (AC-48). */
-  createFromFinding(workspaceId: string, input: NewCase): Promise<{ case: StoredCase; created: boolean }>;
+  /** `bump`: the new case changes the confirmed set (decided by the service, AC-13); applied only when inserted. */
+  createFromFinding(workspaceId: string, input: NewCase, bump: boolean): Promise<{ case: StoredCase; created: boolean }>;
   updateCase(workspaceId: string, id: string, values: CaseValues, bumpDataset: boolean): Promise<StoredCase | undefined>;
   deleteCase(workspaceId: string, id: string, bumpDataset: boolean): Promise<boolean>;
   datasetVersion(workspaceId: string, agentId: string): Promise<number>;

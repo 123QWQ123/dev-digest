@@ -1,13 +1,14 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { EvalCaseCreate, EvalRunStart } from '@devdigest/shared';
 import type { EvalConfigSnapshot, EvalMetrics, EvalRunDetail, Finding, GitClient, PrIntent, Review } from '@devdigest/shared';
-import type { AgentRow } from '../src/db/rows.js';
+import type { AgentRow, SkillRow } from '../src/db/rows.js';
 import { MockLLMProvider } from '../src/adapters/mocks.js';
 import { ConfigError, ConflictError, ExternalServiceError, NotFoundError } from '../src/platform/errors.js';
 import { EvalsService, type EvalsAgents } from '../src/modules/evals/service.js';
 import { EvalRunExecutor, type EvalContextBuilder } from '../src/modules/evals/run-executor.js';
 import { EvalInputError } from '../src/modules/evals/errors.js';
-import { caseCreateInputError, datasetHash, metricsToColumns, toSnapshotCase } from '../src/modules/evals/helpers.js';
+import { caseCreateInputError, datasetHash, toSnapshotCase } from '../src/modules/evals/helpers.js';
+import { metricsToColumns } from '../src/modules/evals/repository/runs.repo.js';
 import {
   RunInProgressError,
   type CompleteRunInput,
@@ -64,10 +65,10 @@ class FakeStore implements EvalsStore {
     return c;
   }
   async createCase(_w: string, input: NewCase, bump: boolean) { if (bump) this.version++; return this.insert(input); }
-  async createFromFinding(_w: string, input: NewCase) {
+  async createFromFinding(_w: string, input: NewCase, bump: boolean) {
     const existing = [...this.cases.values()].find((c) => c.sourceFindingId === input.sourceFindingId);
     if (existing) return { case: existing, created: false };
-    if (input.status === 'confirmed') this.version++;
+    if (bump) this.version++;
     return { case: this.insert(input), created: true };
   }
   async updateCase(_w: string, id: string, v: Parameters<EvalsStore['updateCase']>[2], bump: boolean) {
@@ -109,6 +110,11 @@ const agentRow = (over: Partial<AgentRow> = {}): AgentRow => ({
   createdAt: new Date(), ...over,
 });
 
+const skillRow = (): SkillRow => ({
+  id: 'sk1', workspaceId: WS, name: 'skill', description: '', type: 'custom', source: 'manual', body: 'BODY', enabled: true,
+  version: 1, evidenceFiles: null, createdAt: new Date(), updatedAt: new Date(),
+});
+
 const GIT_FAIL: Pick<GitClient, 'diff'> = { diff: async () => { throw new Error('no clone'); } };
 
 function setup(opts: {
@@ -137,9 +143,9 @@ function setup(opts: {
     getById: async (_w: string, id: string) => (id === AGENT && opts.agent !== null ? (opts.agent ?? agentRow()) : undefined),
     list: async () => [agentRow()],
     listEnabled: async () => [agentRow(), agentRow({ id: 'agent2', name: 'No cases' })],
-    effectiveSkills: async () => [{ skill: { id: 'sk1', name: 'skill', body: 'BODY' } }],
-    promoteConfig: vi.fn(async () => ({ version: 4 })),
-  } as unknown as EvalsAgents;
+    effectiveSkills: async () => [{ skill: skillRow(), order: 0, enabled: true }],
+    promoteConfig: vi.fn<EvalsAgents['promoteConfig']>(async () => ({ version: 4 })),
+  } satisfies EvalsAgents;
   const svc = new EvalsService({ agents, executor: holdExecutor, git: opts.git ?? GIT_FAIL, log }, store);
   const settle = async () => { gate.release(); await Promise.all(executed); };
   return { svc, store, llm, built, agents, settle, log };

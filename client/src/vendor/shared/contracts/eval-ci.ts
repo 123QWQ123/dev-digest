@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { Verdict, Finding } from './findings.js';
+import { Verdict, Finding, Severity, FindingCategory } from './findings.js';
 import { EvalOwnerKind, Conformance, Provider, CiFailOn, ReviewStrategy } from './knowledge.js';
 
 /**
@@ -62,8 +62,8 @@ export const EvalCaseRecord = z.object({
   file: z.string(),
   start_line: z.number().int(),
   end_line: z.number().int(),
-  severity: z.string().nullable(),
-  category: z.string().nullable(),
+  severity: Severity.nullable(),
+  category: FindingCategory.nullable(),
   title: z.string().nullable(),
   notes: z.string().nullable(),
   created_at: z.string(),
@@ -80,8 +80,8 @@ export const EvalCasePreview = z.object({
   file: z.string(),
   start_line: z.number().int(),
   end_line: z.number().int(),
-  severity: z.string().nullable(),
-  category: z.string().nullable(),
+  severity: Severity.nullable(),
+  category: FindingCategory.nullable(),
   diff_excerpt: z.string(),
 });
 export type EvalCasePreview = z.infer<typeof EvalCasePreview>;
@@ -162,7 +162,7 @@ export const EvalRunSummary = z.object({
   trials: z.number().int(),
   agent_version: z.number().int().nullable(),
   model: z.string().nullable(),
-  provider: z.string().nullable(),
+  provider: Provider.nullable(),
   dataset_version: z.number().int(),
   dataset_hash: z.string().nullable(),
   metrics: EvalMetrics.nullable(),

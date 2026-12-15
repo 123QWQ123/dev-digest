@@ -1,15 +1,16 @@
 import { and, desc, eq, sql } from 'drizzle-orm';
+import { z } from 'zod';
 import type { Db } from '../../../db/client.js';
 import * as t from '../../../db/schema.js';
+import { EvalCaseKind, EvalConfigSnapshot, Provider } from '@devdigest/shared';
 import type {
   EvalCaseResult,
-  EvalConfigSnapshot,
+  EvalMetrics,
   EvalRunDetail,
   EvalRunSummary,
   Finding,
 } from '@devdigest/shared';
 import { MSG_SERVER_RESTARTED } from '../constants.js';
-import { metricsToColumns } from '../helpers.js';
 import {
   RunInProgressError,
   type CompleteRunInput,
@@ -30,7 +31,7 @@ function toSummary(r: RunRow, agentName: string | null): EvalRunSummary {
     trials: r.trials,
     agent_version: r.agentVersion,
     model: r.model,
-    provider: r.provider,
+    provider: Provider.safeParse(r.provider).data ?? null,
     dataset_version: r.datasetVersion,
     dataset_hash: r.datasetHash,
     metrics:
@@ -94,17 +95,55 @@ export async function createRunning(
   }
 }
 
+/** The frozen case list a run stores (jsonb): parsed, never trusted as-is. */
+const SnapshotCases = z.array(
+  z.object({
+    id: z.string(),
+    name: z.string(),
+    kind: EvalCaseKind,
+    file: z.string(),
+    start_line: z.number().int(),
+    end_line: z.number().int(),
+    pr_id: z.string().nullable(),
+    diff: z.string(),
+  }),
+) satisfies z.ZodType<SnapshotCaseFull[]>;
+
+/** Trial means are stored as-is (double precision), never rounded. */
+export function metricsToColumns(m: EvalMetrics) {
+  return {
+    recall: m.recall,
+    precision: m.precision,
+    groundingPassRate: m.grounding_pass_rate,
+    tracesPassed: m.traces_passed,
+    tracesTotal: m.traces_total,
+    unlabeled: m.unlabeled,
+    invalidCitations: m.invalid_citations,
+  };
+}
+
+/** Shorten a provider message to something safe to show (no stack, bounded). */
+export function readableReason(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  const firstLine = raw.split('\n')[0] ?? raw;
+  return firstLine.length > 300 ? `${firstLine.slice(0, 297)}...` : firstLine;
+}
+
 export async function getExecutionRun(db: Db, runId: string): Promise<ExecutionRun | undefined> {
   const [r] = await db.select().from(t.evalRuns).where(eq(t.evalRuns.id, runId));
   if (!r || !r.configSnapshot) return undefined;
+  // A malformed snapshot must not reach the model: the executor fails the run instead.
+  const config = EvalConfigSnapshot.safeParse(r.configSnapshot);
+  const cases = SnapshotCases.safeParse(r.casesSnapshot ?? []);
+  if (!config.success || !cases.success) throw new Error('eval run snapshot is malformed');
   return {
     id: r.id,
     workspaceId: r.workspaceId,
     agentId: r.agentId,
     status: r.status,
     trials: r.trials,
-    config: r.configSnapshot as EvalConfigSnapshot,
-    cases: (r.casesSnapshot ?? []) as SnapshotCaseFull[],
+    config: config.data,
+    cases: cases.data,
   };
 }
 
@@ -237,7 +276,8 @@ export async function getRunDetail(
   });
   return {
     ...toSummary(row.run, row.agentName),
-    config: (row.run.configSnapshot ?? null) as EvalConfigSnapshot | null,
+    // A snapshot that fails its schema is shown as "no config" (Compare/Promote then refuse it).
+    config: EvalConfigSnapshot.safeParse(row.run.configSnapshot).data ?? null,
     results,
   };
 }

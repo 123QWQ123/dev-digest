@@ -48,8 +48,8 @@ export class EvalsRepository implements EvalsStore {
   createCase(workspaceId: string, input: NewCase, bumpDataset: boolean): Promise<StoredCase> {
     return cases.createCase(this.db, workspaceId, input, bumpDataset);
   }
-  createFromFinding(workspaceId: string, input: NewCase): Promise<{ case: StoredCase; created: boolean }> {
-    return cases.createFromFinding(this.db, workspaceId, input);
+  createFromFinding(workspaceId: string, input: NewCase, bump: boolean): Promise<{ case: StoredCase; created: boolean }> {
+    return cases.createFromFinding(this.db, workspaceId, input, bump);
   }
   updateCase(workspaceId: string, id: string, values: CaseValues, bumpDataset: boolean): Promise<StoredCase | undefined> {
     return cases.updateCase(this.db, workspaceId, id, values, bumpDataset);

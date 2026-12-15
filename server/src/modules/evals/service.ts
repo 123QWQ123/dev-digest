@@ -30,7 +30,7 @@ import {
   MSG_RUN_IN_PROGRESS,
 } from './constants.js';
 import { EvalInputError } from './errors.js';
-import { caseState, datasetHash, toRecord, toSnapshotCase } from './helpers.js';
+import { caseState, datasetHash, findingLabels, toRecord, toSnapshotCase } from './helpers.js';
 import {
   RunInProgressError,
   type EvalRunExecutorPort,
@@ -97,6 +97,16 @@ export class EvalsService {
     findingId: string,
   ): Promise<{ record: EvalCaseRecord; created: boolean }> {
     const { finding, diff, preview } = await this.resolveFinding(workspaceId, findingId);
+    // AC-13: only a confirmed case enters the dataset, so only then does the version move.
+    const bump = changesConfirmedSet(null, {
+      name: preview.name,
+      kind: preview.kind,
+      status: preview.status,
+      file: preview.file,
+      start_line: preview.start_line,
+      end_line: preview.end_line,
+      notes: null,
+    });
     const { case: stored, created } = await this.store.createFromFinding(workspaceId, {
       ownerId: finding.agentId,
       name: preview.name,
@@ -111,7 +121,7 @@ export class EvalsService {
       category: preview.category,
       title: finding.title,
       inputDiff: diff,
-    });
+    }, bump);
     return { record: toRecord(stored, null), created };
   }
 
@@ -140,8 +150,7 @@ export class EvalsService {
         file: f.file,
         start_line: f.startLine,
         end_line: f.endLine,
-        severity: f.severity,
-        category: f.category,
+        ...findingLabels(f.severity, f.category),
         diff_excerpt: diffExcerpt(parsed.raw, f.file, f.startLine, f.endLine),
       },
     };

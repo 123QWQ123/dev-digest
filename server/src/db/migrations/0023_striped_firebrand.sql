@@ -1,0 +1,2 @@
+ALTER TABLE "eval_cases" ADD CONSTRAINT "eval_cases_owner_kind_check" CHECK ("eval_cases"."owner_kind" IN ('skill', 'agent'));--> statement-breakpoint
+ALTER TABLE "eval_datasets" ADD CONSTRAINT "eval_datasets_owner_kind_check" CHECK ("eval_datasets"."owner_kind" IN ('skill', 'agent'));

@@ -54,6 +54,7 @@ export const evalCases = pgTable(
   (t) => [
     index('eval_cases_owner_idx').on(t.ownerKind, t.ownerId),
     index('eval_cases_pr_idx').on(t.prId),
+    check('eval_cases_owner_kind_check', sql`${t.ownerKind} IN ('skill', 'agent')`),
     check('eval_cases_kind_check', sql`${t.kind} IN ('must_find', 'must_not_flag')`),
     check('eval_cases_status_check', sql`${t.status} IN ('draft', 'confirmed')`),
     // AC-48: one case per source finding, race-free.
@@ -137,6 +138,7 @@ export const evalDatasets = pgTable(
   (t) => [
     primaryKey({ columns: [t.ownerKind, t.ownerId] }),
     index('eval_datasets_workspace_idx').on(t.workspaceId),
+    check('eval_datasets_owner_kind_check', sql`${t.ownerKind} IN ('skill', 'agent')`),
   ],
 );
 

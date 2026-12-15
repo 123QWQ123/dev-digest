@@ -177,6 +177,7 @@ export async function createFromFinding(
   db: Db,
   workspaceId: string,
   input: NewCase,
+  bump: boolean,
 ): Promise<{ case: StoredCase; created: boolean }> {
   const findingId = input.sourceFindingId;
   if (!findingId) throw new Error('createFromFinding needs a source finding');
@@ -192,7 +193,7 @@ export async function createFromFinding(
       })
       .returning();
     if (row) {
-      if (row.status === 'confirmed') await bumpDataset(tx, workspaceId, input.ownerId);
+      if (bump) await bumpDataset(tx, workspaceId, input.ownerId);
       return { case: toStored(row), created: true };
     }
     const [existing] = await tx

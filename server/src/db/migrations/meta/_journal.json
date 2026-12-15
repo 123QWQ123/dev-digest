@@ -162,6 +162,13 @@
       "when": 1797321449055,
       "tag": "0022_cheerful_mimic",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797322525892,
+      "tag": "0023_striped_firebrand",
+      "breakpoints": true
     }
   ]
 }

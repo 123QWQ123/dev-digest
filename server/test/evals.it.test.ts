@@ -234,6 +234,18 @@ d('eval pipeline (Testcontainers pg)', () => {
     await reboot.close();
   });
 
+  it('AC-16: a run whose stored snapshot fails its schema is refused, never sent to the model', async () => {
+    const app = await makeApp();
+    const agentId = await newAgent(app, 'Malformed snapshot agent');
+    const [run] = await pg.handle.db
+      .insert(t.evalRuns)
+      .values({ workspaceId, agentId, status: 'running', trials: 1, configSnapshot: { provider: 'nope' }, casesSnapshot: [] })
+      .returning();
+    // The repository parses the jsonb snapshot instead of trusting it; the executor turns the throw into a failed run.
+    await expect(new EvalsRepository(pg.handle.db).getExecutionRun(run!.id)).rejects.toThrow('eval run snapshot is malformed');
+    await app.close();
+  });
+
   it('AC-6: last_result is null once the case was edited after the run started', async () => {
     const app = await makeApp();
     const agentId = await newAgent(app, 'Edited agent');
