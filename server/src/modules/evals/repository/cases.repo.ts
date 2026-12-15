@@ -29,7 +29,7 @@ function toStored(r: CaseRow): StoredCase {
     category: r.category,
     title: r.title,
     notes: r.notes,
-    inputDiff: r.inputDiff ?? '',
+    inputDiff: r.inputDiff,
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
   };

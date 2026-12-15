@@ -31,7 +31,7 @@ export const evalCases = pgTable(
     ownerId: uuid('owner_id').notNull(),
     name: text('name').notNull(),
     /** Frozen diff snapshot the case is evaluated against. */
-    inputDiff: text('input_diff'),
+    inputDiff: text('input_diff').notNull(),
     inputFiles: jsonb('input_files'),
     inputMeta: jsonb('input_meta'),
     expectedOutput: jsonb('expected_output'),
@@ -54,6 +54,7 @@ export const evalCases = pgTable(
   (t) => [
     index('eval_cases_owner_idx').on(t.ownerKind, t.ownerId),
     index('eval_cases_pr_idx').on(t.prId),
+    index('eval_cases_workspace_idx').on(t.workspaceId),
     check('eval_cases_owner_kind_check', sql`${t.ownerKind} IN ('skill', 'agent')`),
     check('eval_cases_kind_check', sql`${t.kind} IN ('must_find', 'must_not_flag')`),
     check('eval_cases_status_check', sql`${t.status} IN ('draft', 'confirmed')`),

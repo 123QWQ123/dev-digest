@@ -163,6 +163,16 @@ const runDetail = (over: Partial<EvalRunDetail> & { id: string }): EvalRunDetail
 /** The body every run route gets for `{}`: trials defaults to 1. */
 const ONE_TRIAL = EvalRunStart.parse({});
 
+/** The error a rejected call threw, narrowed to EvalInputError (fails the test if it is anything else). */
+async function inputErrorOf(call: Promise<unknown>): Promise<EvalInputError> {
+  const err = await call.then(
+    () => undefined,
+    (e: unknown) => e,
+  );
+  if (!(err instanceof EvalInputError)) throw new Error(`expected EvalInputError, got ${String(err)}`);
+  return err;
+}
+
 afterEach(() => {
   vi.useRealTimers();
 });
@@ -245,8 +255,7 @@ describe('EvalsService — cases', () => {
   it('AC-9: editor input that is not a diff / file not in diff / start > end -> 400 with the field', async () => {
     const { svc } = setup();
     const fieldsOf = async (over: Partial<EvalCaseCreate>) => {
-      const err = (await svc.createFromEditor(WS, AGENT, editorBody(over)).catch((e: unknown) => e)) as EvalInputError;
-      expect(err).toBeInstanceOf(EvalInputError);
+      const err = await inputErrorOf(svc.createFromEditor(WS, AGENT, editorBody(over)));
       expect(err.statusCode).toBe(400);
       return (err.details as { fields: Record<string, string> }).fields;
     };
@@ -284,7 +293,7 @@ describe('EvalsService — runs', () => {
     // Out-of-range trials never reach the service: the route schema rejects them (400 in evals.it).
     expect([0, 6].map((trials) => EvalRunStart.safeParse({ trials }).success)).toEqual([false, false]);
     const empty = setup();
-    const err = (await empty.svc.startRun(WS, AGENT, ONE_TRIAL).catch((e: unknown) => e)) as EvalInputError;
+    const err = await inputErrorOf(empty.svc.startRun(WS, AGENT, ONE_TRIAL));
     expect(err.statusCode).toBe(400);
     expect(ctx.store.runs.size + empty.store.runs.size).toBe(0);
   });

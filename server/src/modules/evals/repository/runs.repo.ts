@@ -2,13 +2,12 @@ import { and, desc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db } from '../../../db/client.js';
 import * as t from '../../../db/schema.js';
-import { EvalCaseKind, EvalConfigSnapshot, Provider } from '@devdigest/shared';
+import { EvalCaseKind, EvalConfigSnapshot, Finding, Provider } from '@devdigest/shared';
 import type {
   EvalCaseResult,
   EvalMetrics,
   EvalRunDetail,
   EvalRunSummary,
-  Finding,
 } from '@devdigest/shared';
 import { MSG_SERVER_RESTARTED } from '../constants.js';
 import {
@@ -94,6 +93,9 @@ export async function createRunning(
     throw err;
   }
 }
+
+/** What the model returned for one trial (jsonb), parsed before it reaches the API. */
+const StoredFindings = z.array(Finding);
 
 /** The frozen case list a run stores (jsonb): parsed, never trusted as-is. */
 const SnapshotCases = z.array(
@@ -250,7 +252,9 @@ export async function getRunDetail(
     and(eq(t.evalRuns.workspaceId, workspaceId), eq(t.evalRuns.id, runId)),
   );
   if (!row) return undefined;
-  const cases = new Map(((row.run.casesSnapshot ?? []) as SnapshotCaseFull[]).map((c) => [c.id, c]));
+  // Read-only view: a snapshot that fails its schema shows the results as "(deleted case)" instead of crashing.
+  const snapshot = SnapshotCases.safeParse(row.run.casesSnapshot ?? []).data ?? [];
+  const cases = new Map(snapshot.map((c) => [c.id, c]));
   const resultRows = await db
     .select()
     .from(t.evalRunResults)
@@ -269,7 +273,7 @@ export async function getRunDetail(
       pass: r.pass,
       found: r.found,
       violated: r.violated,
-      actual_findings: (r.actualFindings ?? []) as Finding[],
+      actual_findings: StoredFindings.safeParse(r.actualFindings ?? []).data ?? [],
       no_repo_context: r.noRepoContext,
       error: r.error,
     };
