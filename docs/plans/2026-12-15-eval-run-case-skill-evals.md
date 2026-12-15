@@ -1,6 +1,6 @@
 # Development Plan: Single-case run (SPEC-06 G) + Skill Evals (SPEC-07)
 
-- Status: APPROVED (by user, 2026-12-15)        <!-- DRAFT → APPROVED (by user) → IN PROGRESS → DONE / BLOCKED -->
+- Status: DONE        <!-- DRAFT → APPROVED (by user) → IN PROGRESS → DONE / BLOCKED -->
 - Revision: 1
 - Date: 2026-12-15
 - Modules: server | client (shared contracts copied server → client)
