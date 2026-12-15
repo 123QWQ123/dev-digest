@@ -11,7 +11,7 @@ vi.mock("../api", () => ({
   api: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a) },
 }));
 
-import { useEvalCase, useEvalCases, useEvalDashboard, useEvalRuns, usePromoteEvalRun, EVAL_POLL_MS } from "./evals";
+import { useSkillEvalCases, useSkillEvalDashboard, useEvalCase, useEvalCases, useEvalDashboard, useEvalRuns, usePromoteEvalRun, EVAL_POLL_MS } from "./evals";
 import { useAgent } from "./agents";
 
 const run = (status: EvalRunSummary["status"]) => ({ id: "e1", status }) as unknown as EvalRunSummary;
@@ -135,5 +135,35 @@ describe("eval hooks", () => {
     // Expected: no polling after the check ended, and the result is available.
     expect(loads()).toBe(settled);
     expect(result.current.data?.last_result).toEqual({ pass: true });
+  });
+  it("S7/AC-16: the skill dashboard polls every 2 s while a skill run is running, then refreshes the cases", async () => {
+    const responses: Record<string, unknown> = {
+      "/skills/s1/eval-dashboard": { runs: [run("running")], latest: null },
+      "/skills/s1/eval-cases": [{ id: "c1", last_result: null }],
+    };
+    serve(responses);
+    const { wrapper } = setup();
+    renderHook(() => ({ d: useSkillEvalDashboard("s1"), c: useSkillEvalCases("s1") }), { wrapper });
+    await flush();
+    const loads = (u: string) => get.mock.calls.filter(([url]) => url === u).length;
+    // Expected: one load on mount, one more per interval while running.
+    expect(loads("/skills/s1/eval-dashboard")).toBe(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(EVAL_POLL_MS);
+    });
+    expect(loads("/skills/s1/eval-dashboard")).toBe(2);
+    const casesBefore = loads("/skills/s1/eval-cases");
+
+    responses["/skills/s1/eval-dashboard"] = { runs: [run("done")], latest: null };
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(EVAL_POLL_MS * 2);
+    });
+    // Expected: the settle re-reads the cases (new last results) and polling then stops.
+    expect(loads("/skills/s1/eval-cases")).toBeGreaterThan(casesBefore);
+    const settled = loads("/skills/s1/eval-dashboard");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(EVAL_POLL_MS * 3);
+    });
+    expect(loads("/skills/s1/eval-dashboard")).toBe(settled);
   });
 });

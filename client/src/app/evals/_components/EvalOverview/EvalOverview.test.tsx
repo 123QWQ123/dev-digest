@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { screen, cleanup } from "@testing-library/react";
+import { screen, cleanup, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { EvalOverview as Overview } from "@devdigest/shared";
 import { NAV } from "@devdigest/ui";
@@ -65,5 +65,34 @@ describe("EvalOverview", () => {
     renderWithProviders(<EvalOverview />, evalMessages);
     expect(await screen.findByRole("button", { name: "Running…" })).toBeDisabled();
     expect(screen.getByRole("status")).toHaveTextContent("An eval run is in progress.");
+  });
+
+  it("S7/AC-18: the Skills section lists skills with their latest metrics and links to the skill Evals tab; dashes before a first done run", async () => {
+    get.mockResolvedValue(
+      overview({
+        skills: [
+          { skill_id: "s1", skill_name: "sql-injection", cases_total: 3, cases_confirmed: 2, latest: evalRun({ owner_kind: "skill" }) },
+          { skill_id: "s2", skill_name: "naming", cases_total: 1, cases_confirmed: 0, latest: null },
+        ],
+      }),
+    );
+    renderWithProviders(<EvalOverview />, evalMessages);
+    expect(await screen.findByRole("heading", { level: 2, name: "Skills" })).toBeInTheDocument();
+    // Expected: link to the skill's Evals tab, recall 80 %, precision 50 %, citation 100 %, passed 3/4.
+    expect(screen.getByRole("link", { name: "Open skill sql-injection" })).toHaveAttribute("href", "/skills/s1?tab=evals");
+    const row = within(screen.getByRole("link", { name: "Open skill sql-injection" }).closest("tr")!);
+    expect(row.getByText("80%")).toBeInTheDocument();
+    expect(row.getByText("50%")).toBeInTheDocument();
+    expect(row.getByText("100%")).toBeInTheDocument();
+    expect(row.getByText("3/4")).toBeInTheDocument();
+    const never = within(screen.getByRole("link", { name: "Open skill naming" }).closest("tr")!);
+    // Expected: "—" for recall, precision, citation and passed.
+    expect(never.getAllByText("—")).toHaveLength(4);
+  });
+
+  it("S7/AC-18: no skill with cases → a one-line empty text", async () => {
+    get.mockResolvedValue(overview());
+    renderWithProviders(<EvalOverview />, evalMessages);
+    expect(await screen.findByText("No skill has eval cases yet.")).toBeInTheDocument();
   });
 });

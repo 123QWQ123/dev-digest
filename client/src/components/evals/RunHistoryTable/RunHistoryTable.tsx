@@ -9,7 +9,7 @@ import { formatCost } from "@/components/run-cost";
 import { EVAL_NA, formatCounter, formatRatio } from "@/lib/eval-format";
 import { s } from "./styles";
 
-const COLUMNS = [
+const AGENT_COLUMNS = [
   "date",
   "prompt",
   "model",
@@ -24,18 +24,38 @@ const COLUMNS = [
   "status",
 ] as const;
 
+/** S7/AC-15: a skill's history shows the skill version and the host agent instead of the prompt version. */
+const SKILL_COLUMNS = [
+  "date",
+  "skillVersion",
+  "host",
+  "model",
+  "dataset",
+  "recall",
+  "precision",
+  "citation",
+  "traces",
+  "trials",
+  "cost",
+  "status",
+] as const;
+
 const byNewest = (a: EvalRunSummary, b: EvalRunSummary) => Date.parse(b.started_at) - Date.parse(a.started_at);
 
 /** With `onCompare`, finished runs get a checkbox and a Compare button enabled only for exactly two (AC-37). */
 export function RunHistoryTable({
   runs,
   onCompare,
+  variant = "agent",
 }: {
   runs: readonly EvalRunSummary[];
+  /** `skill`: runs of a skill (no Compare, no unlabeled counter). */
+  variant?: "agent" | "skill";
   onCompare?: (olderId: string, newerId: string) => void;
 }) {
   const t = useTranslations("eval.runHistory");
   const tc = useTranslations("eval.compare");
+  const columns = variant === "skill" ? SKILL_COLUMNS : AGENT_COLUMNS;
   const rows = React.useMemo(() => [...runs].sort(byNewest), [runs]);
   const [selected, setSelected] = React.useState<string[]>([]);
   const toggle = (id: string) => setSelected((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
@@ -59,7 +79,7 @@ export function RunHistoryTable({
         <thead>
           <tr>
             {onCompare && <th scope="col" style={s.th} />}
-            {COLUMNS.map((c) => (
+            {columns.map((c) => (
               <th key={c} scope="col" style={s.th}>
                 {t(`columns.${c}`)}
               </th>
@@ -81,7 +101,18 @@ export function RunHistoryTable({
                 </td>
               )}
               <td style={s.td}>{new Date(r.started_at).toLocaleString()}</td>
-              <td style={s.td}>{r.agent_version == null ? EVAL_NA : `v${r.agent_version}`}</td>
+              {variant === "skill" ? (
+                <>
+                  <td style={s.td}>{r.skill_version == null ? EVAL_NA : `v${r.skill_version}`}</td>
+                  <td style={s.td}>
+                    {r.host_agent_name == null
+                      ? EVAL_NA
+                      : `${r.host_agent_name} · ${r.host_agent_version == null ? EVAL_NA : `v${r.host_agent_version}`}`}
+                  </td>
+                </>
+              ) : (
+                <td style={s.td}>{r.agent_version == null ? EVAL_NA : `v${r.agent_version}`}</td>
+              )}
               <td style={s.td}>{r.model ?? EVAL_NA}</td>
               <td style={s.td}>{`v${r.dataset_version}`}</td>
               <td style={s.td}>{formatRatio(r.metrics?.recall)}</td>
@@ -90,7 +121,7 @@ export function RunHistoryTable({
               <td style={s.td}>
                 {r.metrics ? `${formatCounter(r.metrics.traces_passed)}/${r.metrics.traces_total}` : EVAL_NA}
               </td>
-              <td style={s.td}>{formatCounter(r.metrics?.unlabeled)}</td>
+              {variant === "agent" && <td style={s.td}>{formatCounter(r.metrics?.unlabeled)}</td>}
               <td style={s.td}>{r.trials}</td>
               <td style={s.td}>{formatCost(r.cost_usd)}</td>
               <td style={s.td}>

@@ -11,7 +11,7 @@ import { useEvalCases, useEvalDashboard, useEvalRuns, useStartEvalRun } from "@/
 import { RunHistoryTable } from "@/components/evals/RunHistoryTable";
 import { MetricCards } from "@/components/evals/MetricCards";
 import { CaseList } from "@/components/evals/CaseList";
-import { TRIAL_OPTIONS } from "./constants";
+import { TRIAL_OPTIONS } from "@/components/evals/constants";
 import { hasRunning } from "@/components/evals/case-helpers";
 import { s } from "./styles";
 

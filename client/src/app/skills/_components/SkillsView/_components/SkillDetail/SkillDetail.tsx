@@ -11,6 +11,7 @@ import { isUntrusted } from "../../helpers";
 import { PreviewTab } from "../PreviewTab";
 import { ContextAttachTab } from "@/components/project-context";
 import { SkillForm, SkillFormTitle, SkillTypeBadge, type SkillFormValues } from "@/components/skills";
+import { SkillEvalsTab } from "../SkillEvalsTab";
 import { StatsTab } from "../StatsTab";
 import { VersionsTab } from "../VersionsTab";
 import { s } from "./styles";
@@ -87,6 +88,7 @@ export function SkillDetail({
       </div>
       <div style={s.body}>
         {tab === "preview" && <PreviewTab skill={skill} />}
+        {tab === "evals" && <SkillEvalsTab key={skill.id} skillId={skill.id} />}
         {tab === "stats" && <StatsTab skillId={skill.id} />}
         {tab === "context" && <ContextAttachTab key={skill.id} ownerKind="skill" ownerId={skill.id} variant="skill" />}
         {tab === "versions" && <VersionsTab skill={skill} />}

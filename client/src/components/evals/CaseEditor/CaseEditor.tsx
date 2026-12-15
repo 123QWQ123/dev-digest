@@ -8,7 +8,7 @@ import { useTranslations } from "next-intl";
 import { Button, TextInput, Toggle } from "@devdigest/ui";
 import type { EvalCaseFieldErrors, EvalCaseKind } from "@devdigest/shared";
 import { ApiError } from "@/lib/api-error";
-import { useCreateEvalCase, useRunEvalCase } from "@/lib/hooks/evals";
+import { useCreateEvalCase, useCreateSkillEvalCase, useRunEvalCase } from "@/lib/hooks/evals";
 import { FIELD_ELEMENT, FIELD_ORDER, INITIAL_CASE_EDITOR } from "./constants";
 import {
   caseCreateBody,
@@ -28,14 +28,17 @@ export function CaseEditor({
   onSaved,
   onCancel,
 }: {
-  /** Whose case this is; the skill owner is added with the skill evals UI. */
-  owner: { kind: "agent"; id: string };
+  /** Whose case this is: an agent, or a skill (S7/AC-3). */
+  owner: { kind: "agent" | "skill"; id: string };
   onSaved: () => void;
   onCancel: () => void;
 }) {
   const t = useTranslations("eval.caseForm");
   const tRun = useTranslations("eval.runCase");
-  const create = useCreateEvalCase(owner.id);
+  // Both hooks are cheap until `mutate`; the owner kind picks which one saves.
+  const createForAgent = useCreateEvalCase(owner.id);
+  const createForSkill = useCreateSkillEvalCase(owner.id);
+  const create = owner.kind === "skill" ? createForSkill : createForAgent;
   const run = useRunEvalCase();
   // Off on every mount, never persisted (S6/AC-59).
   const [runOnSave, setRunOnSave] = React.useState(false);

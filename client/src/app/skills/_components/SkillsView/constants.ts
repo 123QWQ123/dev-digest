@@ -5,6 +5,7 @@ export const DETAIL_TABS: readonly { key: string; labelKey: string; icon: IconNa
   { key: "config", labelKey: "detail.tabs.config", icon: "Settings" },
   { key: "context", labelKey: "detail.tabs.context", icon: "Folder" },
   { key: "preview", labelKey: "detail.tabs.preview", icon: "Eye" },
+  { key: "evals", labelKey: "detail.tabs.evals", icon: "Target" },
   { key: "stats", labelKey: "detail.tabs.stats", icon: "BarChart" },
   { key: "versions", labelKey: "detail.tabs.versions", icon: "History" },
 ];

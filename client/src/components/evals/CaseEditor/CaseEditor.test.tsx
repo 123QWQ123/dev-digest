@@ -87,4 +87,18 @@ describe("CaseEditor", () => {
     expect(await screen.findByText("Name is required")).toBeInTheDocument();
     expect(post).toHaveBeenCalledTimes(1);
   });
+
+  it("S7/AC-3: a skill owner posts the case to /skills/:id/eval-cases", async () => {
+    const user = userEvent.setup();
+    const onSaved = vi.fn();
+    post.mockResolvedValue({ id: "c1" });
+    renderWithProviders(<CaseEditor owner={{ kind: "skill", id: "s1" }} onSaved={onSaved} onCancel={() => {}} />, evalMessages);
+    await fillAndSave(user);
+    // Expected: the skill route, not the agent route.
+    expect(post).toHaveBeenCalledWith(
+      "/skills/s1/eval-cases",
+      expect.objectContaining({ name: "key-leak", kind: "must_find", file: "src/config.ts" }),
+    );
+    await vi.waitFor(() => expect(onSaved).toHaveBeenCalled());
+  });
 });

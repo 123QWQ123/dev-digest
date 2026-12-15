@@ -53,6 +53,8 @@ export const queryKeys = {
   evalCases: (agentId: Id) => ["eval-cases", agentId] as const,
   /** Prefix matching every agent's cases (case edit/delete only know the case id). */
   evalCasesAll: () => ["eval-cases"] as const,
+  /** Under the `eval-cases` prefix so every case invalidation also covers skill cases. */
+  skillEvalCases: (skillId: Id) => ["eval-cases", "skill", skillId] as const,
   evalCase: (caseId: Id) => ["eval-case", caseId] as const,
   /** Prefix matching every single-case read (a settled check refreshes them all). */
   evalCaseAll: () => ["eval-case"] as const,
@@ -62,6 +64,8 @@ export const queryKeys = {
   evalRun: (runId: Id) => ["eval-run", runId] as const,
   evalDashboard: (agentId: Id) => ["eval-dashboard", agentId] as const,
   evalDashboardAll: () => ["eval-dashboard"] as const,
+  /** Under the `eval-dashboard` prefix so run/case invalidations also cover the skill dashboard. */
+  skillEvalDashboard: (skillId: Id) => ["eval-dashboard", "skill", skillId] as const,
   evalOverview: () => ["eval-overview"] as const,
   evalCompare: (a: Id, b: Id) => ["eval-compare", a, b] as const,
   evalCompareAll: () => ["eval-compare"] as const,

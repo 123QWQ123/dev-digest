@@ -105,4 +105,44 @@ describe("RunHistoryTable", () => {
     // rows are newest first: boxes[0]=r3, boxes[1]=r2 → older r2, newer r3
     expect(onCompare).toHaveBeenCalledWith("r2", "r3");
   });
+
+  it("S7/AC-15: skill variant shows skill version and host (name · v), no prompt / unlabeled columns", () => {
+    render(
+      <NextIntlClientProvider locale="en" messages={{ eval: messages }}>
+        <RunHistoryTable
+          variant="skill"
+          runs={[
+            run({
+              id: "r1",
+              owner_kind: "skill",
+              agent_id: null,
+              skill_id: "s1",
+              skill_version: 4,
+              host_agent_name: "Reviewer",
+              host_agent_version: 7,
+            }),
+          ]}
+        />
+      </NextIntlClientProvider>,
+    );
+    const names = screen.getAllByRole("columnheader").map((h) => h.textContent);
+    // Expected: date, skill version, host, model, dataset, recall, precision, citation, traces, trials, cost, status.
+    expect(names).toEqual([
+      "Date",
+      "Skill version",
+      "Host agent",
+      "Model",
+      "Dataset",
+      "Recall",
+      "Precision",
+      "Citation",
+      "Traces passed",
+      "Trials",
+      "Cost",
+      "Status",
+    ]);
+    const row = within(screen.getAllByRole("row")[1]!);
+    expect(row.getByText("v4")).toBeInTheDocument();
+    expect(row.getByText("Reviewer · v7")).toBeInTheDocument();
+  });
 });

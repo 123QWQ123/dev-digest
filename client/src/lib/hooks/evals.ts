@@ -7,6 +7,7 @@ import React from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type {
   EvalAgentDashboard,
+  EvalCaseFromFindingBody,
   EvalCasePatch,
   EvalCasePreview,
   EvalCaseRecord,
@@ -17,6 +18,8 @@ import type {
   EvalRunDetail,
   EvalRunStartBody,
   EvalRunSummary,
+  EvalSkillDashboard,
+  EvalSkillRunStartBody,
 } from "@devdigest/shared";
 import { api } from "../api";
 import { queryKeys } from "./keys";
@@ -155,10 +158,12 @@ function useInvalidateCases() {
   };
 }
 
+/** `owner` is the choice of the "Turn into eval case" dialog (S7/AC-6); omitted → the finding's agent. */
 export function useCreateEvalCaseFromFinding(findingId: string) {
   const invalidate = useInvalidateCases();
   return useMutation({
-    mutationFn: () => api.post<EvalCaseRecord>(`/findings/${findingId}/eval-case`),
+    mutationFn: (owner?: EvalCaseFromFindingBody) =>
+      owner ? api.post<EvalCaseRecord>(`/findings/${findingId}/eval-case`, owner) : api.post<EvalCaseRecord>(`/findings/${findingId}/eval-case`),
     onSuccess: invalidate,
   });
 }
@@ -247,5 +252,61 @@ export function usePromoteEvalRun() {
       void qc.invalidateQueries({ queryKey: queryKeys.evalDashboardAll() });
       void qc.invalidateQueries({ queryKey: queryKeys.evalCompareAll() });
     },
+  });
+}
+
+/** Cases owned by one skill; polls while any of them has a single-case check running (S7/AC-17). */
+export function useSkillEvalCases(skillId: string | null | undefined) {
+  const query = useQuery({
+    queryKey: queryKeys.skillEvalCases(skillId),
+    queryFn: () => api.get<EvalCaseRecord[]>(`/skills/${skillId}/eval-cases`),
+    enabled: !!skillId,
+    refetchInterval: (q) => poll(!!q.state.data?.some((c) => c.check_running)),
+  });
+  useInvalidateOnChecksSettled(!!query.data?.some((c) => c.check_running));
+  return query;
+}
+
+/** Case Editor for a skill (`POST /skills/:id/eval-cases`, S7/AC-3). */
+export function useCreateSkillEvalCase(skillId: string) {
+  const invalidate = useInvalidateCases();
+  return useMutation({
+    mutationFn: (input: CreateEvalCaseInput) => api.post<EvalCaseRecord>(`/skills/${skillId}/eval-cases`, input),
+    onSuccess: invalidate,
+  });
+}
+
+/** Latest run, deltas, history, hosts of one skill. While a skill run is `running` it polls; when the run settles
+    the cases and the overview are refreshed (S7/AC-16). */
+export function useSkillEvalDashboard(skillId: string | null | undefined) {
+  const qc = useQueryClient();
+  const query = useQuery({
+    queryKey: queryKeys.skillEvalDashboard(skillId),
+    queryFn: () => api.get<EvalSkillDashboard>(`/skills/${skillId}/eval-dashboard`),
+    enabled: !!skillId,
+    refetchInterval: (q) => poll(!!q.state.data?.runs.some(isRunning)),
+  });
+  const running = !!query.data?.runs.some(isRunning);
+  const wasRunning = React.useRef(false);
+  React.useEffect(() => {
+    // Syncs the cache with the server: a finished run changes every case's last result and the overview.
+    if (wasRunning.current && !running) {
+      void qc.invalidateQueries({ queryKey: queryKeys.evalCasesAll() });
+      void qc.invalidateQueries({ queryKey: queryKeys.evalOverview() });
+    }
+    wasRunning.current = running;
+  }, [running, qc]);
+  return query;
+}
+
+/** Start a skill run in a host agent. Serialized per skill (one running run per skill, S7/AC-11). */
+export function useStartSkillEvalRun(skillId: string) {
+  const invalidate = useInvalidateRuns();
+  return useMutation({
+    scope: { id: `eval-run:skill:${skillId}` },
+    mutationFn: (body: EvalSkillRunStartBody) => api.post<{ id: string }>(`/skills/${skillId}/eval-runs`, body),
+    onSuccess: invalidate,
+    // A 409 means a run is already going: the dashboard must show it.
+    onError: invalidate,
   });
 }

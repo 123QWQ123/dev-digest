@@ -7,7 +7,7 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { EvalDatasetWarning, EvalTrendPoint } from "@devdigest/shared";
-import { DatasetWarning } from "../DatasetWarning";
+import { DatasetWarning } from "@/components/evals/DatasetWarning";
 import { POINT_FIELD_KEYS, byOldest, pointValues, toChartRows } from "./helpers";
 import { s } from "./styles";
 

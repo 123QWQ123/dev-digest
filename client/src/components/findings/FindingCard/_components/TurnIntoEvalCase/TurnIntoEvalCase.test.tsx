@@ -1,6 +1,6 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+import { render, screen, cleanup, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -26,6 +26,16 @@ const PREVIEW = {
   severity: "CRITICAL",
   category: "security",
   diff_excerpt: "+  stripeKey: 'sk_live_x'",
+  owner_options: [{ kind: "agent", id: "a1", name: "Reviewer" }],
+};
+
+const SKILL_ID = "7d0d1f5e-2a3b-4c5d-8e9f-0a1b2c3d4e5f";
+const WITH_SKILLS = {
+  ...PREVIEW,
+  owner_options: [
+    { kind: "agent", id: "a1", name: "Reviewer" },
+    { kind: "skill", id: SKILL_ID, name: "sql-injection" },
+  ],
 };
 
 function renderIt() {
@@ -144,5 +154,31 @@ describe("TurnIntoEvalCase", () => {
     await user.click(screen.getByText("Close"));
     await user.click(screen.getByRole("button", { name: "Turn into eval case" }));
     expect(await screen.findByRole("switch", { name: "Run on save" })).toHaveAttribute("aria-checked", "false");
+  });
+
+  it("S7/AC-6: the owner choice is shown only when the review had skills, defaults to the agent, and Save sends the chosen skill", async () => {
+    get.mockResolvedValue(WITH_SKILLS);
+    post.mockResolvedValue({ id: "c9", owner_kind: "skill", name: "n", kind: "must_find", check_running: false, last_result: null });
+    const user = userEvent.setup();
+    renderIt();
+    await user.click(screen.getByRole("button", { name: "Turn into eval case" }));
+    const owner = await screen.findByRole("combobox", { name: "Add the case to" });
+    // Expected: agent first and preselected, then the review's skills.
+    expect(within(owner).getAllByRole("option").map((o) => o.textContent)).toEqual(["Agent: Reviewer", "Skill: sql-injection"]);
+    expect(owner).toHaveValue(`agent:a1`);
+
+    await user.selectOptions(owner, `skill:${SKILL_ID}`);
+    await user.click(screen.getByRole("button", { name: "Save case" }));
+    expect(post).toHaveBeenCalledWith("/findings/f1/eval-case", { owner_kind: "skill", owner_id: SKILL_ID });
+    expect(await screen.findByText("Case saved to the skill's eval set.")).toBeInTheDocument();
+  });
+
+  it("S7/AC-6: a review without skills offers no owner selector", async () => {
+    get.mockResolvedValue(PREVIEW);
+    const user = userEvent.setup();
+    renderIt();
+    await user.click(screen.getByRole("button", { name: "Turn into eval case" }));
+    await screen.findByText("src/config.ts");
+    expect(screen.queryByRole("combobox", { name: "Add the case to" })).not.toBeInTheDocument();
   });
 });

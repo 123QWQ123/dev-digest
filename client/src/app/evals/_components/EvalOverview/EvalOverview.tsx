@@ -28,7 +28,7 @@ export function EvalOverview() {
   } else if (overview.data.agents.length === 0) {
     body = <EmptyState icon="Cpu" title={t("emptyTitle")} body={t("emptyBody")} />;
   } else {
-    const { agents, recent_runs } = overview.data;
+    const { agents, skills, recent_runs } = overview.data;
     body = (
       <>
         <section>
@@ -71,6 +71,49 @@ export function EvalOverview() {
               </tbody>
             </table>
           </div>
+        </section>
+        <section>
+          <h2 style={s.heading}>{t("skillsHeading")}</h2>
+          {skills.length === 0 ? (
+            <div style={s.status}>{t("noSkills")}</div>
+          ) : (
+            <div style={s.scroll}>
+              <table style={s.table}>
+                <thead>
+                  <tr>
+                    {(["skill", "recall", "precision", "citation", "passed"] as const).map((c) => (
+                      <th key={c} scope="col" style={s.th}>
+                        {t(`columns.${c}`)}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {skills.map((k) => (
+                    <tr key={k.skill_id}>
+                      <td style={s.td}>
+                        <Link
+                          href={`/skills/${k.skill_id}?tab=evals`}
+                          aria-label={t("openSkill", { name: k.skill_name })}
+                          title={k.skill_name}
+                        >
+                          {k.skill_name}
+                        </Link>
+                      </td>
+                      <td style={s.td}>{formatRatio(k.latest?.metrics?.recall)}</td>
+                      <td style={s.td}>{formatRatio(k.latest?.metrics?.precision)}</td>
+                      <td style={s.td}>{formatRatio(k.latest?.metrics?.grounding_pass_rate)}</td>
+                      <td style={s.td}>
+                        {k.latest?.metrics
+                          ? `${formatCounter(k.latest.metrics.traces_passed)}/${k.latest.metrics.traces_total}`
+                          : EVAL_NA}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </section>
         <section>
           <h2 style={s.heading}>{t("recentHeading")}</h2>

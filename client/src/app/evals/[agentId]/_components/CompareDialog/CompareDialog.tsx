@@ -6,7 +6,7 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Button, ErrorState, Modal, Skeleton } from "@devdigest/ui";
 import { useEvalCompare, usePromoteEvalRun } from "@/lib/hooks/evals";
-import { DatasetWarning } from "../DatasetWarning";
+import { DatasetWarning } from "@/components/evals/DatasetWarning";
 import { DIFF_PREFIX, comparisonRows, errorText, lineDiff } from "./helpers";
 import { s } from "./styles";
 

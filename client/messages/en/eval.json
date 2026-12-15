@@ -133,7 +133,8 @@
     "crumbAgents": "Agents",
     "crumbEvals": "Evals",
     "crumbNewCase": "New case",
-    "crumbEvalCase": "Eval case"
+    "crumbEvalCase": "Eval case",
+    "crumbSkills": "Skills"
   },
   "turnIntoCase": {
     "action": "Turn into eval case",
@@ -160,7 +161,11 @@
     "statuses": {
       "draft": "Draft",
       "confirmed": "Confirmed"
-    }
+    },
+    "owner": "Add the case to",
+    "ownerAgent": "Agent: {name}",
+    "ownerSkill": "Skill: {name}",
+    "savedSkill": "Case saved to the skill's eval set."
   },
   "runHistory": {
     "caption": "Eval run history, newest first",
@@ -176,7 +181,9 @@
       "unlabeled": "Unlabeled",
       "trials": "Trials",
       "cost": "Cost",
-      "status": "Status"
+      "status": "Status",
+      "skillVersion": "Skill version",
+      "host": "Host agent"
     },
     "status": {
       "running": "Running",
@@ -209,11 +216,16 @@
       "cases": "Cases",
       "started": "Started",
       "status": "Status",
-      "prompt": "Prompt"
+      "prompt": "Prompt",
+      "skill": "Skill",
+      "passed": "Traces passed"
     },
     "lastRun": "v{version} · {date} · {passed}/{total} passed",
     "neverRun": "never run",
-    "open": "Open {name}"
+    "open": "Open {name}",
+    "skillsHeading": "Skills",
+    "noSkills": "No skill has eval cases yet.",
+    "openSkill": "Open skill {name}"
   },
   "agentDashboard": {
     "crumb": "Eval Dashboard",
@@ -316,5 +328,24 @@
     "runningStatus": "Running case {name}…",
     "error": "Could not run the case.",
     "runOnSave": "Run on save"
+  },
+  "skillEvals": {
+    "loadError": "Could not load the eval data of this skill.",
+    "hostLabel": "Host agent",
+    "hostHint": "The skill is tested inside this agent, with only this skill attached.",
+    "noHosts": "No agent can host this run. Create an agent first.",
+    "trials": "Trials",
+    "runAll": "Run all evals",
+    "running": "Running…",
+    "runningStatus": "A skill eval run is in progress.",
+    "startError": "Could not start the run.",
+    "failedRun": "Last run failed: {reason}",
+    "failedNoReason": "no reason was recorded",
+    "casesHeading": "Eval cases",
+    "newCase": "New eval case",
+    "emptyTitle": "No eval cases yet",
+    "emptyBody": "Create a case with \"New eval case\", or with \"Turn into eval case\" on a finding of a review that used this skill.",
+    "historyHeading": "Run history",
+    "noRuns": "No runs yet. Run all evals to get the first metrics."
   }
 }
