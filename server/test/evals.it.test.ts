@@ -486,8 +486,8 @@ d('eval pipeline (Testcontainers pg)', () => {
     expect((await app.inject({ method: 'POST', url: `/eval-cases/${caseId}/check`, payload: {} })).statusCode).toBe(202);
     expect((await waitCheck(app, caseId)).last_result).toMatchObject({ source: 'check' });
     const ghost = await app.inject({ method: 'POST', url: `/eval-cases/${caseId}/check`, payload: { host_agent_id: '00000000-0000-4000-8000-000000000003' } });
-    expect(ghost.statusCode).toBe(404);
-    expect(ghost.json().error.message).toBe('Agent not found');
+    expect(ghost.statusCode).toBe(400);
+    expect(ghost.json().error.message).toBe('Host agent not found');
     await app.close();
   });
 

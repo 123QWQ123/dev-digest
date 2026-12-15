@@ -308,12 +308,16 @@ describe('EvalsService — skill case check', () => {
     expect((await ctx.svc.getCaseRecord(WS, ctx.caseId)).last_result).toMatchObject({ source: 'check', pass: true });
   });
 
-  it('S7/AC-17: without a host in the body the default host (AC-19) is used; an unknown host → 404 "Agent not found"', async () => {
+  it('S7/AC-17 / R1-5: an unknown host_agent_id on a skill case -> 400 "Host agent not found", same as a skill run (S7/AC-10)', async () => {
+    const ctx = await withSkillCase();
+    await expect(ctx.svc.startCaseCheck(WS, ctx.caseId, { host_agent_id: 'ghost' })).rejects.toThrow(new EvalInputError('Host agent not found'));
+  });
+
+  it('S7/AC-17: without a host in the body the default host (AC-19) is used; no host at all → 404 "Agent not found"', async () => {
     const ctx = await withSkillCase();
     const { id } = await ctx.svc.startCaseCheck(WS, ctx.caseId, {});
     expect(ctx.store.checks.get(id)!.agentId).toBe(AGENT);
     await ctx.settle();
-    await expect(ctx.svc.startCaseCheck(WS, ctx.caseId, { host_agent_id: 'ghost' })).rejects.toThrow(new NotFoundError('Agent not found'));
     // No agent in the workspace at all → nothing to host the check.
     const none = await withSkillCase({ agent: null });
     none.store.hosts = [];

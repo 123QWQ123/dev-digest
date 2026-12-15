@@ -265,15 +265,20 @@ export class EvalsService {
     return { agent, config: await this.currentConfig(agent) };
   }
 
-  /** Host = the body's agent, else the S7/AC-19 default; none or unknown → 404 "Agent not found". */
+  /** Host = the body's agent (unknown → 400 "Host agent not found", as a skill run, S7/AC-10), else the S7/AC-19 default; none → 404 "Agent not found". */
   private async skillCaseConfig(workspaceId: string, skillId: string, hostId: string | undefined) {
     const skill = await this.requireSkill(workspaceId, skillId);
-    const host = await this.agentOrDefaultHost(workspaceId, skill.id, hostId);
+    const host = await this.skillCaseHost(workspaceId, skill.id, hostId);
     return { agent: host, config: skillRunConfig(host, skill) };
   }
 
-  private async agentOrDefaultHost(workspaceId: string, skillId: string, hostId: string | undefined): Promise<AgentRow> {
-    const id = hostId ?? defaultHostId(await this.store.hostCandidates(workspaceId, skillId));
+  private async skillCaseHost(workspaceId: string, skillId: string, hostId: string | undefined): Promise<AgentRow> {
+    if (hostId !== undefined) {
+      const host = await this.deps.agents.getById(workspaceId, hostId);
+      if (!host) throw new EvalInputError(MSG_HOST_NOT_FOUND);
+      return host;
+    }
+    const id = defaultHostId(await this.store.hostCandidates(workspaceId, skillId));
     if (!id) throw new NotFoundError('Agent not found');
     return this.requireAgent(workspaceId, id);
   }
