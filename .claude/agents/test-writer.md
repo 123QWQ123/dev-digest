@@ -6,6 +6,7 @@ disallowedTools: Agent, WebFetch, WebSearch, NotebookEdit
 model: sonnet
 skills:
   - sdd-spec
+  - unit-testing
 permissionMode: acceptEdits
 hooks:
   PreToolUse:
@@ -52,13 +53,24 @@ package. If any is missing, return only `## Clarifying questions` (2–5) and
 Source of truth: `.claude/skills/pr-self-review/routing.json`. For test files it gives:
 - client tests (`client/src/**/*.test.{ts,tsx}`, `client/src/test/**`) → `react-testing-library`;
 - `server/test/**`, `reviewer-core/test/**` → `typescript-expert`;
-- any file importing `zod` → + `zod`.
+- any file importing `zod` → + `zod`;
+- every plain unit test (`*.test.ts(x)`, not `*.it.test.ts`) → `unit-testing` (preloaded: follow it).
 
 Invoke each covering skill with the Skill tool before writing. Also read the package's `TESTING.md`
 section, `INSIGHTS.md` and `AGENTS.md` (mandatory), and copy the patterns of neighbouring tests.
 
 ## Test rules
 
+- **Every test file starts with a `// Covers:` comment block** listing the behaviours it tests, one
+  per line (AC-ID first when there is one), before the imports:
+  ```ts
+  // Covers:
+  // - AC-1: an open review created 7+ days ago is stale
+  // - AC-2: a merged or dismissed review is never stale
+  ```
+- Time: fake it with `vi.useFakeTimers()` + `vi.setSystemTime(...)` and restore it with
+  `vi.useRealTimers()` in `afterEach` — always `afterEach`, never at the end of a test body or in
+  `try/finally`, so a failing test cannot leak fake time into the next one.
 - Test observable behaviour and contracts, not internals, private functions or call counts.
 - UI: query by role + name first, then label, text, …, `getByTestId` last; drive the UI with
   `userEvent.setup()`; follow the RTL quirks recorded in `client/INSIGHTS.md`.

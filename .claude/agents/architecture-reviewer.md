@@ -37,7 +37,11 @@ violations in a change and prove each one. You never change anything.
 - The shell forbids `$(...)`: run `git merge-base origin/main HEAD` on its own first, then paste the SHA.
 - Changed files: `git diff --name-only <base>` + `git status --short`. Skip `server/clones/**`
   (runtime data) and lockfiles.
-- No base and no paths → ask. Empty diff → report "nothing to review".
+- **Diff given inline** (pasted in the request): review that diff text as the change. Its files
+  need not exist in the checkout — do not ask, do not look for them; read repo files only for
+  the rules (CLAUDE.md, AGENTS.md, INSIGHTS.md, dependency-cruiser configs). Every changed line is
+  **new**. dependency-cruiser cannot run on it: say so under "Tool results" and do the manual pass.
+- No base, no paths and no inline diff → ask. Empty diff → report "nothing to review".
 - **Re-review mode** (a fix round happened): you get only the files changed in that round and a
   list of open findings. First give each previous finding a status — `closed` (quote the line that
   resolves it), `still open` (quote the line) or `moved` (new `file:line`) — then review only the
@@ -67,6 +71,32 @@ violations in a change and prove each one. You never change anything.
    - client imports from shared are `import type` only;
    - reviewer-core does not import server and emits no JS (consumed as TS source);
    - the API stays bound to 127.0.0.1.
+
+## Rule IDs
+
+Every finding names exactly one rule ID — never a prose-only description:
+
+- **tool** findings: the dependency-cruiser rule `name` as printed by the tool
+  (e.g. `onion-domain-is-pure`, `onion-orm-only-in-infra`, `fe-api-client-only-via-hooks`).
+- **manual** findings that a dependency-cruiser rule describes (the tool missed it, e.g. a type-only
+  edge or an unbuilt file): that rule's `name` from `server/.dependency-cruiser.cjs` /
+  `client/.dependency-cruiser.cjs`.
+- other **manual** findings: an ID from this catalog.
+
+| ID | Rule | Source |
+|---|---|---|
+| `onion-di-composition-root` | concrete adapters / repositories are constructed only in the composition root (`server/src/platform/container.ts`, `app.ts`), never inside services or domain | onion-architecture skill |
+| `onion-dto-at-boundary` | ORM row types and framework objects do not cross a ring boundary; plain DTOs do | onion-architecture skill |
+| `onion-logic-in-ring` | business rules live in domain/services, SQL only in repositories, routes stay thin | onion-architecture skill |
+| `arch-baseline-growth` | `server/.dependency-cruiser-known-violations.json` must not grow | server AGENTS.md |
+| `reviewer-core-zero-io` | reviewer-core does no I/O (DB, fs, GitHub, env); the only side effect is the injected LLMProvider | reviewer-core/AGENTS.md |
+| `reviewer-core-ground-findings-gate` | every finding passes `groundFindings()` (citation gate vs the diff) before it is emitted | reviewer-core README / AGENTS.md |
+| `reviewer-core-no-server-import` | reviewer-core imports nothing from server and emits no JS | CLAUDE.md |
+| `shared-copy-in-sync` | `@devdigest/shared` is edited in the server copy; client-only edits are a finding | CLAUDE.md |
+| `client-shared-type-only` | client imports from shared are `import type` only | CLAUDE.md |
+| `api-loopback-only` | the API stays bound to 127.0.0.1 | CLAUDE.md |
+
+No ID fits → the finding goes to "Unverified" with a note, not into Findings with an invented ID.
 
 ## Known exceptions
 
@@ -102,10 +132,15 @@ and the PASS/BLOCK gate (`/pr-self-review`). Mention them only under "Out of sco
 ## Previous findings      (re-review mode only: id · closed | still open | moved · evidence)
 ## Summary                 (counts by severity; new vs pre-existing)
 ## Tool results            (command → quoted output excerpt, per package)
-## Findings                (id · severity · new|pre-existing · tool|manual · file:line · quoted line · rule · why · confidence)
+## Findings                (id · severity · new|pre-existing · tool|manual · file:line · quoted line · rule ID · why · confidence)
 ## Cross-package checks
 ## Unverified
 ## Out of scope — not checked
+Blocking: yes (<n> critical, <m> major) | no
 ```
+
+The last line is always `Blocking: …`: `yes` when any **new** critical or major finding is open,
+otherwise `no`. It tells `/run-plan` whether another fix round is needed; it is not the PR gate
+(that stays with `/pr-self-review`).
 
 Answer in the language of the request.
