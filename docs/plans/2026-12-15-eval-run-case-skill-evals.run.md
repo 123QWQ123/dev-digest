@@ -5,7 +5,7 @@ Plan: docs/plans/2026-12-15-eval-run-case-skill-evals.md · Spec: specs/eval-pip
 - Commit policy: per group and fix round
 - Base: a3c42cde03b96dd3c30b9516db434c310bf41a60
 - Run start: 636b8f7b8799acea29814386b926525ef92245dc
-- Phase: verify
+- Phase: done
 - Round: 1 (max 2)
 - Round 1 start: d755b86ccdff1370a5367076a656ce69f59e5832
 - Groups: G1 ✅ faddec6 · G2 ✅ 7f6e0f8 · G3 ✅ 77c305a · G4 ✅ d755b86
@@ -67,6 +67,12 @@ Round 2: arch skipped (no import changes); /code-review not repeated — the fix
 - R1-6 rollupLastResults error from last trial only; R1-7 duplicate readableReason
 
 ## Run summary
+- Agents: 4 implementer group runs (G1–G4) + 1 fix round; architecture-reviewer ×1 (0 findings); /code-review medium ×1 (7 findings); plan-verifier ×1.
+- Review rounds: 1 (max 2). Findings: 1 fixed (R1-5), 5 deferred to Follow-ups (R1-1, R1-2, R1-3, R1-6, R1-7), 1 closed as spec-conformant (R1-4), 0 disputed.
+- AC coverage: 34/34 met (S6/AC-29 note, AC-49..61; S7/AC-1..20), each with implementation + test.
+- Checks: shared in sync · server 621 tests + arch · verify:l06 142 (7 files, Docker) · client 424 tests + lint + arch.
+- Commits: G1 faddec6 · G2 7f6e0f8 · G3 77c305a · G4 d755b86 · fix afa97ff · specs e070f8b.
+- Specs SPEC-06 (rev 2) and SPEC-07 set to implemented. doc-writer skipped by the user; INSIGHTS recorded in server/ and client/.
 
 ## Implementation log — fix round 1
 - F1 ✅ 2026-12-15 — R1-5: service.ts skillCaseConfig/skillCaseHost (unknown host_agent_id on a skill case -> 400 EvalInputError 'Host agent not found'; no host + no default stays 404 'Agent not found'); tests: evals-skill.test.ts (new "S7/AC-17 / R1-5", old 404 assertion moved), evals.it.test.ts:489 (404 -> 400); red before fix: "S7/AC-17 / R1-5…" expected 'Host agent not found', received 'Agent not found'; verify: agent-check server → pass, verify:l06 → pass
