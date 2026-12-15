@@ -49,40 +49,40 @@ model-free tests, and both shared copies are identical.
 ## 1a. Traceability (AC → task → test → commit)
 | AC-ID | Tasks | Test(s) that verify it | Commit |
 |---|---|---|---|
-| S6/AC-29 (rev 2 note) | T10 | `client/src/components/evals/CaseList/CaseList.test.tsx` — "S6/AC-29: each row has a Run action" | <!-- filled after implementation --> |
-| S6/AC-49 | T4, T5, T6, T10 | `server/test/evals-case-check.test.ts` — "S6/AC-49: a case check reviews the frozen diff once with the agent's current prompt/model/provider/strategy/repo-intel/effective skills"; `CaseList.test.tsx` — "S6/AC-49: Run posts a case check" | |
-| S6/AC-50 | T4, T6, T8, T10, T11, T13 | `evals-case-check.test.ts` — "S6/AC-50: a running check is reported as check_running on list and GET case"; `CaseList.test.tsx` — "S6/AC-50: control disabled with Running… (polite) while check_running, also after reload" | |
-| S6/AC-51 | T3, T5, T9, T10, T11, T13 | `server/test/evals-domain.test.ts` — "S6/AC-51…"; `client/src/lib/eval-format.test.ts` — "S6/AC-51: Last run passed · expected 1 finding, got 1 · 1.8s · $0.02 / — without cost"; `CaseList.test.tsx`, `CaseEditModal.test.tsx`, `TurnIntoEvalCase.test.tsx` — "S6/AC-51: result line" | |
-| S6/AC-52 | T3, T4 | `evals-domain.test.ts` — "S6/AC-52: newer of run vs check; edited after start → never run"; `evals.it.test.ts` — "S6/AC-52: list shows the newer of run and check" | |
-| S6/AC-53 | T4, T6 | `evals-case-check.test.ts` — "S6/AC-53: a check creates no eval run and leaves the dataset version unchanged"; `evals.it.test.ts` — "S6/AC-53: no eval_runs row, history/overview unchanged" | |
-| S6/AC-54 | T5 | `evals-case-check.test.ts` — "S6/AC-54: provider error / deadline / agent deleted → failed with the fixed reason, no provider text, not passed" | |
-| S6/AC-55 | T2, T4, T6 | `evals-case-check.test.ts` — "S6/AC-55: second check while one runs → 409 Case run already in progress"; `evals.it.test.ts` — "S6/AC-55: unique running index" | |
-| S6/AC-56 | T2, T6 | `evals-case-check.test.ts` — "S6/AC-56: a check is accepted while a full run of the agent is running" | |
-| S6/AC-57 | T6, T10 | `evals-case-check.test.ts` — "S6/AC-57: a draft can be checked and stays out of the next run snapshot"; `CaseList.test.tsx` — "S6/AC-57: draft row has Run and shows its result" | |
-| S6/AC-58 | T13 | `TurnIntoEvalCase.test.tsx` — "S6/AC-58: Run case appears only after Save (or existing case) and shows progress + result in the dialog" | |
-| S6/AC-59 | T11, T12, T13 | `TurnIntoEvalCase.test.tsx`, `CaseEditModal.test.tsx`, `CaseEditor.test.tsx` — "S6/AC-59: Run on save off on open; on → save starts a check; not remembered" | |
-| S6/AC-60 | T11 | `CaseEditModal.test.tsx` — "S6/AC-60: edit shows last result line (or never run) and Run case" | |
-| S6/AC-61 | T6, T10, T11 | `evals-case-check.test.ts` — "S6/AC-61: unknown case → 404 Eval case not found; agent gone → 404 Agent not found"; `CaseList.test.tsx` — "S6/AC-61: error text next to the control" | |
-| S7/AC-1 | T24 | `client/src/app/skills/_components/SkillsView/_components/SkillEvalsTab/SkillEvalsTab.test.tsx` — "S7/AC-1: list, counter, Run/Edit/Delete per row" | |
-| S7/AC-2 | T24 | `SkillEvalsTab.test.tsx` — "S7/AC-2: empty state text + New eval case action" | |
-| S7/AC-3 | T16, T19, T20, T25 | `server/test/evals-skill.test.ts` — "S7/AC-3: Case Editor case owned by the skill, confirmed, same 400s"; `CaseEditor.test.tsx` — "S7/AC-3: skill owner posts to /skills/:id/eval-cases" | |
-| S7/AC-4 | T16, T24 | `evals-skill.test.ts` — "S7/AC-4: edit/delete a skill case bumps the skill's dataset"; `SkillEvalsTab.test.tsx` — "S7/AC-4: list shows the change after success" | |
-| S7/AC-5 | T16 | `evals-skill.test.ts` — "S7/AC-5: skill dataset counter separate from the agent's"; `evals.it.test.ts` — "S7/AC-5: (skill, id) dataset row" | |
-| S7/AC-6 | T14, T16, T19, T26 | `evals-skill.test.ts` — "S7/AC-6: owner options = agent + review skills; save for a skill; unknown skill → 400"; `TurnIntoEvalCase.test.tsx` — "S7/AC-6: owner choice shown only with skills, agent default" | |
-| S7/AC-7 | T15, T16, T19, T20, T24 | `evals-skill.test.ts` — "S7/AC-7: 202 running skill run for the host, background execution"; `SkillEvalsTab.test.tsx` — "S7/AC-7: Run all evals posts trials + host" | |
-| S7/AC-8 | T17, T18, T19 | `evals-skill.test.ts` — "S7/AC-8: host prompt/model/provider/strategy/repo-intel, ONLY this skill" | |
-| S7/AC-9 | T15, T16, T19 | `evals-skill.test.ts` — "S7/AC-9: snapshot keeps skill id/version/body + host id/name/version/config; later edits don't change the run" | |
-| S7/AC-10 | T19, T20, T24 | `evals-skill.test.ts` — "S7/AC-10: trials out of range / no confirmed cases / unknown host → 400 with reason, no run"; `SkillEvalsTab.test.tsx` — "S7/AC-10: reason shown" | |
-| S7/AC-11 | T15, T16, T19, T24 | `evals-skill.test.ts` — "S7/AC-11: second run for the skill → 409"; `evals.it.test.ts` — "S7/AC-11: one running per skill, agent runs unaffected" | |
-| S7/AC-12 | T18 | `evals-skill.test.ts` — "S7/AC-12: provider fails everywhere / deadline / skill deleted / host deleted → failed with fixed reason" | |
-| S7/AC-13 | T18 | `evals-skill.test.ts` — "S7/AC-13: done skill run stores SPEC-06 metrics" | |
-| S7/AC-14 | T19, T24 | `evals-skill.test.ts` — "S7/AC-14: skill dashboard latest + deltas"; `SkillEvalsTab.test.tsx` — "S7/AC-14: metric cards, — before first run" | |
-| S7/AC-15 | T19, T23, T24 | `RunHistoryTable.test.tsx` — "S7/AC-15: skill variant columns"; `SkillEvalsTab.test.tsx` — "S7/AC-15: dataset warning" | |
-| S7/AC-16 | T23, T24 | `SkillEvalsTab.test.tsx` — "S7/AC-16: running → polling, Run all evals disabled" | |
-| S7/AC-17 | T19, T24 | `evals-skill.test.ts` — "S7/AC-17: case check of a skill case uses the host + only this skill; accepted while a skill run runs"; `SkillEvalsTab.test.tsx` — "S7/AC-17: row Run sends the selected host" | |
-| S7/AC-18 | T19, T27 | `evals-skill.test.ts` — "S7/AC-18: overview.skills lists skills with ≥1 case"; `EvalOverview.test.tsx` — "S7/AC-18: Skills section links to the skill Evals tab" | |
-| S7/AC-19 | T17, T19, T24 | `evals-domain.test.ts` — "S7/AC-19: hosts A→Z, default = first with the skill effective, else first"; `SkillEvalsTab.test.tsx` — "S7/AC-19: labelled selector preselects the default" | |
-| S7/AC-20 | T17, T19 | `evals-skill.test.ts` — "S7/AC-20: globally disabled skill runs and is injected" | |
+| S6/AC-29 (rev 2 note) | T10 | `client/src/components/evals/CaseList/CaseList.test.tsx` — "S6/AC-29: each row has a Run action" | 7f6e0f8 |
+| S6/AC-49 | T4, T5, T6, T10 | `server/test/evals-case-check.test.ts` — "S6/AC-49: a case check reviews the frozen diff once with the agent's current prompt/model/provider/strategy/repo-intel/effective skills"; `CaseList.test.tsx` — "S6/AC-49: Run posts a case check" | faddec6 · 7f6e0f8 |
+| S6/AC-50 | T4, T6, T8, T10, T11, T13 | `evals-case-check.test.ts` — "S6/AC-50: a running check is reported as check_running on list and GET case"; `CaseList.test.tsx` — "S6/AC-50: control disabled with Running… (polite) while check_running, also after reload" | faddec6 · 7f6e0f8 |
+| S6/AC-51 | T3, T5, T9, T10, T11, T13 | `server/test/evals-domain.test.ts` — "S6/AC-51…"; `client/src/lib/eval-format.test.ts` — "S6/AC-51: Last run passed · expected 1 finding, got 1 · 1.8s · $0.02 / — without cost"; `CaseList.test.tsx`, `CaseEditModal.test.tsx`, `TurnIntoEvalCase.test.tsx` — "S6/AC-51: result line" | faddec6 · 7f6e0f8 |
+| S6/AC-52 | T3, T4 | `evals-domain.test.ts` — "S6/AC-52: newer of run vs check; edited after start → never run"; `evals.it.test.ts` — "S6/AC-52: list shows the newer of run and check" | faddec6 |
+| S6/AC-53 | T4, T6 | `evals-case-check.test.ts` — "S6/AC-53: a check creates no eval run and leaves the dataset version unchanged"; `evals.it.test.ts` — "S6/AC-53: no eval_runs row, history/overview unchanged" | faddec6 |
+| S6/AC-54 | T5 | `evals-case-check.test.ts` — "S6/AC-54: provider error / deadline / agent deleted → failed with the fixed reason, no provider text, not passed" | faddec6 |
+| S6/AC-55 | T2, T4, T6 | `evals-case-check.test.ts` — "S6/AC-55: second check while one runs → 409 Case run already in progress"; `evals.it.test.ts` — "S6/AC-55: unique running index" | faddec6 |
+| S6/AC-56 | T2, T6 | `evals-case-check.test.ts` — "S6/AC-56: a check is accepted while a full run of the agent is running" | faddec6 |
+| S6/AC-57 | T6, T10 | `evals-case-check.test.ts` — "S6/AC-57: a draft can be checked and stays out of the next run snapshot"; `CaseList.test.tsx` — "S6/AC-57: draft row has Run and shows its result" | faddec6 · 7f6e0f8 |
+| S6/AC-58 | T13 | `TurnIntoEvalCase.test.tsx` — "S6/AC-58: Run case appears only after Save (or existing case) and shows progress + result in the dialog" | 7f6e0f8 |
+| S6/AC-59 | T11, T12, T13 | `TurnIntoEvalCase.test.tsx`, `CaseEditModal.test.tsx`, `CaseEditor.test.tsx` — "S6/AC-59: Run on save off on open; on → save starts a check; not remembered" | 7f6e0f8 |
+| S6/AC-60 | T11 | `CaseEditModal.test.tsx` — "S6/AC-60: edit shows last result line (or never run) and Run case" | 7f6e0f8 |
+| S6/AC-61 | T6, T10, T11 | `evals-case-check.test.ts` — "S6/AC-61: unknown case → 404 Eval case not found; agent gone → 404 Agent not found"; `CaseList.test.tsx` — "S6/AC-61: error text next to the control" | faddec6 · 7f6e0f8 |
+| S7/AC-1 | T24 | `client/src/app/skills/_components/SkillsView/_components/SkillEvalsTab/SkillEvalsTab.test.tsx` — "S7/AC-1: list, counter, Run/Edit/Delete per row" | d755b86 |
+| S7/AC-2 | T24 | `SkillEvalsTab.test.tsx` — "S7/AC-2: empty state text + New eval case action" | d755b86 |
+| S7/AC-3 | T16, T19, T20, T25 | `server/test/evals-skill.test.ts` — "S7/AC-3: Case Editor case owned by the skill, confirmed, same 400s"; `CaseEditor.test.tsx` — "S7/AC-3: skill owner posts to /skills/:id/eval-cases" | 77c305a · d755b86 |
+| S7/AC-4 | T16, T24 | `evals-skill.test.ts` — "S7/AC-4: edit/delete a skill case bumps the skill's dataset"; `SkillEvalsTab.test.tsx` — "S7/AC-4: list shows the change after success" | 77c305a · d755b86 |
+| S7/AC-5 | T16 | `evals-skill.test.ts` — "S7/AC-5: skill dataset counter separate from the agent's"; `evals.it.test.ts` — "S7/AC-5: (skill, id) dataset row" | 77c305a |
+| S7/AC-6 | T14, T16, T19, T26 | `evals-skill.test.ts` — "S7/AC-6: owner options = agent + review skills; save for a skill; unknown skill → 400"; `TurnIntoEvalCase.test.tsx` — "S7/AC-6: owner choice shown only with skills, agent default" | 77c305a · d755b86 |
+| S7/AC-7 | T15, T16, T19, T20, T24 | `evals-skill.test.ts` — "S7/AC-7: 202 running skill run for the host, background execution"; `SkillEvalsTab.test.tsx` — "S7/AC-7: Run all evals posts trials + host" | 77c305a · d755b86 |
+| S7/AC-8 | T17, T18, T19 | `evals-skill.test.ts` — "S7/AC-8: host prompt/model/provider/strategy/repo-intel, ONLY this skill" | 77c305a |
+| S7/AC-9 | T15, T16, T19 | `evals-skill.test.ts` — "S7/AC-9: snapshot keeps skill id/version/body + host id/name/version/config; later edits don't change the run" | 77c305a |
+| S7/AC-10 | T19, T20, T24 | `evals-skill.test.ts` — "S7/AC-10: trials out of range / no confirmed cases / unknown host → 400 with reason, no run"; `SkillEvalsTab.test.tsx` — "S7/AC-10: reason shown" | 77c305a · d755b86 |
+| S7/AC-11 | T15, T16, T19, T24 | `evals-skill.test.ts` — "S7/AC-11: second run for the skill → 409"; `evals.it.test.ts` — "S7/AC-11: one running per skill, agent runs unaffected" | 77c305a · d755b86 |
+| S7/AC-12 | T18 | `evals-skill.test.ts` — "S7/AC-12: provider fails everywhere / deadline / skill deleted / host deleted → failed with fixed reason" | 77c305a |
+| S7/AC-13 | T18 | `evals-skill.test.ts` — "S7/AC-13: done skill run stores SPEC-06 metrics" | 77c305a |
+| S7/AC-14 | T19, T24 | `evals-skill.test.ts` — "S7/AC-14: skill dashboard latest + deltas"; `SkillEvalsTab.test.tsx` — "S7/AC-14: metric cards, — before first run" | 77c305a · d755b86 |
+| S7/AC-15 | T19, T23, T24 | `RunHistoryTable.test.tsx` — "S7/AC-15: skill variant columns"; `SkillEvalsTab.test.tsx` — "S7/AC-15: dataset warning" | 77c305a · d755b86 |
+| S7/AC-16 | T23, T24 | `SkillEvalsTab.test.tsx` — "S7/AC-16: running → polling, Run all evals disabled" | d755b86 |
+| S7/AC-17 | T19, T24 | `evals-skill.test.ts` — "S7/AC-17: case check of a skill case uses the host + only this skill; accepted while a skill run runs"; `SkillEvalsTab.test.tsx` — "S7/AC-17: row Run sends the selected host" | 77c305a · d755b86 · afa97ff |
+| S7/AC-18 | T19, T27 | `evals-skill.test.ts` — "S7/AC-18: overview.skills lists skills with ≥1 case"; `EvalOverview.test.tsx` — "S7/AC-18: Skills section links to the skill Evals tab" | 77c305a · d755b86 |
+| S7/AC-19 | T17, T19, T24 | `evals-domain.test.ts` — "S7/AC-19: hosts A→Z, default = first with the skill effective, else first"; `SkillEvalsTab.test.tsx` — "S7/AC-19: labelled selector preselects the default" | 77c305a · d755b86 |
+| S7/AC-20 | T17, T19 | `evals-skill.test.ts` — "S7/AC-20: globally disabled skill runs and is injected" | 77c305a |
 
 Spec edge cases → coverage: S6 "case edited while its check runs" → S6/AC-52 test; "case deleted while its check runs"
 → T4 (FK cascade + `completeCheck` no-op) test "S6 edge: deleted case discards the result"; "repeated clicks" → S6/AC-50
