@@ -120,9 +120,12 @@ regression test from the implementer (named after the AC or the finding ID). Com
 
 ## R6 — Verify (always last)
 
-`plan-verifier` with the plan path and `<base>`. Misses (`not met` / `partially met`, including an
+`plan-verifier` with the plan path, `<base>` and the source assignment (the original request the spec
+came from, if the spec or the user names one). Misses (`not met` / `partially met`, including an
 AC without a test) → one fix round if the limit allows (the implementer adds the code or the
 test), then plan-verifier once more. Still missing → report to the user; no further loop.
+A source requirement marked `not met — cut by …` is not fixed in the round: show it to the user
+with the cut decision, before the summary.
 
 ### ◆ Gate — spec implemented
 

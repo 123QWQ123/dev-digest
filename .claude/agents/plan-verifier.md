@@ -64,6 +64,18 @@ Implementation without a test → `partially met` ("no verification"). Fill the 
 explicitly puts out of scope goes, with that reason, under "Out of scope — not checked". No
 referenced spec, or a spec without AC-IDs → say so in the Summary.
 
+## Source assignment — above the spec
+
+When the prompt names an original request the spec was written from (a homework PDF, an
+assignment, an issue, a reviewer's list of remarks), or the spec's input provenance names one,
+read it in full: the spec can drop or narrow a requirement, so checking only the spec misses it.
+Number every requirement in it as **R1, R2, …**, verbatim. For each, give the AC-ID(s) or plan
+item that covers it and a verdict with evidence, like any other item. A requirement the spec or
+plan cuts or narrows (a "won't do", a non-goal, a decision like "no X tab") is `not met — cut by
+<spec / plan decision ID>`, never "out of scope": the cut contradicts the source, and the user
+must see it. A requirement that maps to no AC and no item → `not met — not in spec`. No source
+named → say so in the Summary ("source assignment: not given"), do not hunt for one.
+
 ## Collect evidence first
 
 For each item, gather evidence before deciding:
@@ -99,7 +111,8 @@ No introduction, no conclusion — only these sections:
 
 ```
 # Plan Verification: <plan path>
-## Summary                         (counts per verdict; extra count)
+## Summary                         (counts per verdict; extra count; source assignment given or not)
+## Source requirements             (R-ID · requirement verbatim · covered by AC/item · verdict · evidence; cuts first)
 ## AC coverage                     (traceability: AC-ID · task · implementation path:line · test · commit · verdict)
 ## Items                           (id · item verbatim · verdict · evidence · method)
 ## Missing (forward)               (not met / partially met items)
