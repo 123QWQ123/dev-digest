@@ -9,6 +9,7 @@ import type {
   EvalRunSummary,
   Finding,
 } from '@devdigest/shared';
+import type { CheckOutcome } from './domain/case-check.js';
 
 /** The PR fields review-context assembly needs (repo-intel lookups, task line). */
 export interface CasePull {
@@ -140,6 +141,37 @@ export interface CompleteRunInput {
   results: RunResultRow[];
 }
 
+export interface CreateCheckInput {
+  caseId: string;
+  agentId: string;
+  config: EvalConfigSnapshot;
+  case: SnapshotCaseFull;
+}
+
+/** What the executor reads for a single-case check: the frozen config and case, never the live ones. */
+export interface ExecutionCheck {
+  id: string;
+  workspaceId: string;
+  caseId: string;
+  agentId: string | null;
+  status: EvalRunStatus;
+  config: EvalConfigSnapshot;
+  case: SnapshotCaseFull;
+}
+
+export interface CompleteCheckInput extends CheckOutcome {
+  actualFindings: Finding[];
+  dropped: { title: string; reason: string }[];
+}
+
+/** Thrown by `createCheck` when the case already has a running check (partial unique index). */
+export class CaseCheckInProgressError extends Error {
+  constructor() {
+    super('Case run already in progress');
+    this.name = 'CaseCheckInProgressError';
+  }
+}
+
 /** Thrown by `createRunning` when the agent already has a running run (partial unique index). */
 export class RunInProgressError extends Error {
   constructor() {
@@ -171,6 +203,18 @@ export interface EvalsStore {
   lastResults(workspaceId: string, agentId: string): Promise<Map<string, EvalCaseLastResult>>;
   caseCounts(workspaceId: string): Promise<Map<string, { total: number; confirmed: number }>>;
 
+  // single-case checks (SPEC-06 section G) — never touch eval_runs / eval_datasets (D9)
+  createCheck(workspaceId: string, input: CreateCheckInput): Promise<string>;
+  getExecutionCheck(checkId: string): Promise<ExecutionCheck | undefined>;
+  /** False once the check's agent was deleted (its `agent_id` is set null by the FK). */
+  checkAgentAlive(checkId: string): Promise<boolean>;
+  /** Terminal write; keeps only the newest finished check of the case; a no-op if the case was deleted. */
+  completeCheck(checkId: string, input: CompleteCheckInput): Promise<void>;
+  failCheck(checkId: string, error: string, durationMs: number | null): Promise<void>;
+  failOrphanedChecks(): Promise<number>;
+  /** Which of these cases have a running check (workspace-scoped). */
+  runningCheckCaseIds(workspaceId: string, caseIds: string[]): Promise<Set<string>>;
+
   // runs
   createRunning(workspaceId: string, input: CreateRunInput): Promise<string>;
   getExecutionRun(runId: string): Promise<ExecutionRun | undefined>;
@@ -187,4 +231,6 @@ export interface EvalsStore {
 /** Runs one stored eval run to its end state (never throws; failures are persisted). */
 export interface EvalRunExecutorPort {
   execute(runId: string): Promise<void>;
+  /** Runs one stored single-case check to its end state (never throws; failures are persisted). */
+  executeCheck(checkId: string): Promise<void>;
 }

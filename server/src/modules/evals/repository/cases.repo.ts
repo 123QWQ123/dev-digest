@@ -5,7 +5,8 @@ import type { PullRow } from '../../../db/rows.js';
 import type { EvalCaseLastResult } from '@devdigest/shared';
 import { EVAL_OWNER_KIND } from '../constants.js';
 import type { CaseValues, FindingForCase, NewCase, StoredCase } from '../ports.js';
-import { rollupLastResults } from '../domain/last-results.js';
+import { pickLastResult, rollupLastResults, type LastResultCandidate } from '../domain/last-results.js';
+import { finishedChecks } from './checks.repo.js';
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 /** Reads that run on the pool or inside a caller's transaction. */
@@ -306,12 +307,36 @@ export async function caseCounts(
   );
 }
 
-/** How each case did in the agent's latest done run (rollup rules: `domain/last-results.ts`). */
+/**
+ * What each case shows as its last result: the newer of its result in the agent's latest done run
+ * and its latest finished single-case check (S6/AC-52; rules: `domain/last-results.ts`).
+ */
 export async function lastResults(
   db: Db,
   workspaceId: string,
   agentId: string,
 ): Promise<Map<string, EvalCaseLastResult>> {
+  const list = await listCases(db, workspaceId, agentId);
+  const fromRuns = await runResults(db, workspaceId, agentId);
+  const fromChecks = await finishedChecks(
+    db,
+    workspaceId,
+    list.map((c) => c.id),
+  );
+  const out = new Map<string, EvalCaseLastResult>();
+  for (const c of list) {
+    const picked = pickLastResult(fromRuns.get(c.id) ?? null, fromChecks.get(c.id) ?? null, c.updatedAt);
+    if (picked) out.set(c.id, picked);
+  }
+  return out;
+}
+
+/** Per-case rollup of the agent's latest done run, each tagged with that run's start time. */
+async function runResults(
+  db: Db,
+  workspaceId: string,
+  agentId: string,
+): Promise<Map<string, LastResultCandidate>> {
   const [run] = await db
     .select({ id: t.evalRuns.id, startedAt: t.evalRuns.startedAt })
     .from(t.evalRuns)
@@ -329,10 +354,7 @@ export async function lastResults(
     .select()
     .from(t.evalRunResults)
     .where(eq(t.evalRunResults.runId, run.id));
-  const edited = new Set(
-    (await listCases(db, workspaceId, agentId)).filter((c) => c.updatedAt > run.startedAt).map((c) => c.id),
-  );
-  return rollupLastResults(
+  const rolled = rollupLastResults(
     run.id,
     rows.map((r) => ({
       caseId: r.caseId,
@@ -344,6 +366,8 @@ export async function lastResults(
       noRepoContext: r.noRepoContext,
       error: r.error,
     })),
-    edited,
+    new Set(), // the "edited after it started" rule is applied by pickLastResult
+    run.startedAt,
   );
+  return new Map([...rolled].map(([id, result]) => [id, { result, startedAt: run.startedAt }]));
 }

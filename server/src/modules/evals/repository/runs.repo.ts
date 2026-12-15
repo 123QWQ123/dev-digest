@@ -98,7 +98,7 @@ export async function createRunning(
 const StoredFindings = z.array(Finding);
 
 /** The frozen case list a run stores (jsonb): parsed, never trusted as-is. */
-const SnapshotCases = z.array(
+export const SnapshotCases = z.array(
   z.object({
     id: z.string(),
     name: z.string(),

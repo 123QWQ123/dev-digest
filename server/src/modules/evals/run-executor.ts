@@ -2,6 +2,8 @@ import type { Finding, PrIntent } from '@devdigest/shared';
 import { parseUnifiedDiff, reviewPullRequest } from '@devdigest/reviewer-core';
 import type { BuildContextInput, ReviewContext } from '../reviews/index.js';
 import { contextToReviewInput } from '../reviews/index.js';
+import type { EvalConfigSnapshot } from '@devdigest/shared';
+import { checkOutcome } from './domain/case-check.js';
 import { averageTrials, scoreTrial, type CaseTrialInput } from './domain/scoring.js';
 import {
   EVAL_RUN_DEADLINE_MS,
@@ -13,6 +15,7 @@ import type {
   CasePull,
   EvalRunExecutorPort,
   EvalsStore,
+  ExecutionCheck,
   ExecutionRun,
   RunResultRow,
   SnapshotCaseFull,
@@ -31,6 +34,26 @@ export interface EvalIntentSource {
 export interface EvalExecutorLogger {
   info: (obj: object, msg: string) => void;
   error: (obj: object, msg: string) => void;
+}
+
+/** What `reviewCase` needs besides the case: config, deadline helpers and per-run lookup caches. */
+interface CaseReviewEnv {
+  workspaceId: string;
+  config: EvalConfigSnapshot;
+  agent: BuildContextInput['agent'];
+  sessionId: string;
+  checkDeadline: () => void;
+  withinDeadline: <T>(p: Promise<T>) => Promise<T>;
+  pulls: Map<string, CasePull | undefined>;
+  intents: Map<string, PrIntent | null>;
+  contexts: Map<string, ReviewContext>;
+}
+
+interface ReviewedCase {
+  grounded: Finding[];
+  dropped: { title: string; reason: string }[];
+  costUsd: number | null;
+  noRepoContext: boolean;
 }
 
 /** A condition that ends the whole run as `failed` with a user-readable reason. */
@@ -80,15 +103,17 @@ export class EvalRunExecutor implements EvalRunExecutorPort {
     const withinDeadline = <T>(p: Promise<T>): Promise<T> =>
       raceDeadline(p, EVAL_RUN_DEADLINE_MS - (this.now() - startedAt));
     if (run.agentId === null) throw new RunAborted(MSG_AGENT_DELETED);
-    const agent = {
-      id: run.agentId,
-      provider: run.config.provider,
-      repoIntel: run.config.repo_intel,
+    const env: CaseReviewEnv = {
+      workspaceId: run.workspaceId,
+      config: run.config,
+      agent: { id: run.agentId, provider: run.config.provider, repoIntel: run.config.repo_intel },
+      sessionId: `eval:${run.id}`,
+      checkDeadline,
+      withinDeadline,
+      pulls: new Map(),
+      intents: new Map(),
+      contexts: new Map(),
     };
-
-    const pulls = new Map<string, CasePull | undefined>();
-    const intents = new Map<string, PrIntent | null>();
-    const contexts = new Map<string, ReviewContext>();
     const perTrial: CaseTrialInput[][] = [];
     const results: RunResultRow[] = [];
     let costUsd: number | null = null;
@@ -103,49 +128,10 @@ export class EvalRunExecutor implements EvalRunExecutorPort {
         if ((await this.store.agentIdOfRun(run.id)) === null) throw new RunAborted(MSG_AGENT_DELETED);
         attempts += 1;
         try {
-          const diff = parseUnifiedDiff(c.diff);
-          const pull = await this.pullFor(run.workspaceId, c, pulls);
-          const intent = await this.intentFor(run.workspaceId, c, intents);
-          let ctx = contexts.get(c.id);
-          if (!ctx) {
-            ctx = await withinDeadline(this.contexts.build({
-              workspaceId: run.workspaceId,
-              agent,
-              diff,
-              ...(pull ? { pull } : {}),
-              skills: run.config.skills,
-              log: SILENT_LOG,
-            }));
-            contexts.set(c.id, ctx);
-          }
-          const outcome = await withinDeadline(reviewPullRequest({
-            systemPrompt: run.config.system_prompt,
-            model: run.config.model,
-            diff,
-            llm: ctx.llm,
-            strategy: run.config.strategy,
-            ...contextToReviewInput(ctx),
-            // Same untrusted PR description + stored intent a real review gets (AC-14).
-            ...(pull?.body ? { prDescription: pull.body } : {}),
-            ...(intent
-              ? {
-                  intent: {
-                    summary: intent.intent,
-                    in_scope: intent.in_scope,
-                    out_of_scope: intent.out_of_scope,
-                    confidence: intent.confidence,
-                  },
-                }
-              : {}),
-            task: ctx.task,
-            sessionId: `eval:${run.id}`,
-            checkCancelled: checkDeadline,
-          }));
-          const grounded = outcome.review.findings as Finding[];
-          const dropped = outcome.dropped.map((d) => ({ title: d.finding.title, reason: d.reason }));
-          if (outcome.costUsd != null) costUsd = (costUsd ?? 0) + outcome.costUsd;
-          perCase.push({ grounded, dropped });
-          results.push(rowFor(c, trial, grounded, dropped, !ctx.repoContext, null));
+          const reviewed = await this.reviewCase(env, c);
+          if (reviewed.costUsd != null) costUsd = (costUsd ?? 0) + reviewed.costUsd;
+          perCase.push({ grounded: reviewed.grounded, dropped: reviewed.dropped });
+          results.push(rowFor(c, trial, reviewed.grounded, reviewed.dropped, reviewed.noRepoContext, null));
         } catch (err) {
           if (err instanceof RunAborted) throw err;
           errored += 1;
@@ -153,7 +139,7 @@ export class EvalRunExecutor implements EvalRunExecutorPort {
           const reason = runFailureReason(err);
           firstError ??= reason;
           perCase.push({ grounded: [], dropped: [], errored: true });
-          results.push(rowFor(c, trial, [], [], !contexts.get(c.id)?.repoContext, reason));
+          results.push(rowFor(c, trial, [], [], !env.contexts.get(c.id)?.repoContext, reason));
         }
       }
       perTrial.push(perCase);
@@ -174,6 +160,113 @@ export class EvalRunExecutor implements EvalRunExecutorPort {
       return s ? { ...r, pass: s.pass, found: s.found, violated: s.violated } : r;
     });
     await this.store.completeRun(run.id, { metrics, costUsd, results: scored });
+  }
+
+  /**
+   * Single-case check (SPEC-06 section G): one trial of one frozen case with the check's frozen
+   * config. Never throws; every outcome — including the fixed failure reason — is persisted.
+   */
+  async executeCheck(checkId: string): Promise<void> {
+    const startedAt = this.now();
+    try {
+      const check = await this.store.getExecutionCheck(checkId);
+      if (!check || check.status !== 'running') return;
+      await this.check(check, startedAt);
+    } catch (err) {
+      const reason = err instanceof RunAborted ? err.message : 'Case run failed unexpectedly';
+      if (!(err instanceof RunAborted)) this.log.error({ checkId, err: readableReason(err) }, 'eval case check crashed');
+      await this.store.failCheck(checkId, reason, this.now() - startedAt).catch(() => undefined);
+    }
+  }
+
+  private async check(check: ExecutionCheck, startedAt: number): Promise<void> {
+    const checkDeadline = () => {
+      if (this.now() - startedAt > EVAL_RUN_DEADLINE_MS) throw new RunAborted(MSG_DEADLINE);
+    };
+    const withinDeadline = <T>(p: Promise<T>): Promise<T> =>
+      raceDeadline(p, EVAL_RUN_DEADLINE_MS - (this.now() - startedAt));
+    if (check.agentId === null) throw new RunAborted(MSG_AGENT_DELETED);
+    const env: CaseReviewEnv = {
+      workspaceId: check.workspaceId,
+      config: check.config,
+      agent: { id: check.agentId, provider: check.config.provider, repoIntel: check.config.repo_intel },
+      sessionId: `eval-check:${check.id}`,
+      checkDeadline,
+      withinDeadline,
+      pulls: new Map(),
+      intents: new Map(),
+      contexts: new Map(),
+    };
+    if (!(await this.store.checkAgentAlive(check.id))) throw new RunAborted(MSG_AGENT_DELETED);
+    let reviewed: ReviewedCase;
+    try {
+      reviewed = await this.reviewCase(env, check.case);
+    } catch (err) {
+      if (err instanceof RunAborted) throw err;
+      // Stored and shown: our own messages pass, provider text never does (S6/AC-54).
+      throw new RunAborted(runFailureReason(err));
+    }
+    if (!(await this.store.checkAgentAlive(check.id))) throw new RunAborted(MSG_AGENT_DELETED);
+    const outcome = checkOutcome(
+      toScoringCase(check.case),
+      { grounded: reviewed.grounded, dropped: reviewed.dropped },
+      reviewed.noRepoContext,
+      this.now() - startedAt,
+      reviewed.costUsd,
+    );
+    await this.store.completeCheck(check.id, {
+      ...outcome,
+      actualFindings: reviewed.grounded,
+      dropped: reviewed.dropped,
+    });
+  }
+
+  /** One model review of one frozen case — shared by full runs and single-case checks. */
+  private async reviewCase(env: CaseReviewEnv, c: SnapshotCaseFull): Promise<ReviewedCase> {
+    const diff = parseUnifiedDiff(c.diff);
+    const pull = await this.pullFor(env.workspaceId, c, env.pulls);
+    const intent = await this.intentFor(env.workspaceId, c, env.intents);
+    let ctx = env.contexts.get(c.id);
+    if (!ctx) {
+      ctx = await env.withinDeadline(this.contexts.build({
+        workspaceId: env.workspaceId,
+        agent: env.agent,
+        diff,
+        ...(pull ? { pull } : {}),
+        skills: env.config.skills,
+        log: SILENT_LOG,
+      }));
+      env.contexts.set(c.id, ctx);
+    }
+    const outcome = await env.withinDeadline(reviewPullRequest({
+      systemPrompt: env.config.system_prompt,
+      model: env.config.model,
+      diff,
+      llm: ctx.llm,
+      strategy: env.config.strategy,
+      ...contextToReviewInput(ctx),
+      // Same untrusted PR description + stored intent a real review gets (AC-14).
+      ...(pull?.body ? { prDescription: pull.body } : {}),
+      ...(intent
+        ? {
+            intent: {
+              summary: intent.intent,
+              in_scope: intent.in_scope,
+              out_of_scope: intent.out_of_scope,
+              confidence: intent.confidence,
+            },
+          }
+        : {}),
+      task: ctx.task,
+      sessionId: env.sessionId,
+      checkCancelled: env.checkDeadline,
+    }));
+    return {
+      grounded: outcome.review.findings as Finding[],
+      dropped: outcome.dropped.map((d) => ({ title: d.finding.title, reason: d.reason })),
+      costUsd: outcome.costUsd ?? null,
+      noRepoContext: !ctx.repoContext,
+    };
   }
 
   /** Stored intent only (never derives); a lookup failure just means no intent, like a real review. */

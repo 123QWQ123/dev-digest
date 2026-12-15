@@ -73,7 +73,7 @@ flowchart TB
     brief["brief (SPEC-04)<br/>GET · POST /pulls/:id/brief"]
   end
   subgraph Evals["Evals (SPEC-06)"]
-    evals["evals<br/>/findings/:id/eval-case · /agents/:id/(eval-cases|eval-runs|eval-dashboard)<br/>/eval-cases/:id · /eval-runs/:id · /evals/(overview|run-all)"]
+    evals["evals<br/>/findings/:id/eval-case · /agents/:id/(eval-cases|eval-runs|eval-dashboard)<br/>/eval-cases/:id(/check) · /eval-runs/:id · /evals/(overview|run-all)"]
   end
   subgraph Review["Review & runs"]
     reviews["reviews<br/>/pulls/:id/review · /reviews · /findings/:id/(accept|dismiss)<br/>/runs/:id/(events|trace)"]
@@ -137,7 +137,8 @@ agent (cases from accepted/dismissed findings or the Case Editor), background ru
 | `GET /findings/:id/eval-case/preview` | — | `EvalCasePreview` (nothing saved) |
 | `POST /findings/:id/eval-case` | none | `EvalCaseRecord` — `201` new, `200` existing (one case per finding) |
 | `GET` · `POST /agents/:id/eval-cases` | Case Editor payload | `EvalCaseRecord[]` · `201` `EvalCaseRecord` |
-| `PATCH` · `DELETE /eval-cases/:id` | fields / `status: "confirmed"` | `EvalCaseRecord` · `204` |
+| `GET` · `PATCH` · `DELETE /eval-cases/:id` | — / fields / `status: "confirmed"` | `EvalCaseRecord` (incl. `last_result`, `check_running`) · `EvalCaseRecord` · `204` |
+| `POST /eval-cases/:id/check` | `{ host_agent_id? }` (skill cases only) | `202 { id }`; one review of the case with the agent's current config, result stored only as the case's last result (not an eval run); `404` case / agent; `409 Case run already in progress` |
 | `POST /agents/:id/eval-runs` | `{ trials?: 1-5 }` | `202 { id }`; the run executes in the background |
 | `GET /agents/:id/eval-runs` · `GET /eval-runs/:id` | — | `EvalRunSummary[]` · `EvalRunDetail` |
 | `GET /eval-runs/compare?a=&b=` · `POST /eval-runs/:id/promote` | — | `EvalCompare` · `{ version }` |

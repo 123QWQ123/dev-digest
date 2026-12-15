@@ -21,12 +21,14 @@ export function rollupLastResults(
   runId: string,
   rows: TrialResult[],
   editedCaseIds: ReadonlySet<string>,
+  runStartedAt: Date,
 ): Map<string, EvalCaseLastResult> {
   const out = new Map<string, EvalCaseLastResult>();
   for (const r of [...rows].sort((a, b) => a.trial - b.trial)) {
     if (editedCaseIds.has(r.caseId)) continue;
     const prev = out.get(r.caseId);
     out.set(r.caseId, {
+      source: 'run',
       run_id: runId,
       pass: r.pass && (prev?.pass ?? true),
       found: r.found,
@@ -34,7 +36,35 @@ export function rollupLastResults(
       got_findings: r.gotFindings,
       no_repo_context: r.noRepoContext,
       error: r.error,
+      duration_ms: null,
+      cost_usd: null,
+      started_at: runStartedAt.toISOString(),
     });
   }
   return out;
+}
+
+/** A last-result candidate: where it came from and when that run / check started. */
+export interface LastResultCandidate {
+  result: EvalCaseLastResult;
+  startedAt: Date;
+}
+
+/**
+ * The last result a case shows (S6/AC-52): the newer of its result in the latest done run and its
+ * latest finished single-case check (later start wins; a tie goes to the check). A candidate that
+ * started before the case was last edited measured an older case, so it is dropped — both dropped
+ * means "never run".
+ */
+export function pickLastResult(
+  fromRun: LastResultCandidate | null,
+  fromCheck: LastResultCandidate | null,
+  caseUpdatedAt: Date,
+): EvalCaseLastResult | null {
+  const fresh = (c: LastResultCandidate | null) =>
+    c !== null && c.startedAt.getTime() >= caseUpdatedAt.getTime() ? c : null;
+  const run = fresh(fromRun);
+  const check = fresh(fromCheck);
+  if (run && check) return check.startedAt.getTime() >= run.startedAt.getTime() ? check.result : run.result;
+  return (check ?? run)?.result ?? null;
 }

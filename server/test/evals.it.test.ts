@@ -285,4 +285,105 @@ d('eval pipeline (Testcontainers pg)', () => {
     await holder;
     expect(await snap).toEqual({ cases: [], datasetVersion: 0 });
   });
+  /** Poll GET /eval-cases/:id until its single-case run ended. */
+  async function waitCheck(app: Awaited<ReturnType<typeof makeApp>>, caseId: string) {
+    for (let i = 0; i < 100; i++) {
+      const rec = (await app.inject({ method: 'GET', url: `/eval-cases/${caseId}` })).json();
+      if (!rec.check_running) return rec;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    throw new Error('case check did not finish');
+  }
+
+  async function newCase(app: Awaited<ReturnType<typeof makeApp>>, agentId: string) {
+    const created = await app.inject({
+      method: 'POST', url: `/agents/${agentId}/eval-cases`,
+      payload: { name: 'must find b', diff: DIFF, kind: 'must_find', file: 'src/a.ts', start_line: 2, end_line: 2 },
+    });
+    return created.json().id as string;
+  }
+
+  it('S6/AC-49/AC-50/AC-53: a check answers 202, shows check_running, ends with a result, and creates no run or dataset bump', async () => {
+    const app = await makeApp(300);
+    const agentId = await newAgent(app, 'Check agent');
+    const caseId = await newCase(app, agentId);
+    const version = (await pg.handle.db.select().from(t.evalDatasets).where(eq(t.evalDatasets.ownerId, agentId)))[0]!.version;
+    const started = await app.inject({ method: 'POST', url: `/eval-cases/${caseId}/check`, payload: {} });
+    expect(started.statusCode).toBe(202);
+    // Reload-proof running state, on GET case and in the list.
+    expect((await app.inject({ method: 'GET', url: `/eval-cases/${caseId}` })).json().check_running).toBe(true);
+    expect((await app.inject({ method: 'GET', url: `/agents/${agentId}/eval-cases` })).json()[0].check_running).toBe(true);
+    const rec = await waitCheck(app, caseId);
+    expect(rec.last_result).toMatchObject({ source: 'check', run_id: null, pass: true, found: true, got_findings: 1, error: null });
+    expect(typeof rec.last_result.duration_ms).toBe('number');
+    // S6/AC-53: no eval run row, history empty, dataset version unchanged.
+    expect((await app.inject({ method: 'GET', url: `/agents/${agentId}/eval-runs` })).json()).toEqual([]);
+    expect((await pg.handle.db.select().from(t.evalRuns).where(eq(t.evalRuns.agentId, agentId)))).toHaveLength(0);
+    expect((await pg.handle.db.select().from(t.evalDatasets).where(eq(t.evalDatasets.ownerId, agentId)))[0]!.version).toBe(version);
+    await app.close();
+  });
+
+  it('S6/AC-55: the unique running index answers a second check with 409 "Case run already in progress"', async () => {
+    const app = await makeApp(400);
+    const agentId = await newAgent(app, 'Busy check agent');
+    const caseId = await newCase(app, agentId);
+    expect((await app.inject({ method: 'POST', url: `/eval-cases/${caseId}/check`, payload: {} })).statusCode).toBe(202);
+    const second = await app.inject({ method: 'POST', url: `/eval-cases/${caseId}/check`, payload: {} });
+    expect(second.statusCode).toBe(409);
+    expect(second.json().error.message).toBe('Case run already in progress');
+    await waitCheck(app, caseId);
+    // S6/AC-55: only the finished check is kept.
+    expect(await pg.handle.db.select().from(t.evalCaseChecks).where(eq(t.evalCaseChecks.caseId, caseId))).toHaveLength(1);
+    await app.close();
+  });
+
+  it('S6/AC-52: the list shows the newer of the run and the check; a later edit shows never run', async () => {
+    const app = await makeApp();
+    const agentId = await newAgent(app, 'Newer agent');
+    const caseId = await newCase(app, agentId);
+    const run = await app.inject({ method: 'POST', url: `/agents/${agentId}/eval-runs`, payload: {} });
+    await waitDone(app, run.json().id);
+    expect((await app.inject({ method: 'GET', url: `/eval-cases/${caseId}` })).json().last_result).toMatchObject({ source: 'run' });
+    await app.inject({ method: 'POST', url: `/eval-cases/${caseId}/check`, payload: {} });
+    expect((await waitCheck(app, caseId)).last_result).toMatchObject({ source: 'check' });
+    expect((await app.inject({ method: 'PATCH', url: `/eval-cases/${caseId}`, payload: { notes: 'edited' } })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'GET', url: `/eval-cases/${caseId}` })).json().last_result).toBeNull();
+    await app.close();
+  });
+
+  it('S6/AC-56/AC-61: a check is accepted while a full run runs; unknown case -> 404', async () => {
+    const app = await makeApp(300);
+    const agentId = await newAgent(app, 'Parallel agent');
+    const caseId = await newCase(app, agentId);
+    const run = await app.inject({ method: 'POST', url: `/agents/${agentId}/eval-runs`, payload: {} });
+    expect(run.statusCode).toBe(202);
+    expect((await app.inject({ method: 'POST', url: `/eval-cases/${caseId}/check`, payload: {} })).statusCode).toBe(202);
+    await waitCheck(app, caseId);
+    await waitDone(app, run.json().id);
+    const missing = await app.inject({ method: 'POST', url: '/eval-cases/00000000-0000-4000-8000-000000000001/check', payload: {} });
+    expect(missing.statusCode).toBe(404);
+    expect(missing.json().error.message).toBe('Eval case not found');
+    await app.close();
+  });
+
+  it('S6 edge: deleting a case while its check runs discards the result; a boot sweep fails orphaned checks', async () => {
+    const app = await makeApp(300);
+    const agentId = await newAgent(app, 'Delete agent');
+    const caseId = await newCase(app, agentId);
+    await app.inject({ method: 'POST', url: `/eval-cases/${caseId}/check`, payload: {} });
+    expect((await app.inject({ method: 'DELETE', url: `/eval-cases/${caseId}` })).statusCode).toBe(204);
+    await new Promise((r) => setTimeout(r, 600));
+    expect(await pg.handle.db.select().from(t.evalCaseChecks).where(eq(t.evalCaseChecks.caseId, caseId))).toHaveLength(0);
+    await app.close();
+
+    const app2 = await makeApp();
+    const caseId2 = await newCase(app2, agentId);
+    const [row] = await pg.handle.db.insert(t.evalCaseChecks).values({
+      workspaceId, caseId: caseId2, agentId, status: 'running', configSnapshot: {}, caseSnapshot: {},
+    }).returning();
+    expect(await new EvalsRepository(pg.handle.db).failOrphanedChecks()).toBeGreaterThanOrEqual(1);
+    const [after] = await pg.handle.db.select().from(t.evalCaseChecks).where(eq(t.evalCaseChecks.id, row!.id));
+    expect(after).toMatchObject({ status: 'failed', error: 'Server restarted while the run was in progress' });
+    await app2.close();
+  });
 });

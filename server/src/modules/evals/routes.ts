@@ -3,6 +3,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import {
   EvalAgentDashboard,
+  EvalCaseCheckStart,
   EvalCaseCreate,
   EvalCasePatch,
   EvalRunStart,
@@ -18,13 +19,14 @@ import {
 import { getContext } from '../_shared/context.js';
 import { IdParams } from '../_shared/schemas.js';
 import { createEvalsService } from './compose.js';
-import { caseCreateInputError, casePatchInputError, runStartInputError, validationIssues } from './helpers.js';
+import { caseCheckInputError, caseCreateInputError, casePatchInputError, runStartInputError, validationIssues } from './helpers.js';
 
 const CompareQuery = z.object({ a: z.string().uuid(), b: z.string().uuid() });
 /** An empty body arrives as `null` (insights 2026-11-27), so `.default()`s still apply. */
 const orEmpty = <T extends z.ZodTypeAny>(schema: T) => z.preprocess((v) => v ?? {}, schema);
 const CasePatchBody = orEmpty(EvalCasePatch);
 const RunStartBody = orEmpty(EvalRunStart);
+const CaseCheckBody = orEmpty(EvalCaseCheckStart);
 
 /**
  * Eval pipeline (SPEC-06): regression cases per agent, background runs, dashboards, Compare/Promote.
@@ -41,6 +43,12 @@ export default async function evalsRoutes(appBase: FastifyInstance) {
     if (failed > 0) app.log.info({ failed }, 'failed orphaned eval runs on boot');
   } catch (err) {
     app.log.warn({ err: (err as Error).message }, 'orphaned eval-run sweep failed (non-fatal)');
+  }
+  try {
+    const failed = await service.failOrphanedChecks();
+    if (failed > 0) app.log.info({ failed }, 'failed orphaned eval case checks on boot');
+  } catch (err) {
+    app.log.warn({ err: (err as Error).message }, 'orphaned eval-case-check sweep failed (non-fatal)');
   }
 
   // ---- cases from findings ----
@@ -80,6 +88,29 @@ export default async function evalsRoutes(appBase: FastifyInstance) {
       if (req.validationError) throw caseCreateInputError(validationIssues(req.validationError), req.body);
       const { workspaceId } = await getContext(app.container, req);
       return reply.code(201).send(await service.createFromEditor(workspaceId, req.params.id, req.body));
+    },
+  );
+
+  app.get(
+    '/eval-cases/:id',
+    { schema: { params: IdParams, response: { 200: EvalCaseRecord } } },
+    async (req) => {
+      const { workspaceId } = await getContext(app.container, req);
+      return service.getCaseRecord(workspaceId, req.params.id);
+    },
+  );
+
+  // Single-case run (SPEC-06 section G): not an eval run — its result is only the case's last result.
+  app.post(
+    '/eval-cases/:id/check',
+    {
+      attachValidation: true,
+      schema: { params: IdParams, body: CaseCheckBody, response: { 202: z.object({ id: z.string() }) } },
+    },
+    async (req, reply) => {
+      if (req.validationError) throw caseCheckInputError();
+      const { workspaceId } = await getContext(app.container, req);
+      return reply.code(202).send(await service.startCaseCheck(workspaceId, req.params.id, req.body));
     },
   );
 

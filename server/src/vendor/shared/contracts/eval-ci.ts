@@ -35,7 +35,10 @@ const Ratio = z.number().min(0).max(1).nullable();
 
 /** How a case did in the latest done run (shown in the case list). */
 export const EvalCaseLastResult = z.object({
-  run_id: z.string(),
+  /** `run`: rolled up from the latest done eval run; `check`: a single-case run (S6 section G). */
+  source: z.enum(['run', 'check']),
+  /** The eval run the result comes from; null for a single-case check (it is not a run, D9). */
+  run_id: z.string().nullable(),
   pass: z.boolean(),
   /** must_find: a grounded finding overlapped the expected range. */
   found: z.boolean().nullable(),
@@ -46,6 +49,12 @@ export const EvalCaseLastResult = z.object({
   /** AC-14: the case had no repo, so it was reviewed with prompt + skills + diff only. */
   no_repo_context: z.boolean(),
   error: z.string().nullable(),
+  /** Single-case checks only; null for a result rolled up from a run. */
+  duration_ms: z.number().int().nullable(),
+  /** Single-case checks only; null = the provider reported no cost (or a run result). */
+  cost_usd: z.number().nullable(),
+  /** When the run / check started — the "newer wins" and "edited after" rules compare it. */
+  started_at: z.string(),
 });
 export type EvalCaseLastResult = z.infer<typeof EvalCaseLastResult>;
 
@@ -69,8 +78,14 @@ export const EvalCaseRecord = z.object({
   created_at: z.string(),
   updated_at: z.string(),
   last_result: EvalCaseLastResult.nullable(),
+  /** A single-case run of this case is in progress (survives a page reload). */
+  check_running: z.boolean(),
 });
 export type EvalCaseRecord = z.infer<typeof EvalCaseRecord>;
+
+/** `POST /eval-cases/:id/check` — `host_agent_id` is only read for skill cases. */
+export const EvalCaseCheckStart = z.object({ host_agent_id: z.string().uuid().optional() });
+export type EvalCaseCheckStart = z.infer<typeof EvalCaseCheckStart>;
 
 /** The case-to-be shown before "Save case" (nothing is persisted). */
 export const EvalCasePreview = z.object({

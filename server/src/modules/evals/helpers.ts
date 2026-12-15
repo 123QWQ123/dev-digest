@@ -8,7 +8,7 @@ import { failureReason, type LlmFailureReason } from '../_shared/llm-failure.js'
 import { parseUnifiedDiff } from '@devdigest/reviewer-core';
 import { validateCaseEditorInput } from './domain/validation.js';
 import { EvalInputError } from './errors.js';
-import { MSG_BAD_TRIALS } from './constants.js';
+import { MSG_BAD_CASE_CHECK, MSG_BAD_TRIALS } from './constants.js';
 
 /** JSON with object keys sorted, so equal data always hashes equal. */
 export function canonicalJson(value: unknown): string {
@@ -63,7 +63,11 @@ export function toSnapshotCase(c: StoredCase): SnapshotCaseFull {
   };
 }
 
-export function toRecord(c: StoredCase, lastResult: EvalCaseRecord['last_result']): EvalCaseRecord {
+export function toRecord(
+  c: StoredCase,
+  lastResult: EvalCaseRecord['last_result'],
+  checkRunning: boolean,
+): EvalCaseRecord {
   return {
     id: c.id,
     owner_kind: 'agent',
@@ -82,6 +86,7 @@ export function toRecord(c: StoredCase, lastResult: EvalCaseRecord['last_result'
     created_at: c.createdAt.toISOString(),
     updated_at: c.updatedAt.toISOString(),
     last_result: lastResult,
+    check_running: checkRunning,
   };
 }
 
@@ -161,6 +166,11 @@ export function caseCreateInputError(issues: Issue[], body: unknown): EvalInputE
 /** Case edit body failed its schema → 400 per field (AC-11). */
 export function casePatchInputError(issues: Issue[]): EvalInputError {
   return new EvalInputError('Invalid eval case', fieldErrorsFromIssues(issues));
+}
+
+/** Case-check body failed its schema (e.g. a host id that is not a uuid). */
+export function caseCheckInputError(): EvalInputError {
+  return new EvalInputError(MSG_BAD_CASE_CHECK);
 }
 
 /** Run start body failed its schema. */

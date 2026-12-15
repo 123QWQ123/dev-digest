@@ -18,3 +18,7 @@ export const MSG_DEADLINE = 'Run exceeded the 30-minute deadline';
 export const MSG_SERVER_RESTARTED = 'Server restarted while the run was in progress';
 
 export const MSG_BAD_TRIALS = 'trials must be an integer from 1 to 5';
+
+/** A single-case run (SPEC-06 section G) is already running for this case. */
+export const MSG_CASE_RUN_IN_PROGRESS = 'Case run already in progress';
+export const MSG_BAD_CASE_CHECK = 'Invalid case run request';

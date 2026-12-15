@@ -43,8 +43,8 @@ describe("EvalsTab", () => {
   });
 
   it("AC-28/29/31: metrics with deltas, case states with expected/got, passing counter, history + dashboard link", async () => {
-    const pass = { run_id: "r1", pass: true, found: true, violated: null, got_findings: 1, no_repo_context: false, error: null };
-    const fail = { run_id: "r1", pass: false, found: false, violated: null, got_findings: 2, no_repo_context: false, error: null };
+    const pass = { source: "run" as const, duration_ms: null, cost_usd: null, started_at: "2026-12-10T10:00:00Z", run_id: "r1", pass: true, found: true, violated: null, got_findings: 1, no_repo_context: false, error: null };
+    const fail = { source: "run" as const, duration_ms: null, cost_usd: null, started_at: "2026-12-10T10:00:00Z", run_id: "r1", pass: false, found: false, violated: null, got_findings: 2, no_repo_context: false, error: null };
     serve({
       cases: [
         evalCase({ id: "c1", name: "passes", last_result: pass }),

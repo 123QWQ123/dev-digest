@@ -77,7 +77,7 @@ describe("CaseList", () => {
     await vi.waitFor(() => expect(screen.queryByText("renamed")).not.toBeInTheDocument());
   });
   it("AC-14: a case reviewed without a repo is marked 'no repo context'", async () => {
-    const last = { run_id: "r1", pass: true, found: true, violated: null, got_findings: 1, error: null };
+    const last = { source: "run" as const, duration_ms: null, cost_usd: null, started_at: "2026-12-10T10:00:00Z", run_id: "r1", pass: true, found: true, violated: null, got_findings: 1, error: null };
     server = [
       evalCase({ id: "c1", name: "manual", last_result: { ...last, no_repo_context: true } }),
       evalCase({ id: "c2", name: "from-pr", last_result: { ...last, no_repo_context: false } }),

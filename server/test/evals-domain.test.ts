@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { parseUnifiedDiff } from '@devdigest/reviewer-core';
 import { changesConfirmedSet, type CaseState } from '../src/modules/evals/domain/dataset.js';
 import { validateCaseEditorInput } from '../src/modules/evals/domain/validation.js';
-import { rollupLastResults, type TrialResult } from '../src/modules/evals/domain/last-results.js';
+import { pickLastResult, rollupLastResults, type LastResultCandidate, type TrialResult } from '../src/modules/evals/domain/last-results.js';
 import {
   deltas,
   metricDrops,
@@ -10,7 +10,8 @@ import {
   isSameConfig,
   diffExcerpt,
 } from '../src/modules/evals/domain/metrics.js';
-import type { EvalConfigSnapshot, EvalMetrics } from '@devdigest/shared';
+import { checkOutcome, failedCheck } from '../src/modules/evals/domain/case-check.js';
+import type { EvalCaseLastResult, EvalConfigSnapshot, EvalMetrics } from '@devdigest/shared';
 
 const st = (over: Partial<CaseState> = {}): CaseState => ({
   name: 'n',
@@ -177,6 +178,8 @@ describe('AC-4: diff excerpt of the cited range', () => {
   });
 });
 
+const RUN_AT = new Date('2026-12-15T10:00:00Z');
+
 describe('rollupLastResults', () => {
   const trial = (over: Partial<TrialResult> & { caseId: string; trial: number }): TrialResult => ({
     pass: true, found: true, violated: null, gotFindings: 1, noRepoContext: false, error: null, ...over,
@@ -189,7 +192,7 @@ describe('rollupLastResults', () => {
       trial({ caseId: 'c1', trial: 1, pass: false, gotFindings: 0, found: false }),
       trial({ caseId: 'c2', trial: 1, pass: true }),
     ];
-    const out = rollupLastResults('run1', rows, new Set());
+    const out = rollupLastResults('run1', rows, new Set(), RUN_AT);
     // c1 failed trial 1, so it fails overall, but shows trial 2's findings count.
     expect(out.get('c1')).toMatchObject({ run_id: 'run1', pass: false, found: true, got_findings: 3 });
     // c2 passed its only trial.
@@ -197,8 +200,76 @@ describe('rollupLastResults', () => {
   });
 
   it('AC-29/AC-41: a case edited after the run started gets no result', () => {
-    const out = rollupLastResults('run1', [trial({ caseId: 'c1', trial: 1 })], new Set(['c1']));
+    const out = rollupLastResults('run1', [trial({ caseId: 'c1', trial: 1 })], new Set(['c1']), RUN_AT);
     // The edited case is left out of the map.
     expect(out.has('c1')).toBe(false);
+  });
+});
+
+const result = (over: Partial<EvalCaseLastResult>): EvalCaseLastResult => ({
+  source: 'run', run_id: 'run1', pass: true, found: true, violated: null, got_findings: 1, no_repo_context: false,
+  error: null, duration_ms: null, cost_usd: null, started_at: '2026-12-15T10:00:00.000Z', ...over,
+});
+const at = (iso: string, over: Partial<EvalCaseLastResult>): LastResultCandidate => ({
+  result: result({ started_at: iso, ...over }),
+  startedAt: new Date(iso),
+});
+
+describe('pickLastResult (single-case run, S6 section G)', () => {
+  const CASE_OLD = new Date('2026-12-15T09:00:00Z');
+  const run = at('2026-12-15T10:00:00Z', { source: 'run' });
+  const check = at('2026-12-15T11:00:00Z', { source: 'check', run_id: null, pass: false });
+
+  it('S6/AC-52: a check that started after the run wins', () => {
+    // The check (11:00) is newer than the run (10:00).
+    expect(pickLastResult(run, check, CASE_OLD)?.source).toBe('check');
+  });
+
+  it('S6/AC-52: a run that started after the check wins', () => {
+    const newerRun = at('2026-12-15T12:00:00Z', { source: 'run' });
+    expect(pickLastResult(newerRun, check, CASE_OLD)?.source).toBe('run');
+  });
+
+  it('S6/AC-52: a tie goes to the check', () => {
+    const sameTime = at('2026-12-15T10:00:00Z', { source: 'check', run_id: null });
+    expect(pickLastResult(run, sameTime, CASE_OLD)?.source).toBe('check');
+  });
+
+  it('S6/AC-52: a case edited after both started shows never run (null)', () => {
+    // Edited at 13:00, after the run (10:00) and the check (11:00) started.
+    expect(pickLastResult(run, check, new Date('2026-12-15T13:00:00Z'))).toBeNull();
+  });
+
+  it('S6/AC-52: only the candidate that started after the edit survives', () => {
+    // Edited at 10:30: the run (10:00) measured the old case, the check (11:00) the new one.
+    expect(pickLastResult(run, check, new Date('2026-12-15T10:30:00Z'))?.source).toBe('check');
+  });
+
+  it('S6/AC-52: a single candidate is returned as is; no candidates -> null', () => {
+    expect(pickLastResult(run, null, CASE_OLD)?.source).toBe('run');
+    expect(pickLastResult(null, null, CASE_OLD)).toBeNull();
+  });
+});
+
+describe('checkOutcome / failedCheck (S6 section G)', () => {
+  const mustFind = { id: 'c1', kind: 'must_find' as const, file: 'src/a.ts', start_line: 2, end_line: 2 };
+  const hit = { file: 'src/a.ts', start_line: 2, end_line: 2 };
+
+  it('S6/AC-51: counts the grounded findings and keeps duration and cost', () => {
+    const o = checkOutcome(mustFind, { grounded: [hit], dropped: [] }, false, 1800, 0.02);
+    // One grounded finding overlaps the expected range -> found and passed.
+    expect(o).toMatchObject({ pass: true, found: true, gotFindings: 1, durationMs: 1800, costUsd: 0.02 });
+  });
+
+  it('S6/AC-51: no cost reported stays null (never 0)', () => {
+    expect(checkOutcome(mustFind, { grounded: [], dropped: [] }, true, 5, null)).toMatchObject({
+      pass: false, found: false, gotFindings: 0, costUsd: null, noRepoContext: true,
+    });
+  });
+
+  it('S6/AC-54: a failed check is not passed, found nothing and carries only the reason', () => {
+    expect(failedCheck('The model call failed', new Date('2026-12-15T10:00:00Z'), 12)).toMatchObject({
+      source: 'check', run_id: null, pass: false, got_findings: 0, error: 'The model call failed', duration_ms: 12,
+    });
   });
 });

@@ -12,7 +12,7 @@ import type {
   EvalRunDetail,
   EvalRunSummary,
 } from '@devdigest/shared';
-import type { EvalCaseCreate, EvalCasePatch, EvalRunStart } from '@devdigest/shared';
+import type { EvalCaseCheckStart, EvalCaseCreate, EvalCasePatch, EvalRunStart } from '@devdigest/shared';
 import { parseUnifiedDiff } from '@devdigest/reviewer-core';
 import type { Container } from '../../platform/container.js';
 import { ConflictError, NotFoundError } from '../../platform/errors.js';
@@ -25,6 +25,7 @@ import {
   EVAL_OVERVIEW_RECENT_RUNS,
   EVAL_RUN_LIST_LIMIT,
   MSG_ALREADY_CURRENT,
+  MSG_CASE_RUN_IN_PROGRESS,
   MSG_DIFF_UNAVAILABLE,
   MSG_NOT_DECIDED,
   MSG_RUN_IN_PROGRESS,
@@ -32,6 +33,7 @@ import {
 import { EvalInputError } from './errors.js';
 import { caseState, datasetHash, findingLabels, toRecord, toSnapshotCase } from './helpers.js';
 import {
+  CaseCheckInProgressError,
   RunInProgressError,
   type EvalRunExecutorPort,
   type EvalsStore,
@@ -122,7 +124,8 @@ export class EvalsService {
       title: finding.title,
       inputDiff: diff,
     }, bump);
-    return { record: toRecord(stored, null), created };
+    // An existing case (AC-48) may have a check running or a result; a new one cannot.
+    return { record: created ? toRecord(stored, null, false) : await this.recordOf(workspaceId, stored), created };
   }
 
   private async resolveFinding(workspaceId: string, findingId: string): Promise<ResolvedFinding> {
@@ -164,7 +167,51 @@ export class EvalsService {
       this.store.listCases(workspaceId, agentId),
       this.store.lastResults(workspaceId, agentId),
     ]);
-    return cases.map((c) => toRecord(c, last.get(c.id) ?? null));
+    const running = await this.store.runningCheckCaseIds(
+      workspaceId,
+      cases.map((c) => c.id),
+    );
+    return cases.map((c) => toRecord(c, last.get(c.id) ?? null, running.has(c.id)));
+  }
+
+  /** One case with its last result and whether a single-case run is in progress (S6/AC-50, AC-60). */
+  async getCaseRecord(workspaceId: string, id: string): Promise<EvalCaseRecord> {
+    return this.recordOf(workspaceId, await this.requireCase(workspaceId, id));
+  }
+
+  /**
+   * Single-case run (SPEC-06 section G): one review of the case's frozen diff with the owner agent's
+   * CURRENT config, stored only as the case's last result — never a run, never the dataset (D9).
+   * A draft can be run (S6/AC-57); a full run of the agent does not block it (S6/AC-56).
+   */
+  async startCaseCheck(workspaceId: string, caseId: string, _body: EvalCaseCheckStart): Promise<{ id: string }> {
+    const c = await this.requireCase(workspaceId, caseId);
+    const agent = await this.requireAgent(workspaceId, c.ownerId);
+    let id: string;
+    try {
+      id = await this.store.createCheck(workspaceId, {
+        caseId: c.id,
+        agentId: agent.id,
+        config: await this.currentConfig(agent),
+        case: toSnapshotCase(c),
+      });
+    } catch (err) {
+      if (err instanceof CaseCheckInProgressError) throw new ConflictError(MSG_CASE_RUN_IN_PROGRESS);
+      throw err;
+    }
+    // Fire-and-forget (the executor persists every outcome); the rejection handler keeps the API alive.
+    void this.deps.executor.executeCheck(id).catch((err: unknown) => {
+      this.deps.log.error({ checkId: id, err: err instanceof Error ? err.message : String(err) }, 'eval case check executor failed');
+    });
+    return { id };
+  }
+
+  private async recordOf(workspaceId: string, c: StoredCase): Promise<EvalCaseRecord> {
+    const [last, running] = await Promise.all([
+      this.store.lastResults(workspaceId, c.ownerId),
+      this.store.runningCheckCaseIds(workspaceId, [c.id]),
+    ]);
+    return toRecord(c, last.get(c.id) ?? null, running.has(c.id));
   }
 
   /** Case Editor: a hand-written case, saved as confirmed (AC-8); invalid input → 400 per field (AC-9). */
@@ -190,7 +237,7 @@ export class EvalsService {
       },
       true,
     );
-    return toRecord(stored, null);
+    return toRecord(stored, null, false);
   }
 
   /** Edit fields and/or confirm a draft. Bumps the dataset version only when the confirmed set changes (AC-13). */
@@ -227,7 +274,7 @@ export class EvalsService {
       changesConfirmedSet(caseState(before), caseState(after)),
     );
     if (!stored) throw new NotFoundError('Eval case not found');
-    return toRecord(stored, null);
+    return this.recordOf(workspaceId, stored);
   }
 
   async deleteCase(workspaceId: string, id: string): Promise<void> {
@@ -312,6 +359,11 @@ export class EvalsService {
   /** Boot sweep (see `app.ts`): runs a dead process left `running` become `failed`. */
   failOrphanedRuns(): Promise<number> {
     return this.store.failOrphanedRuns();
+  }
+
+  /** Boot sweep for single-case runs a dead process left `running`. */
+  failOrphanedChecks(): Promise<number> {
+    return this.store.failOrphanedChecks();
   }
 
   // ---- compare / promote ---------------------------------------------------

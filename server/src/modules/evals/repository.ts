@@ -3,20 +3,24 @@ import type { EvalCaseLastResult, EvalRunDetail, EvalRunSummary } from '@devdige
 import type {
   CasePull,
   CaseValues,
+  CompleteCheckInput,
   CompleteRunInput,
+  CreateCheckInput,
   CreateRunInput,
   EvalsStore,
+  ExecutionCheck,
   ExecutionRun,
   FindingForCase,
   NewCase,
   StoredCase,
 } from './ports.js';
 import * as cases from './repository/cases.repo.js';
+import * as checks from './repository/checks.repo.js';
 import * as runs from './repository/runs.repo.js';
 
 /**
  * Evals data access — the only layer touching the DB for this module. Owns `eval_cases`,
- * `eval_datasets`, `eval_runs`, `eval_run_results`; reads findings / PR rows for case creation.
+ * `eval_datasets`, `eval_runs`, `eval_run_results`, `eval_case_checks`; reads findings / PR rows for case creation.
  * Query bodies live under `./repository/` (cases + lookups, runs). Workspace-scoped throughout.
  */
 export class EvalsRepository implements EvalsStore {
@@ -65,6 +69,28 @@ export class EvalsRepository implements EvalsStore {
   }
   caseCounts(workspaceId: string): Promise<Map<string, { total: number; confirmed: number }>> {
     return cases.caseCounts(this.db, workspaceId);
+  }
+
+  createCheck(workspaceId: string, input: CreateCheckInput): Promise<string> {
+    return checks.createCheck(this.db, workspaceId, input);
+  }
+  getExecutionCheck(checkId: string): Promise<ExecutionCheck | undefined> {
+    return checks.getExecutionCheck(this.db, checkId);
+  }
+  checkAgentAlive(checkId: string): Promise<boolean> {
+    return checks.checkAgentAlive(this.db, checkId);
+  }
+  completeCheck(checkId: string, input: CompleteCheckInput): Promise<void> {
+    return checks.completeCheck(this.db, checkId, input);
+  }
+  failCheck(checkId: string, error: string, durationMs: number | null): Promise<void> {
+    return checks.failCheck(this.db, checkId, error, durationMs);
+  }
+  failOrphanedChecks(): Promise<number> {
+    return checks.failOrphanedChecks(this.db);
+  }
+  runningCheckCaseIds(workspaceId: string, caseIds: string[]): Promise<Set<string>> {
+    return checks.runningCheckCaseIds(this.db, workspaceId, caseIds);
   }
 
   createRunning(workspaceId: string, input: CreateRunInput): Promise<string> {

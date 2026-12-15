@@ -105,6 +105,52 @@ export const evalRuns = pgTable(
   ],
 );
 
+/**
+ * Single-case runs ("case checks", SPEC-06 section G): not eval runs (D9). One row per check;
+ * on completion the older finished checks of the case are deleted, so a case has at most one
+ * finished and one running check. Deleting the case deletes its checks (a late result is dropped).
+ */
+export const evalCaseChecks = pgTable(
+  'eval_case_checks',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    caseId: uuid('case_id')
+      .notNull()
+      .references(() => evalCases.id, { onDelete: 'cascade' }),
+    /** The agent whose config was frozen (the host agent for a skill case); null once deleted. */
+    agentId: uuid('agent_id').references(() => agents.id, { onDelete: 'set null' }),
+    status: text('status', { enum: ['running', 'done', 'failed'] }).notNull(),
+    configSnapshot: jsonb('config_snapshot').notNull(),
+    caseSnapshot: jsonb('case_snapshot').notNull(),
+    pass: boolean('pass'),
+    found: boolean('found'),
+    violated: boolean('violated'),
+    gotFindings: integer('got_findings'),
+    actualFindings: jsonb('actual_findings'),
+    dropped: jsonb('dropped'),
+    noRepoContext: boolean('no_repo_context').notNull().default(false),
+    /** A fixed sentence only — never provider text. */
+    error: text('error'),
+    costUsd: doublePrecision('cost_usd'),
+    durationMs: integer('duration_ms'),
+    startedAt: timestamp('started_at', { withTimezone: true }).defaultNow().notNull(),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+  },
+  (t) => [
+    // S6/AC-55: at most one running check per case, race-free (independent of eval_runs_one_running_uq).
+    uniqueIndex('eval_case_checks_one_running_uq')
+      .on(t.caseId)
+      .where(sql`${t.status} = 'running'`),
+    index('eval_case_checks_case_started_idx').on(t.caseId, t.startedAt.desc()),
+    index('eval_case_checks_agent_idx').on(t.agentId),
+    index('eval_case_checks_workspace_idx').on(t.workspaceId),
+    check('eval_case_checks_status_check', sql`${t.status} IN ('running', 'done', 'failed')`),
+  ],
+);
+
 export const evalRunResults = pgTable(
   'eval_run_results',
   {
