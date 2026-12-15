@@ -1,4 +1,4 @@
-# Spec: Eval Pipeline (L06)   |   Spec ID: SPEC-06   |   Status: approved (rev 2, 2026-12-15; rev 1 approved 2026-12-13)
+# Spec: Eval Pipeline (L06)   |   Spec ID: SPEC-06   |   Status: implemented (rev 2, 2026-12-15; rev 1 approved 2026-12-13)
 Supersedes: —   (rev 2: its skill non-goal is superseded by SPEC-07 `specs/2026-12-15-skill-evals.md`)
 Related: homework L06 "Eval Pipeline для DevDigest" (PDF, mockups p.3–15); analysis + user decisions of
 2026-12-13 (`~/.claude/plans/users-oleksandrnovickij-downlo-purring-clover-…md`); README roadmap M7/L06;

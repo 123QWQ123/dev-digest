@@ -1,4 +1,4 @@
-# Spec: Skill Evals (Evals tab on the Skills page)   |   Spec ID: SPEC-07   |   Status: approved (2026-12-15)
+# Spec: Skill Evals (Evals tab on the Skills page)   |   Spec ID: SPEC-07   |   Status: implemented (2026-12-15)
 Supersedes: SPEC-06 `specs/eval-pipeline.md` — Goals / Non-goals, "Non-goal: Evals tab on the Skills page (mockup p.14)
 and skill-owned eval cases in the product UI" (struck through there in SPEC-06 rev 2).
 Related: SPEC-06 Eval Pipeline (cases, runs, scoring rules C, single-case run G — reused here); mentor's review of
