@@ -299,5 +299,22 @@
       "must_not_flag": "Must not flag"
     },
     "fieldErrors": "Fix the highlighted fields."
+  },
+  "checkResult": {
+    "passed": "Last run passed",
+    "failed": "Last run failed",
+    "never": "never run",
+    "expected": "expected {count, plural, one {# finding} other {# findings}}",
+    "got": "got {count}",
+    "reason": "Reason: {reason}"
+  },
+  "runCase": {
+    "run": "Run",
+    "runCase": "Run case",
+    "runNamed": "Run case {name}",
+    "running": "Running…",
+    "runningStatus": "Running case {name}…",
+    "error": "Could not run the case.",
+    "runOnSave": "Run on save"
   }
 }

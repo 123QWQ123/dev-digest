@@ -84,4 +84,65 @@ describe("TurnIntoEvalCase", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save case" })).toBeEnabled();
   });
+
+  const SAVED = {
+    id: "c1", name: "Hardcoded Stripe secret key", kind: "must_find", check_running: false, last_result: null,
+  };
+  const CHECKED = {
+    source: "check", run_id: null, pass: true, found: true, violated: null, got_findings: 1, no_repo_context: false,
+    error: null, duration_ms: 1800, cost_usd: 0.0213, started_at: "2026-12-10T11:00:00Z",
+  };
+  let caseRecord: Record<string, unknown>;
+  const serve = () =>
+    get.mockImplementation(async (path: string) => (path === "/eval-cases/c1" ? caseRecord : PREVIEW));
+
+  it("S6/AC-58: 'Run case' appears only after Save; the run's progress and result show in the open dialog", async () => {
+    caseRecord = { ...SAVED };
+    serve();
+    post.mockImplementation(async (path: string) => (path === "/eval-cases/c1/check" ? { id: "k1" } : SAVED));
+    const user = userEvent.setup();
+    renderIt();
+    await user.click(screen.getByRole("button", { name: "Turn into eval case" }));
+    await screen.findByText("src/config.ts");
+    // Expected: no Run case before the save.
+    expect(screen.queryByRole("button", { name: /^Run case/ })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Save case" }));
+    const run = await screen.findByRole("button", { name: "Run case Hardcoded Stripe secret key" });
+    expect(screen.getByText("never run")).toBeInTheDocument();
+    // Expected: the check is started only by the click.
+    expect(post).not.toHaveBeenCalledWith("/eval-cases/c1/check", expect.anything());
+    caseRecord = { ...SAVED, check_running: true };
+    await user.click(run);
+    expect(post).toHaveBeenCalledWith("/eval-cases/c1/check", {});
+    // Expected: dialog stays open and shows Running… until the result arrives.
+    expect(await screen.findByText("Running…")).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    caseRecord = { ...SAVED, last_result: CHECKED };
+    expect(await screen.findByText("Last run passed", {}, { timeout: 4000 })).toBeInTheDocument();
+    // S6/AC-51: result line in the dialog.
+    expect(screen.getByText("· expected 1 finding, got 1 · 1.8s · $0.021")).toBeInTheDocument();
+  }, 10000);
+
+  it("S6/AC-59: 'Run on save' is off on open; switching it on makes Save start a check of the saved case", async () => {
+    caseRecord = { ...SAVED };
+    serve();
+    post.mockImplementation(async (path: string) => (path === "/eval-cases/c1/check" ? { id: "k1" } : SAVED));
+    const user = userEvent.setup();
+    renderIt();
+    await user.click(screen.getByRole("button", { name: "Turn into eval case" }));
+    const toggle = await screen.findByRole("switch", { name: "Run on save" });
+    // Expected: off by default.
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    await user.click(toggle);
+    await user.click(screen.getByRole("button", { name: "Save case" }));
+    await vi.waitFor(() => expect(post).toHaveBeenCalledWith("/eval-cases/c1/check", {}));
+    expect(post).toHaveBeenNthCalledWith(1, "/findings/f1/eval-case");
+
+    // Expected: reopening starts with the switch off again (not remembered).
+    await user.click(screen.getByText("Close"));
+    await user.click(screen.getByRole("button", { name: "Turn into eval case" }));
+    expect(await screen.findByRole("switch", { name: "Run on save" })).toHaveAttribute("aria-checked", "false");
+  });
 });

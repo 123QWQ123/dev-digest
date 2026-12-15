@@ -1,14 +1,14 @@
-/* CaseEditor — create a confirmed eval case by hand (SPEC-06 AC-8, AC-9).
+/* CaseEditor — create a confirmed eval case by hand (SPEC-06 AC-8, AC-9), optionally running it on save (S6/AC-59).
    The server is the source of truth for validation: its 400 field errors are shown next to each field,
    the typed values are kept and focus moves to the first invalid field. */
 "use client";
 
 import React from "react";
 import { useTranslations } from "next-intl";
-import { Button, TextInput } from "@devdigest/ui";
+import { Button, TextInput, Toggle } from "@devdigest/ui";
 import type { EvalCaseFieldErrors, EvalCaseKind } from "@devdigest/shared";
 import { ApiError } from "@/lib/api-error";
-import { useCreateEvalCase } from "@/lib/hooks/evals";
+import { useCreateEvalCase, useRunEvalCase } from "@/lib/hooks/evals";
 import { FIELD_ELEMENT, FIELD_ORDER, INITIAL_CASE_EDITOR } from "./constants";
 import {
   caseCreateBody,
@@ -24,16 +24,21 @@ import { s } from "./styles";
 const KINDS: readonly EvalCaseKind[] = ["must_find", "must_not_flag"];
 
 export function CaseEditor({
-  agentId,
+  owner,
   onSaved,
   onCancel,
 }: {
-  agentId: string;
+  /** Whose case this is; the skill owner is added with the skill evals UI. */
+  owner: { kind: "agent"; id: string };
   onSaved: () => void;
   onCancel: () => void;
 }) {
   const t = useTranslations("eval.caseForm");
-  const create = useCreateEvalCase(agentId);
+  const tRun = useTranslations("eval.runCase");
+  const create = useCreateEvalCase(owner.id);
+  const run = useRunEvalCase();
+  // Off on every mount, never persisted (S6/AC-59).
+  const [runOnSave, setRunOnSave] = React.useState(false);
   const [{ values: v, errors, attempt }, dispatch] = React.useReducer(caseEditorReducer, INITIAL_CASE_EDITOR);
   const edit = (values: Partial<CaseFormValues>) => dispatch({ type: "edit", values });
   const paths = React.useMemo(() => parseDiffPaths(v.diff), [v.diff]);
@@ -48,13 +53,16 @@ export function CaseEditor({
     e.preventDefault();
     dispatch({ type: "submit" });
     create.mutate(caseCreateBody(v), {
-        onSuccess: onSaved,
-        onError: (err) => {
-          if (err instanceof ApiError && err.status === 400) {
-            dispatch({ type: "rejected", errors: fieldErrorsOf(err.details) });
-          }
-        },
-      });
+      onSuccess: (saved) => {
+        if (runOnSave) run.mutate({ caseId: saved.id });
+        onSaved();
+      },
+      onError: (err) => {
+        if (err instanceof ApiError && err.status === 400) {
+          dispatch({ type: "rejected", errors: fieldErrorsOf(err.details) });
+        }
+      },
+    });
   };
 
   const generic = genericError(create.error, errors, t("saveError"));
@@ -116,6 +124,13 @@ export function CaseEditor({
       <div>
         <label htmlFor="case-notes" style={s.label}>{t("notes")}</label>
         <TextInput id="case-notes" value={v.notes} onChange={(notes) => edit({ notes })} />
+      </div>
+      <div style={s.runOnSave}>
+        {/* The kit's Toggle is a <button> without type, which would submit this form: stop the default on the way up. */}
+        <span onClick={(e) => e.preventDefault()}>
+          <Toggle on={runOnSave} onChange={setRunOnSave} ariaLabel={tRun("runOnSave")} />
+        </span>
+        <span>{tRun("runOnSave")}</span>
       </div>
       {generic && (
         <div role="alert" style={s.error}>

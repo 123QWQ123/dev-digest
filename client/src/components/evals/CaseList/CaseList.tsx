@@ -1,5 +1,5 @@
-/* CaseList — the agent's eval cases: last-run state, expected vs got, edit / delete / confirm a draft
-   (SPEC-06 AC-6, AC-7, AC-29). The list reflects a change only after the server accepted it. */
+/* CaseList — the owner's eval cases: last-run state, expected vs got, run one case, edit / delete / confirm a draft
+   (SPEC-06 AC-6, AC-7, AC-29, S6/AC-49..AC-61). The list reflects a change only after the server accepted it. */
 "use client";
 
 import React from "react";
@@ -8,8 +8,10 @@ import { Badge, Button } from "@devdigest/ui";
 import type { EvalCaseRecord } from "@devdigest/shared";
 import { ApiError } from "@/lib/api-error";
 import { useDeleteEvalCase, useUpdateEvalCase } from "@/lib/hooks/evals";
-import { CaseEditModal } from "./_components/CaseEditModal";
-import { caseState, expectedFindings, passingCount, severityCategory, type CaseState } from "../../helpers";
+import { CaseEditModal } from "../CaseEditModal";
+import { CaseCheckResult } from "../CaseCheckResult";
+import { RunCaseControl } from "../RunCaseControl";
+import { caseState, expectedFindings, passingCount, severityCategory, type CaseState } from "../case-helpers";
 import { s } from "./styles";
 
 const STATE_COLOR: Record<CaseState, string> = {
@@ -19,7 +21,7 @@ const STATE_COLOR: Record<CaseState, string> = {
   draft: "var(--warning, #c98a1a)",
 };
 
-export function CaseList({ cases }: { cases: readonly EvalCaseRecord[] }) {
+export function CaseList({ cases, hostAgentId }: { cases: readonly EvalCaseRecord[]; hostAgentId?: string }) {
   const t = useTranslations("eval.evalsTab");
   const update = useUpdateEvalCase();
   const remove = useDeleteEvalCase();
@@ -38,6 +40,8 @@ export function CaseList({ cases }: { cases: readonly EvalCaseRecord[] }) {
           const state = caseState(c);
           const sevCat = severityCategory(c);
           const got = c.last_result?.got_findings;
+          // A single-case result is shown as its own line (S6/AC-51); a full-run result stays "expected · got" in the meta.
+          const check = c.last_result?.source === "check" ? c.last_result : null;
           return (
             <li key={c.id} style={s.row}>
               <div style={s.main}>
@@ -47,12 +51,13 @@ export function CaseList({ cases }: { cases: readonly EvalCaseRecord[] }) {
                   {c.last_result?.no_repo_context && <Badge color="var(--text-secondary)">{t("noRepoContext")}</Badge>}
                 </span>
                 <span style={s.meta}>
-                  {t("expected", { count: expectedFindings(c.kind) })}
-                  {got != null && ` · ${t("got", { count: got })}`}
-                  {sevCat && ` · ${sevCat}`}
-                  {` · ${c.file}:${c.start_line}–${c.end_line}`}
+                  {!check && t("expected", { count: expectedFindings(c.kind) })}
+                  {!check && got != null && ` · ${t("got", { count: got })}`}
+                  {sevCat && `${check ? "" : " · "}${sevCat}`}
+                  {`${check && !sevCat ? "" : " · "}${c.file}:${c.start_line}–${c.end_line}`}
                 </span>
-                {c.last_result?.error && <span style={s.error}>{c.last_result.error}</span>}
+                {check && <CaseCheckResult result={check} kind={c.kind} />}
+                {!check && c.last_result?.error && <span style={s.error}>{c.last_result.error}</span>}
               </div>
               <div style={s.actions}>
                 {confirmingId === c.id ? (
@@ -72,6 +77,7 @@ export function CaseList({ cases }: { cases: readonly EvalCaseRecord[] }) {
                   </>
                 ) : (
                   <>
+                    <RunCaseControl caseId={c.id} caseName={c.name} running={c.check_running} hostAgentId={hostAgentId} />
                     {c.status === "draft" && (
                       <Button
                         kind="secondary"
@@ -102,7 +108,7 @@ export function CaseList({ cases }: { cases: readonly EvalCaseRecord[] }) {
           {failure instanceof ApiError ? failure.message : t("changeError")}
         </div>
       )}
-      {editing && <CaseEditModal evalCase={editing} onClose={() => setEditing(null)} />}
+      {editing && <CaseEditModal evalCase={editing} hostAgentId={hostAgentId} onClose={() => setEditing(null)} />}
     </div>
   );
 }

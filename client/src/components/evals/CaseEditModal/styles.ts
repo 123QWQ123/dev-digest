@@ -2,6 +2,8 @@ import type { CSSProperties } from "react";
 
 export const s = {
   form: { display: "flex", flexDirection: "column", gap: 12, padding: "16px 24px" } satisfies CSSProperties,
+  result: { display: "flex", gap: 12, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" } satisfies CSSProperties,
+  runOnSave: { display: "flex", gap: 8, alignItems: "center", fontSize: 13 } satisfies CSSProperties,
   lines: { display: "flex", gap: 10 } satisfies CSSProperties,
   select: {
     padding: "10px 12px",

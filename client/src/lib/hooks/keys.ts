@@ -53,6 +53,9 @@ export const queryKeys = {
   evalCases: (agentId: Id) => ["eval-cases", agentId] as const,
   /** Prefix matching every agent's cases (case edit/delete only know the case id). */
   evalCasesAll: () => ["eval-cases"] as const,
+  evalCase: (caseId: Id) => ["eval-case", caseId] as const,
+  /** Prefix matching every single-case read (a settled check refreshes them all). */
+  evalCaseAll: () => ["eval-case"] as const,
   evalCasePreview: (findingId: Id) => ["eval-case-preview", findingId] as const,
   evalRuns: (agentId: Id) => ["eval-runs", agentId] as const,
   evalRunsAll: () => ["eval-runs"] as const,

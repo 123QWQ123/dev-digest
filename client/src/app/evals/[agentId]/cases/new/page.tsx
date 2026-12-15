@@ -3,7 +3,7 @@
 import { useParams, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { AppShell } from "@/components/app-shell";
-import { CaseEditor } from "./_components/CaseEditor";
+import { CaseEditor } from "@/components/evals/CaseEditor";
 import { s } from "./styles";
 
 /* Route: /evals/:agentId/cases/new — Case Editor; returns to the agent's Evals tab. */
@@ -23,7 +23,7 @@ export default function NewEvalCasePage() {
     >
       <div style={s.page}>
         <h1 style={s.title}>{t("caseForm.title")}</h1>
-        <CaseEditor agentId={agentId} onSaved={back} onCancel={back} />
+        <CaseEditor owner={{ kind: "agent", id: agentId }} onSaved={back} onCancel={back} />
       </div>
     </AppShell>
   );

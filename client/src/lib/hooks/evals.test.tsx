@@ -11,7 +11,7 @@ vi.mock("../api", () => ({
   api: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a) },
 }));
 
-import { useEvalCases, useEvalDashboard, useEvalRuns, usePromoteEvalRun, EVAL_POLL_MS } from "./evals";
+import { useEvalCase, useEvalCases, useEvalDashboard, useEvalRuns, usePromoteEvalRun, EVAL_POLL_MS } from "./evals";
 import { useAgent } from "./agents";
 
 const run = (status: EvalRunSummary["status"]) => ({ id: "e1", status }) as unknown as EvalRunSummary;
@@ -104,5 +104,36 @@ describe("eval hooks", () => {
     // Both views reload and show the promoted version without a page reload.
     expect(result.current.agent.data).toEqual({ id: "a1", version: 4 });
     expect(result.current.dashboard.data).toEqual({ agent_version: 4, latest: null, runs: [] });
+  });
+
+  it("S6/AC-50: useEvalCase polls every 2 s while check_running and stops once the check ended", async () => {
+    const responses: Record<string, unknown> = { "/eval-cases/c1": { id: "c1", check_running: true, last_result: null } };
+    serve(responses);
+    const { wrapper } = setup();
+    const { result } = renderHook(() => useEvalCase("c1"), { wrapper });
+    await flush();
+    const loads = () => get.mock.calls.filter(([url]) => url === "/eval-cases/c1").length;
+    // Expected: one load on mount, one more per interval while running.
+    expect(loads()).toBe(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(EVAL_POLL_MS);
+    });
+    expect(loads()).toBe(2);
+
+    responses["/eval-cases/c1"] = { id: "c1", check_running: false, last_result: { pass: true } };
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(EVAL_POLL_MS);
+    });
+    // One more read follows the settle itself (cache refresh), then polling stops.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(EVAL_POLL_MS);
+    });
+    const settled = loads();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(EVAL_POLL_MS * 3);
+    });
+    // Expected: no polling after the check ended, and the result is available.
+    expect(loads()).toBe(settled);
+    expect(result.current.data?.last_result).toEqual({ pass: true });
   });
 });

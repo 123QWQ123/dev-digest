@@ -16,6 +16,8 @@ export const s = {
     fontSize: 12,
     whiteSpace: "pre",
   } satisfies CSSProperties,
+  runOnSave: { display: "flex", gap: 8, alignItems: "center" } satisfies CSSProperties,
+  runBlock: { display: "flex", gap: 12, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" } satisfies CSSProperties,
   error: { color: "var(--danger, #e5484d)", display: "flex", gap: 10, alignItems: "center" } satisfies CSSProperties,
   footer: { display: "flex", gap: 8, justifyContent: "flex-end" } satisfies CSSProperties,
 } as const;

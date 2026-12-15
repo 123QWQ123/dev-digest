@@ -1,13 +1,16 @@
 /* TurnIntoEvalCase — "Turn into eval case" action of a triaged finding (SPEC-06 AC-3..5).
-   The modal shows the server's preview of the case; nothing is saved until "Save case". */
+   The modal shows the server's preview of the case; nothing is saved until "Save case".
+   After the save it offers "Run case" and shows that run's progress and result (S6/AC-58, AC-59). */
 "use client";
 
 import React from "react";
 import { createPortal } from "react-dom";
 import { useTranslations } from "next-intl";
-import { Button, Modal, Skeleton } from "@devdigest/ui";
+import { Button, Modal, Skeleton, Toggle } from "@devdigest/ui";
 import { ApiError } from "@/lib/api-error";
-import { useCreateEvalCaseFromFinding, useEvalCasePreview } from "@/lib/hooks/evals";
+import { useCreateEvalCaseFromFinding, useEvalCase, useEvalCasePreview, useRunEvalCase } from "@/lib/hooks/evals";
+import { CaseCheckResult } from "@/components/evals/CaseCheckResult";
+import { RunCaseControl } from "@/components/evals/RunCaseControl";
 import { s } from "./styles";
 
 export function TurnIntoEvalCase({ findingId }: { findingId: string }) {
@@ -32,10 +35,22 @@ function errorText(err: unknown, fallback: string): string {
 
 function PreviewModal({ findingId, onClose }: { findingId: string; onClose: () => void }) {
   const t = useTranslations("eval.turnIntoCase");
+  const tRun = useTranslations("eval.runCase");
   const preview = useEvalCasePreview(findingId);
   const save = useCreateEvalCaseFromFinding(findingId);
+  const run = useRunEvalCase();
+  // Off every time the dialog opens (it is mounted per open) and never remembered (S6/AC-59).
+  const [runOnSave, setRunOnSave] = React.useState(false);
   const saved = save.isSuccess;
   const p = preview.data;
+  // The saved record (new, or the existing one of this finding) with its live check state.
+  const savedCase = useEvalCase(save.data?.id).data ?? save.data;
+  const startSave = () =>
+    save.mutate(undefined, {
+      onSuccess: (record) => {
+        if (runOnSave) run.mutate({ caseId: record.id });
+      },
+    });
 
   return (
     <Modal
@@ -48,7 +63,7 @@ function PreviewModal({ findingId, onClose }: { findingId: string; onClose: () =
             {saved ? t("close") : t("cancel")}
           </Button>
           {!saved && (
-            <Button kind="primary" disabled={!p || save.isPending} loading={save.isPending} onClick={() => save.mutate()}>
+            <Button kind="primary" disabled={!p || save.isPending} loading={save.isPending} onClick={startSave}>
               {save.isPending ? t("saving") : t("save")}
             </Button>
           )}
@@ -86,7 +101,24 @@ function PreviewModal({ findingId, onClose }: { findingId: string; onClose: () =
             {errorText(save.error, t("saveError"))}
           </div>
         )}
+        {!saved && p && (
+          <div style={s.runOnSave}>
+            <Toggle on={runOnSave} onChange={setRunOnSave} ariaLabel={tRun("runOnSave")} />
+            <span>{tRun("runOnSave")}</span>
+          </div>
+        )}
         <div role="status">{saved ? t("saved") : null}</div>
+        {savedCase && (
+          <div style={s.runBlock}>
+            <CaseCheckResult result={savedCase.last_result} kind={savedCase.kind} />
+            <RunCaseControl
+              caseId={savedCase.id}
+              caseName={savedCase.name}
+              running={savedCase.check_running}
+              label={tRun("runCase")}
+            />
+          </div>
+        )}
       </div>
     </Modal>
   );

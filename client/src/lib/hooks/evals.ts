@@ -38,12 +38,42 @@ export interface CreateEvalCaseInput {
   notes?: string | null;
 }
 
+/** Re-reads cases once the last running single-case check has settled (its result is new). */
+function useInvalidateOnChecksSettled(running: boolean) {
+  const qc = useQueryClient();
+  const was = React.useRef(false);
+  React.useEffect(() => {
+    // Syncs the cache with the server: a finished check changes the case's last result.
+    if (was.current && !running) {
+      void qc.invalidateQueries({ queryKey: queryKeys.evalCasesAll() });
+      void qc.invalidateQueries({ queryKey: queryKeys.evalCaseAll() });
+    }
+    was.current = running;
+  }, [running, qc]);
+}
+
+/** Cases of one agent; polls while any of them has a single-case check running (S6/AC-50). */
 export function useEvalCases(agentId: string | null | undefined) {
-  return useQuery({
+  const query = useQuery({
     queryKey: queryKeys.evalCases(agentId),
     queryFn: () => api.get<EvalCaseRecord[]>(`/agents/${agentId}/eval-cases`),
     enabled: !!agentId,
+    refetchInterval: (q) => poll(!!q.state.data?.some((c) => c.check_running)),
   });
+  useInvalidateOnChecksSettled(!!query.data?.some((c) => c.check_running));
+  return query;
+}
+
+/** One saved case with its last result; polls while its single-case check runs (S6/AC-50, AC-51). */
+export function useEvalCase(caseId: string | null | undefined) {
+  const query = useQuery({
+    queryKey: queryKeys.evalCase(caseId),
+    queryFn: () => api.get<EvalCaseRecord>(`/eval-cases/${caseId}`),
+    enabled: !!caseId,
+    refetchInterval: (q) => poll(!!q.state.data?.check_running),
+  });
+  useInvalidateOnChecksSettled(!!query.data?.check_running);
+  return query;
 }
 
 /** Run history of one agent, newest first. Cases and dashboards are refreshed when the last running run settles. */
@@ -119,6 +149,7 @@ function useInvalidateCases() {
   const qc = useQueryClient();
   return () => {
     void qc.invalidateQueries({ queryKey: queryKeys.evalCasesAll() });
+    void qc.invalidateQueries({ queryKey: queryKeys.evalCaseAll() });
     void qc.invalidateQueries({ queryKey: queryKeys.evalDashboardAll() });
     void qc.invalidateQueries({ queryKey: queryKeys.evalOverview() });
   };
@@ -137,6 +168,24 @@ export function useCreateEvalCase(agentId: string) {
   return useMutation({
     mutationFn: (input: CreateEvalCaseInput) => api.post<EvalCaseRecord>(`/agents/${agentId}/eval-cases`, input),
     onSuccess: invalidate,
+  });
+}
+
+/** Start a single-case check (`POST /eval-cases/:id/check`). Not an eval run (S6 D9): only the case's last result changes.
+    A 409 means a check is already running, so the reads are refreshed on error too. */
+export function useRunEvalCase() {
+  const qc = useQueryClient();
+  const refresh = () => {
+    void qc.invalidateQueries({ queryKey: queryKeys.evalCasesAll() });
+    void qc.invalidateQueries({ queryKey: queryKeys.evalCaseAll() });
+  };
+  return useMutation({
+    // POST only answers 202; serialising them keeps repeated clicks ordered.
+    scope: { id: "eval-check" },
+    mutationFn: ({ caseId, hostAgentId }: { caseId: string; hostAgentId?: string }) =>
+      api.post<{ id: string }>(`/eval-cases/${caseId}/check`, hostAgentId ? { host_agent_id: hostAgentId } : {}),
+    onSuccess: refresh,
+    onError: refresh,
   });
 }
 

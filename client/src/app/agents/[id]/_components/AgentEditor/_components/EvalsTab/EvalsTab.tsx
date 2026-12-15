@@ -9,10 +9,10 @@ import { Button, EmptyState, ErrorState, Skeleton } from "@devdigest/ui";
 import { ApiError } from "@/lib/api-error";
 import { useEvalCases, useEvalDashboard, useEvalRuns, useStartEvalRun } from "@/lib/hooks/evals";
 import { RunHistoryTable } from "@/components/evals/RunHistoryTable";
-import { MetricCards } from "./_components/MetricCards";
-import { CaseList } from "./_components/CaseList";
+import { MetricCards } from "@/components/evals/MetricCards";
+import { CaseList } from "@/components/evals/CaseList";
 import { TRIAL_OPTIONS } from "./constants";
-import { hasRunning } from "./helpers";
+import { hasRunning } from "@/components/evals/case-helpers";
 import { s } from "./styles";
 
 export function EvalsTab({ agentId }: { agentId: string }) {
