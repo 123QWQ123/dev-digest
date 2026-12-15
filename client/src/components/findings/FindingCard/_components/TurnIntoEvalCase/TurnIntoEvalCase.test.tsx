@@ -4,7 +4,7 @@ import { render, screen, cleanup } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import messages from "../../../../messages/en/eval.json";
+import messages from "../../../../../../messages/en/eval.json";
 import { ApiError } from "@/lib/api-error";
 
 const get = vi.fn();

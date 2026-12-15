@@ -8,7 +8,7 @@ import { Badge, Button } from "@devdigest/ui";
 import type { EvalCaseRecord } from "@devdigest/shared";
 import { ApiError } from "@/lib/api-error";
 import { useDeleteEvalCase, useUpdateEvalCase } from "@/lib/hooks/evals";
-import { CaseEditModal } from "../CaseEditModal";
+import { CaseEditModal } from "./_components/CaseEditModal";
 import { caseState, expectedFindings, passingCount, severityCategory, type CaseState } from "../../helpers";
 import { s } from "./styles";
 

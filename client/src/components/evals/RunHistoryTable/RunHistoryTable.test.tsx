@@ -1,5 +1,6 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import { render, screen, cleanup, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import type { EvalRunSummary } from "@devdigest/shared";
 import messages from "../../../../messages/en/eval.json";
@@ -68,5 +69,33 @@ describe("RunHistoryTable", () => {
     const failed = within(rows[1]!).getAllByRole("cell").map((c) => c.textContent);
     expect(failed.slice(4, 10)).toEqual(["—", "—", "—", "—", "—", "1"]);
     expect(failed[11]).toBe("FailedProvider unavailable");
+  });
+
+  it("AC-37: Compare is enabled only with exactly two runs selected", async () => {
+    const user = userEvent.setup();
+    const onCompare = vi.fn();
+    const runs = [
+      run({ id: "r1", started_at: "2026-12-10T10:00:00Z" }),
+      run({ id: "r2", started_at: "2026-12-11T10:00:00Z" }),
+      run({ id: "r3", started_at: "2026-12-12T10:00:00Z" }),
+    ];
+    render(
+      <NextIntlClientProvider locale="en" messages={{ eval: messages }}>
+        <RunHistoryTable runs={runs} onCompare={onCompare} />
+      </NextIntlClientProvider>,
+    );
+    const button = screen.getByRole("button", { name: "Compare" });
+    expect(button).toBeDisabled();
+    const boxes = screen.getAllByRole("checkbox");
+    await user.click(boxes[0]!);
+    expect(button).toBeDisabled();
+    await user.click(boxes[1]!);
+    expect(button).toBeEnabled();
+    await user.click(boxes[2]!);
+    expect(button).toBeDisabled();
+    await user.click(boxes[2]!);
+    await user.click(button);
+    // rows are newest first: boxes[0]=r3, boxes[1]=r2 → older r2, newer r3
+    expect(onCompare).toHaveBeenCalledWith("r2", "r3");
   });
 });

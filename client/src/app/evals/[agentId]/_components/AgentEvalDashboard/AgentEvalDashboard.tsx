@@ -7,9 +7,9 @@ import { useTranslations } from "next-intl";
 import { EmptyState, ErrorState, Skeleton } from "@devdigest/ui";
 import { AppShell } from "@/components/app-shell";
 import { useEvalDashboard } from "@/lib/hooks/evals";
-import { TrendChart } from "@/components/evals/TrendChart";
+import { TrendChart } from "../TrendChart";
 import { RunHistoryTable } from "@/components/evals/RunHistoryTable";
-import { CompareDialog } from "@/components/evals/CompareDialog";
+import { CompareDialog } from "../CompareDialog";
 import { s } from "./styles";
 
 export function AgentEvalDashboard({ agentId }: { agentId: string }) {

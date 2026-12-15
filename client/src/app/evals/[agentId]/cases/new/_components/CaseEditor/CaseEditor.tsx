@@ -73,12 +73,6 @@ export function CaseEditor({
         ? create.error.message
         : t("saveError")
       : null;
-  const err = (f: keyof EvalCaseFieldErrors) =>
-    errors[f] ? (
-      <div id={`case-${f}-error`} role="alert" style={s.error}>
-        {errors[f]}
-      </div>
-    ) : null;
   const described = (f: keyof EvalCaseFieldErrors) => (errors[f] ? { "aria-describedby": `case-${f}-error`, "aria-invalid": true } : {});
 
   return (
@@ -86,7 +80,7 @@ export function CaseEditor({
       <div>
         <label htmlFor="case-name" style={s.label}>{t("name")}</label>
         <TextInput id="case-name" value={name} onChange={setName} {...described("name")} />
-        {err("name")}
+        <FieldError field="name" message={errors.name} />
       </div>
       <div>
         <label htmlFor="case-diff" style={s.label}>{t("diff")}</label>
@@ -98,7 +92,7 @@ export function CaseEditor({
           onChange={(e) => setDiff(e.target.value)}
           {...described("diff")}
         />
-        {err("diff")}
+        <FieldError field="diff" message={errors.diff} />
       </div>
       <div style={s.row}>
         <div>
@@ -120,7 +114,7 @@ export function CaseEditor({
             ))}
           </datalist>
           {paths.length > 0 && <div style={s.hint}>{t("fileHint")}</div>}
-          {err("file")}
+          <FieldError field="file" message={errors.file} />
         </div>
       </div>
       <div style={s.row}>
@@ -133,7 +127,7 @@ export function CaseEditor({
           <TextInput id="case-end" type="number" min={1} value={end} onChange={setEnd} {...described("lines")} />
         </div>
       </div>
-      {err("lines")}
+      <FieldError field="lines" message={errors.lines} />
       <div>
         <label htmlFor="case-notes" style={s.label}>{t("notes")}</label>
         <TextInput id="case-notes" value={notes} onChange={setNotes} />
@@ -152,5 +146,15 @@ export function CaseEditor({
         </Button>
       </div>
     </form>
+  );
+}
+
+/** The error line under a field; `aria-describedby` on the field points at its id. */
+function FieldError({ field, message }: { field: keyof EvalCaseFieldErrors; message: string | undefined }) {
+  if (!message) return null;
+  return (
+    <div id={`case-${field}-error`} role="alert" style={s.error}>
+      {message}
+    </div>
   );
 }

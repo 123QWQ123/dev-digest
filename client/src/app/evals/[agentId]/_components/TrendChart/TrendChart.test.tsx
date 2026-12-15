@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from "vitest";
 import { screen, cleanup, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { EvalTrendPoint } from "@devdigest/shared";
-import evalMessages from "../../../../messages/en/eval.json";
+import evalMessages from "../../../../../../messages/en/eval.json";
 import { renderWithProviders } from "@/components/evals/test-utils";
 import { TrendChart } from "./TrendChart";
 

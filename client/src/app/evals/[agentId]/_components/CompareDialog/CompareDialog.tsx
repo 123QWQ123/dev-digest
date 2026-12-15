@@ -7,10 +7,8 @@ import { useTranslations } from "next-intl";
 import { Button, ErrorState, Modal, Skeleton } from "@devdigest/ui";
 import { ApiError } from "@/lib/api-error";
 import { useEvalCompare, usePromoteEvalRun } from "@/lib/hooks/evals";
-import { formatCost } from "@/components/run-cost";
 import { DatasetWarning } from "@/components/evals/DatasetWarning";
-import { formatDeltaPoints, formatRatio } from "@/lib/eval-format";
-import { lineDiff } from "./helpers";
+import { comparisonRows, lineDiff } from "./helpers";
 import { s } from "./styles";
 
 /** `olderId` = run a, `newerId` = run b (the one Promote applies). */
@@ -19,19 +17,23 @@ export function CompareDialog({ olderId, newerId, onClose }: { olderId: string; 
   const compare = useEvalCompare(olderId, newerId);
   const promote = usePromoteEvalRun();
   const bodyRef = React.useRef<HTMLDivElement>(null);
+  // The listener lives for the whole dialog; it calls the latest onClose without re-subscribing.
+  const onCloseRef = React.useRef(onClose);
+  React.useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   React.useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
     bodyRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") onCloseRef.current();
     };
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("keydown", onKey);
       opener?.focus?.();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount/unmount only; onClose identity may change
   }, []);
 
   const data = compare.data;
@@ -39,14 +41,7 @@ export function CompareDialog({ olderId, newerId, onClose }: { olderId: string; 
   const promoteError =
     promote.error instanceof ApiError ? promote.error.message : promote.error ? t("promoteError") : null;
 
-  const rows = data
-    ? [
-        { key: "recall", a: formatRatio(data.a.metrics?.recall), b: formatRatio(data.b.metrics?.recall), d: formatDeltaPoints(data.deltas.recall) },
-        { key: "precision", a: formatRatio(data.a.metrics?.precision), b: formatRatio(data.b.metrics?.precision), d: formatDeltaPoints(data.deltas.precision) },
-        { key: "citation", a: formatRatio(data.a.metrics?.grounding_pass_rate), b: formatRatio(data.b.metrics?.grounding_pass_rate), d: formatDeltaPoints(data.deltas.grounding_pass_rate) },
-        { key: "cost", a: formatCost(data.a.cost_usd), b: formatCost(data.b.cost_usd), d: "" },
-      ]
-    : [];
+  const rows = React.useMemo(() => (data ? comparisonRows(data) : []), [data]);
 
   return (
     <Modal

@@ -1,3 +1,7 @@
+import type { EvalCompare } from "@devdigest/shared";
+import { formatCost } from "@/components/run-cost";
+import { formatDeltaPoints, formatRatio } from "@/lib/eval-format";
+
 export interface DiffLine {
   type: "same" | "add" | "del";
   text: string;
@@ -33,4 +37,21 @@ export function lineDiff(a: string, b: string): DiffLine[] {
   while (i < x.length) out.push({ type: "del", text: at(x, i++) });
   while (j < y.length) out.push({ type: "add", text: at(y, j++) });
   return out;
+}
+
+export interface ComparisonRow {
+  key: "recall" | "precision" | "citation" | "cost";
+  a: string;
+  b: string;
+  d: string;
+}
+
+/** The metric table of Compare: run a, run b and the delta (b − a) per metric. */
+export function comparisonRows(data: EvalCompare): ComparisonRow[] {
+  return [
+    { key: "recall", a: formatRatio(data.a.metrics?.recall), b: formatRatio(data.b.metrics?.recall), d: formatDeltaPoints(data.deltas.recall) },
+    { key: "precision", a: formatRatio(data.a.metrics?.precision), b: formatRatio(data.b.metrics?.precision), d: formatDeltaPoints(data.deltas.precision) },
+    { key: "citation", a: formatRatio(data.a.metrics?.grounding_pass_rate), b: formatRatio(data.b.metrics?.grounding_pass_rate), d: formatDeltaPoints(data.deltas.grounding_pass_rate) },
+    { key: "cost", a: formatCost(data.a.cost_usd), b: formatCost(data.b.cost_usd), d: "" },
+  ];
 }

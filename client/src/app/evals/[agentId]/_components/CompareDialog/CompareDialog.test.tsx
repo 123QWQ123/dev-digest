@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { screen, cleanup } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { EvalCompare } from "@devdigest/shared";
-import evalMessages from "../../../../messages/en/eval.json";
+import evalMessages from "../../../../../../messages/en/eval.json";
 import { evalRun, renderWithProviders } from "@/components/evals/test-utils";
 
 const get = vi.fn();
@@ -13,7 +13,6 @@ vi.mock("@/lib/api", () => ({
 }));
 
 import { CompareDialog } from "./CompareDialog";
-import { RunHistoryTable } from "@/components/evals/RunHistoryTable";
 
 const compare = (over: Partial<EvalCompare> = {}): EvalCompare => ({
   a: { ...evalRun({ id: "a" }), case_results: [], config: null } as never,
@@ -37,30 +36,6 @@ describe("CompareDialog", () => {
     post.mockReset();
   });
   afterEach(cleanup);
-
-  it("AC-37: Compare is enabled only with exactly two runs selected", async () => {
-    const user = userEvent.setup();
-    const onCompare = vi.fn();
-    const runs = [
-      evalRun({ id: "r1", started_at: "2026-12-10T10:00:00Z" }),
-      evalRun({ id: "r2", started_at: "2026-12-11T10:00:00Z" }),
-      evalRun({ id: "r3", started_at: "2026-12-12T10:00:00Z" }),
-    ];
-    renderWithProviders(<RunHistoryTable runs={runs} onCompare={onCompare} />, evalMessages);
-    const button = screen.getByRole("button", { name: "Compare" });
-    expect(button).toBeDisabled();
-    const boxes = screen.getAllByRole("checkbox");
-    await user.click(boxes[0]!);
-    expect(button).toBeDisabled();
-    await user.click(boxes[1]!);
-    expect(button).toBeEnabled();
-    await user.click(boxes[2]!);
-    expect(button).toBeDisabled();
-    await user.click(boxes[2]!);
-    await user.click(button);
-    // rows are newest first: boxes[0]=r3, boxes[1]=r2 → older r2, newer r3
-    expect(onCompare).toHaveBeenCalledWith("r2", "r3");
-  });
 
   it("AC-37/38: shows deltas and prompt diff, Promote applies the newer run", async () => {
     const user = userEvent.setup();

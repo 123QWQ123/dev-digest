@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { screen, cleanup } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ApiError } from "@/lib/api-error";
-import evalMessages from "../../../../messages/en/eval.json";
+import evalMessages from "../../../../../../../../messages/en/eval.json";
 import { renderWithProviders } from "@/components/evals/test-utils";
 
 const post = vi.fn();

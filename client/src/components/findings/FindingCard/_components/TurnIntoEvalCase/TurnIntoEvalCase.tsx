@@ -25,13 +25,16 @@ export function TurnIntoEvalCase({ findingId }: { findingId: string }) {
   );
 }
 
+/** Server texts for 404/409 are fixed sentences; anything else gets the generic one. */
+function errorText(err: unknown, fallback: string): string {
+  return err instanceof ApiError ? err.message : fallback;
+}
+
 function PreviewModal({ findingId, onClose }: { findingId: string; onClose: () => void }) {
   const t = useTranslations("eval.turnIntoCase");
   const preview = useEvalCasePreview(findingId);
   const save = useCreateEvalCaseFromFinding(findingId);
   const saved = save.isSuccess;
-  // Server texts for 404/409 are fixed sentences; anything else gets the generic one.
-  const reason = (err: unknown, fallback: string) => (err instanceof ApiError ? err.message : fallback);
   const p = preview.data;
 
   return (
@@ -56,7 +59,7 @@ function PreviewModal({ findingId, onClose }: { findingId: string; onClose: () =
         {preview.isLoading && <Skeleton height={140} />}
         {preview.isError && (
           <div role="alert" style={s.error}>
-            <span>{reason(preview.error, t("loadError"))}</span>
+            <span>{errorText(preview.error, t("loadError"))}</span>
             <Button size="sm" onClick={() => void preview.refetch()}>
               {t("retry")}
             </Button>
@@ -80,7 +83,7 @@ function PreviewModal({ findingId, onClose }: { findingId: string; onClose: () =
         )}
         {save.isError && (
           <div role="alert" style={s.error}>
-            {reason(save.error, t("saveError"))}
+            {errorText(save.error, t("saveError"))}
           </div>
         )}
         <div role="status">{saved ? t("saved") : null}</div>

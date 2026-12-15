@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { screen, cleanup, within } from "@testing-library/react";
+import { screen, cleanup, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { EvalAgentDashboard } from "@devdigest/shared";
 import { ApiError } from "@/lib/api-error";
@@ -85,13 +85,20 @@ describe("EvalsTab", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Last run failed: Provider unavailable");
   });
 
-  it("AC-19: a 409 on start shows the server text", async () => {
+  it("AC-19: a 409 on start shows the server text and reloads the run list", async () => {
     serve({ cases: [evalCase()], runs: [evalRun()] });
     post.mockRejectedValue(new ApiError("Run already in progress", 409, "conflict"));
     const user = userEvent.setup();
     renderWithProviders(<EvalsTab agentId="a1" />);
-    await user.click(await screen.findByRole("button", { name: "Run all evals" }));
+    const runLoads = () => get.mock.calls.filter(([path]) => String(path).endsWith("/eval-runs")).length;
+    const start = await screen.findByRole("button", { name: "Run all evals" });
+    const before = runLoads();
+    await user.click(start);
+    // The start request carries the default single trial.
     expect(post).toHaveBeenCalledWith("/agents/a1/eval-runs", { trials: 1 });
+    // The server's 409 text is shown to the user.
     expect(await screen.findByRole("alert")).toHaveTextContent("Run already in progress");
+    // The running run another tab started is fetched, so the list shows it.
+    await waitFor(() => expect(runLoads()).toBeGreaterThan(before));
   });
 });
