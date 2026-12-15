@@ -10,6 +10,7 @@ import {
   primaryKey,
   index,
   uniqueIndex,
+  check,
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { workspaces } from './core';
@@ -52,6 +53,9 @@ export const evalCases = pgTable(
   },
   (t) => [
     index('eval_cases_owner_idx').on(t.ownerKind, t.ownerId),
+    index('eval_cases_pr_idx').on(t.prId),
+    check('eval_cases_kind_check', sql`${t.kind} IN ('must_find', 'must_not_flag')`),
+    check('eval_cases_status_check', sql`${t.status} IN ('draft', 'confirmed')`),
     // AC-48: one case per source finding, race-free.
     uniqueIndex('eval_cases_source_finding_uq')
       .on(t.sourceFindingId)
@@ -94,6 +98,8 @@ export const evalRuns = pgTable(
       .on(t.agentId)
       .where(sql`${t.status} = 'running'`),
     index('eval_runs_agent_started_idx').on(t.agentId, t.startedAt.desc(), t.id.desc()),
+    index('eval_runs_workspace_started_idx').on(t.workspaceId, t.startedAt.desc()),
+    check('eval_runs_status_check', sql`${t.status} IN ('running', 'done', 'failed')`),
   ],
 );
 
@@ -128,7 +134,10 @@ export const evalDatasets = pgTable(
     version: integer('version').notNull().default(0),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
-  (t) => [primaryKey({ columns: [t.ownerKind, t.ownerId] })],
+  (t) => [
+    primaryKey({ columns: [t.ownerKind, t.ownerId] }),
+    index('eval_datasets_workspace_idx').on(t.workspaceId),
+  ],
 );
 
 export const conformanceChecks = pgTable('conformance_checks', {

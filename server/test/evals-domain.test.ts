@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { parseUnifiedDiff } from '@devdigest/reviewer-core';
 import { changesConfirmedSet, type CaseState } from '../src/modules/evals/domain/dataset.js';
 import { validateCaseEditorInput } from '../src/modules/evals/domain/validation.js';
+import { rollupLastResults, type TrialResult } from '../src/modules/evals/domain/last-results.js';
 import {
   deltas,
   metricDrops,
@@ -173,5 +174,31 @@ describe('AC-4: diff excerpt of the cited range', () => {
   it('AC-4: unknown file or range outside the hunks -> empty string', () => {
     expect(diffExcerpt(DIFF, 'nope.ts', 1, 2)).toBe('');
     expect(diffExcerpt(DIFF, 'src/a.ts', 90, 95)).toBe('');
+  });
+});
+
+describe('rollupLastResults', () => {
+  const trial = (over: Partial<TrialResult> & { caseId: string; trial: number }): TrialResult => ({
+    pass: true, found: true, violated: null, gotFindings: 1, noRepoContext: false, error: null, ...over,
+  });
+
+  it('AC-29: a case passes only if every trial passed; the details come from its last trial', () => {
+    // Trial 2 is listed first: the rollup must order by trial, not by row order.
+    const rows = [
+      trial({ caseId: 'c1', trial: 2, pass: true, gotFindings: 3 }),
+      trial({ caseId: 'c1', trial: 1, pass: false, gotFindings: 0, found: false }),
+      trial({ caseId: 'c2', trial: 1, pass: true }),
+    ];
+    const out = rollupLastResults('run1', rows, new Set());
+    // c1 failed trial 1, so it fails overall, but shows trial 2's findings count.
+    expect(out.get('c1')).toMatchObject({ run_id: 'run1', pass: false, found: true, got_findings: 3 });
+    // c2 passed its only trial.
+    expect(out.get('c2')?.pass).toBe(true);
+  });
+
+  it('AC-29/AC-41: a case edited after the run started gets no result', () => {
+    const out = rollupLastResults('run1', [trial({ caseId: 'c1', trial: 1 })], new Set(['c1']));
+    // The edited case is left out of the map.
+    expect(out.has('c1')).toBe(false);
   });
 });

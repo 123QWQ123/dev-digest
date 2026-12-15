@@ -4,6 +4,10 @@ import type { CaseState } from './domain/dataset.js';
 import type { StoredCase, SnapshotCaseFull } from './ports.js';
 import { AppError, ExternalServiceError } from '../../platform/errors.js';
 import { failureReason, type LlmFailureReason } from '../_shared/llm-failure.js';
+import { parseUnifiedDiff } from '@devdigest/reviewer-core';
+import { validateCaseEditorInput } from './domain/validation.js';
+import { EvalInputError } from './errors.js';
+import { MSG_BAD_TRIALS } from './constants.js';
 
 /** JSON with object keys sorted, so equal data always hashes equal. */
 export function canonicalJson(value: unknown): string {
@@ -121,4 +125,47 @@ export function runFailureReason(err: unknown): string {
   return reason.startsWith('http_')
     ? `The LLM provider returned HTTP ${reason.slice('http_'.length)}`
     : RUN_FAILURE_TEXT[reason as keyof typeof RUN_FAILURE_TEXT];
+}
+
+type Issue = { path: (string | number)[]; message: string };
+
+/**
+ * The zod issues behind a route's attached validation error (`attachValidation: true`).
+ * fastify-type-provider-zod puts each issue in `validation[i].params.issue`.
+ */
+export function validationIssues(err: { validation?: unknown }): Issue[] {
+  const items = Array.isArray(err.validation) ? err.validation : [];
+  const out: Issue[] = [];
+  for (const v of items) {
+    const issue = (v as { params?: { issue?: Partial<Issue> } }).params?.issue;
+    if (issue && Array.isArray(issue.path) && typeof issue.message === 'string') {
+      out.push({ path: issue.path, message: issue.message });
+    }
+  }
+  return out;
+}
+
+/**
+ * Case Editor body failed its schema (AC-9): report every broken field at once —
+ * the diff-based rules on what was typed, then the shape errors on top.
+ */
+export function caseCreateInputError(issues: Issue[], body: unknown): EvalInputError {
+  const raw = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>;
+  const str = (v: unknown) => (typeof v === 'string' ? v : '');
+  const num = (v: unknown) => (typeof v === 'number' ? v : 1);
+  const semantic = validateCaseEditorInput(
+    { name: str(raw.name), file: str(raw.file), start_line: num(raw.start_line), end_line: num(raw.end_line) },
+    parseUnifiedDiff(str(raw.diff)),
+  );
+  return new EvalInputError('Invalid eval case', { ...semantic, ...fieldErrorsFromIssues(issues) });
+}
+
+/** Case edit body failed its schema → 400 per field (AC-11). */
+export function casePatchInputError(issues: Issue[]): EvalInputError {
+  return new EvalInputError('Invalid eval case', fieldErrorsFromIssues(issues));
+}
+
+/** Run start body failed its schema. */
+export function runStartInputError(): EvalInputError {
+  return new EvalInputError(MSG_BAD_TRIALS);
 }

@@ -1,11 +1,13 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import type { EvalConfigSnapshot, Finding, Review } from '@devdigest/shared';
+import { EvalCaseCreate, EvalRunStart } from '@devdigest/shared';
+import type { EvalConfigSnapshot, EvalMetrics, EvalRunDetail, Finding, GitClient, PrIntent, Review } from '@devdigest/shared';
+import type { AgentRow } from '../src/db/rows.js';
 import { MockLLMProvider } from '../src/adapters/mocks.js';
 import { ConfigError, ConflictError, ExternalServiceError, NotFoundError } from '../src/platform/errors.js';
 import { EvalsService, type EvalsAgents } from '../src/modules/evals/service.js';
 import { EvalRunExecutor, type EvalContextBuilder } from '../src/modules/evals/run-executor.js';
 import { EvalInputError } from '../src/modules/evals/errors.js';
-import { datasetHash, metricsToColumns, toSnapshotCase } from '../src/modules/evals/helpers.js';
+import { caseCreateInputError, datasetHash, metricsToColumns, toSnapshotCase } from '../src/modules/evals/helpers.js';
 import {
   RunInProgressError,
   type CompleteRunInput,
@@ -95,21 +97,23 @@ class FakeStore implements EvalsStore {
   async failRun(id: string, error: string) { const r = this.runs.get(id)!; r.status = 'failed'; r.error = error; }
   async failOrphanedRuns() { return 0; }
   async listRuns() { return []; }
-  async getRunDetail() { return undefined; }
+  runDetails = new Map<string, EvalRunDetail>();
+  async getRunDetail(_w: string, id: string) { return this.runDetails.get(id); }
   async recentRuns() { return []; }
   async latestDonePerAgent() { return new Map(); }
 }
 
-const agentRow = (over: Record<string, unknown> = {}) => ({
-  id: AGENT, name: 'Agent', provider: 'openai', model: 'gpt-4.1', systemPrompt: 'PROMPT', strategy: 'single-pass',
-  repoIntel: true, version: 3, enabled: true, ...over,
-}) as never;
+const agentRow = (over: Partial<AgentRow> = {}): AgentRow => ({
+  id: AGENT, workspaceId: WS, name: 'Agent', description: '', provider: 'openai', model: 'gpt-4.1', systemPrompt: 'PROMPT',
+  outputSchema: null, strategy: 'single-pass', ciFailOn: 'never', repoIntel: true, enabled: true, version: 3, createdBy: null,
+  createdAt: new Date(), ...over,
+});
 
-const GIT_FAIL = { diff: async () => { throw new Error('no clone'); } } as never;
+const GIT_FAIL: Pick<GitClient, 'diff'> = { diff: async () => { throw new Error('no clone'); } };
 
 function setup(opts: {
-  llm?: MockLLMProvider; store?: FakeStore; contexts?: EvalContextBuilder; agent?: unknown;
-  git?: { diff: () => Promise<unknown> }; intent?: unknown;
+  llm?: MockLLMProvider; store?: FakeStore; contexts?: EvalContextBuilder; agent?: AgentRow | null;
+  git?: Pick<GitClient, 'diff'>; intent?: PrIntent | null;
 } = {}) {
   const store = opts.store ?? new FakeStore();
   const llm = opts.llm ?? new MockLLMProvider('openai', { structuredBySchema: { Review: review([FINDING]) } });
@@ -121,7 +125,7 @@ function setup(opts: {
     },
   };
   const log = { info: vi.fn(), error: vi.fn() };
-  const executor = new EvalRunExecutor(store, contexts, { get: async () => (opts.intent ?? null) as never }, log);
+  const executor = new EvalRunExecutor(store, contexts, { get: async () => opts.intent ?? null }, log);
   const gate: { release: () => void; wait: Promise<void> } = (() => {
     let release = () => {};
     const wait = new Promise<void>((r) => (release = r));
@@ -136,14 +140,22 @@ function setup(opts: {
     effectiveSkills: async () => [{ skill: { id: 'sk1', name: 'skill', body: 'BODY' } }],
     promoteConfig: vi.fn(async () => ({ version: 4 })),
   } as unknown as EvalsAgents;
-  const svc = new EvalsService({ agents, executor: holdExecutor, git: (opts.git ?? GIT_FAIL) as never, log }, store);
+  const svc = new EvalsService({ agents, executor: holdExecutor, git: opts.git ?? GIT_FAIL, log }, store);
   const settle = async () => { gate.release(); await Promise.all(executed); };
   return { svc, store, llm, built, agents, settle, log };
 }
 
-const editorBody = (over: Record<string, unknown> = {}) => ({
+const editorBody = (over: Partial<EvalCaseCreate> = {}): EvalCaseCreate => ({
   name: 'Manual case', diff: DIFF, kind: 'must_find', file: 'src/a.ts', start_line: 2, end_line: 2, ...over,
 });
+/** A done run detail as the store returns it. */
+const runDetail = (over: Partial<EvalRunDetail> & { id: string }): EvalRunDetail => ({
+  agent_id: AGENT, agent_name: 'Agent', status: 'done', error: null, trials: 1, agent_version: 3, model: 'gpt-4.1',
+  provider: 'openai', dataset_version: 1, dataset_hash: null, started_at: '2026-12-01T10:00:00Z', finished_at: null, cost_usd: null,
+  metrics: null, config: null, results: [], ...over,
+});
+/** The body every run route gets for `{}`: trials defaults to 1. */
+const ONE_TRIAL = EvalRunStart.parse({});
 
 afterEach(() => {
   vi.useRealTimers();
@@ -224,18 +236,27 @@ describe('EvalsService — cases', () => {
     expect(store.version).toBe(1);
   });
 
-  it('AC-9: editor input without name / not a diff / file not in diff / start > end -> 400 with the field', async () => {
+  it('AC-9: editor input that is not a diff / file not in diff / start > end -> 400 with the field', async () => {
     const { svc } = setup();
-    const fieldsOf = async (over: Record<string, unknown>) => {
+    const fieldsOf = async (over: Partial<EvalCaseCreate>) => {
       const err = (await svc.createFromEditor(WS, AGENT, editorBody(over)).catch((e: unknown) => e)) as EvalInputError;
       expect(err).toBeInstanceOf(EvalInputError);
       expect(err.statusCode).toBe(400);
       return (err.details as { fields: Record<string, string> }).fields;
     };
-    expect(await fieldsOf({ name: '  ' })).toHaveProperty('name');
     expect(await fieldsOf({ diff: 'not a diff' })).toHaveProperty('diff');
     expect(await fieldsOf({ file: 'src/other.ts' })).toHaveProperty('file');
     expect(await fieldsOf({ start_line: 5, end_line: 2 })).toHaveProperty('lines');
+  });
+
+  it('AC-9: a body failing its route schema reports every broken field at once (shape + diff rules)', () => {
+    const body = { ...editorBody({ diff: 'not a diff' }), name: '  ' };
+    const parsed = EvalCaseCreate.safeParse(body);
+    if (parsed.success) throw new Error('the blank name must fail the schema');
+    const err = caseCreateInputError(parsed.error.issues, body);
+    // A blank name is a shape error; "not a diff" passes the shape and is caught by the diff rules.
+    expect(err.statusCode).toBe(400);
+    expect(Object.keys((err.details as { fields: Record<string, string> }).fields).sort()).toEqual(['diff', 'name']);
   });
 });
 
@@ -247,25 +268,24 @@ describe('EvalsService — runs', () => {
 
   it('AC-10: start returns 202-style id, run is running, trials default 1', async () => {
     const ctx = await withCase();
-    const { id } = await ctx.svc.startRun(WS, AGENT, undefined);
+    const { id } = await ctx.svc.startRun(WS, AGENT, ONE_TRIAL);
     expect(ctx.store.runs.get(id)).toMatchObject({ status: 'running', trials: 1 });
     await ctx.settle();
   });
 
   it('AC-11: trials 0 / 6 and "no confirmed cases" -> 400, no run created', async () => {
     const ctx = await withCase();
-    for (const trials of [0, 6]) {
-      await expect(ctx.svc.startRun(WS, AGENT, { trials })).rejects.toBeInstanceOf(EvalInputError);
-    }
+    // Out-of-range trials never reach the service: the route schema rejects them (400 in evals.it).
+    expect([0, 6].map((trials) => EvalRunStart.safeParse({ trials }).success)).toEqual([false, false]);
     const empty = setup();
-    const err = (await empty.svc.startRun(WS, AGENT, {}).catch((e: unknown) => e)) as EvalInputError;
+    const err = (await empty.svc.startRun(WS, AGENT, ONE_TRIAL).catch((e: unknown) => e)) as EvalInputError;
     expect(err.statusCode).toBe(400);
     expect(ctx.store.runs.size + empty.store.runs.size).toBe(0);
   });
 
   it('AC-13: the run stores the dataset version and a sha256 hash that changes with the cases', async () => {
     const ctx = await withCase();
-    const { id } = await ctx.svc.startRun(WS, AGENT, {});
+    const { id } = await ctx.svc.startRun(WS, AGENT, ONE_TRIAL);
     const run = ctx.store.runs.get(id)!;
     expect(run.datasetVersion).toBe(1);
     expect(run.datasetHash).toMatch(/^[0-9a-f]{64}$/);
@@ -278,15 +298,15 @@ describe('EvalsService — runs', () => {
     const ctx = await withCase();
     ctx.store.findings.set('fi2', finding({ findingId: 'fi2', acceptedAt: null, dismissedAt: new Date() }));
     await ctx.svc.createFromFinding(WS, 'fi2');
-    const { id } = await ctx.svc.startRun(WS, AGENT, {});
+    const { id } = await ctx.svc.startRun(WS, AGENT, ONE_TRIAL);
     expect(ctx.store.runs.get(id)!.cases).toHaveLength(1);
     await ctx.settle();
   });
 
   it('AC-19: a second run while one is running -> 409 "Run already in progress", no new run', async () => {
     const ctx = await withCase();
-    await ctx.svc.startRun(WS, AGENT, {});
-    await expect(ctx.svc.startRun(WS, AGENT, {})).rejects.toThrow(new ConflictError('Run already in progress'));
+    await ctx.svc.startRun(WS, AGENT, ONE_TRIAL);
+    await expect(ctx.svc.startRun(WS, AGENT, ONE_TRIAL)).rejects.toThrow(new ConflictError('Run already in progress'));
     expect(ctx.store.runs.size).toBe(1);
     await ctx.settle();
   });
@@ -318,7 +338,7 @@ describe('EvalsService — runs', () => {
     const ctx = setup();
     await ctx.svc.createFromFinding(WS, 'fi1'); // linked to pr1
     await ctx.svc.createFromEditor(WS, AGENT, editorBody({ name: 'manual' }));
-    const { id } = await ctx.svc.startRun(WS, AGENT, {});
+    const { id } = await ctx.svc.startRun(WS, AGENT, ONE_TRIAL);
     await ctx.settle();
     const rows = ctx.store.runs.get(id)!.metrics!.results;
     const byName = (n: string) => ctx.store.runs.get(id)!.cases.find((c) => c.name === n)!.id;
@@ -333,7 +353,7 @@ describe('EvalsService — runs', () => {
     };
     const ctx = setup({ contexts });
     await ctx.svc.createFromEditor(WS, AGENT, editorBody());
-    const { id } = await ctx.svc.startRun(WS, AGENT, {});
+    const { id } = await ctx.svc.startRun(WS, AGENT, ONE_TRIAL);
     await ctx.settle();
     const run = ctx.store.runs.get(id)!;
     // Every case-trial errored, so the run itself failed.
@@ -349,7 +369,7 @@ describe('EvalsService — runs', () => {
     };
     const ctx = setup({ llm });
     await ctx.svc.createFromEditor(WS, AGENT, editorBody());
-    const { id } = await ctx.svc.startRun(WS, AGENT, {});
+    const { id } = await ctx.svc.startRun(WS, AGENT, ONE_TRIAL);
     await ctx.settle();
     const run = ctx.store.runs.get(id)!;
     // A provider failure becomes the fixed sentence, still readable.
@@ -363,7 +383,7 @@ describe('EvalsService — runs', () => {
     const llm = new MockLLMProvider('openai', { gate: new Promise<void>(() => {}) });
     const ctx = setup({ llm });
     await ctx.svc.createFromEditor(WS, AGENT, editorBody());
-    const { id } = await ctx.svc.startRun(WS, AGENT, {});
+    const { id } = await ctx.svc.startRun(WS, AGENT, ONE_TRIAL);
     const done = ctx.settle();
     await vi.advanceTimersByTimeAsync(30 * 60 * 1000 + 1);
     await done;
@@ -373,7 +393,7 @@ describe('EvalsService — runs', () => {
 
   it('AC-16: agent deleted mid-run -> failed "Agent was deleted"', async () => {
     const ctx = await withCase();
-    const { id } = await ctx.svc.startRun(WS, AGENT, {});
+    const { id } = await ctx.svc.startRun(WS, AGENT, ONE_TRIAL);
     ctx.store.agentGone = true;
     await ctx.settle();
     expect(ctx.store.runs.get(id)).toMatchObject({ status: 'failed', error: 'Agent was deleted' });
@@ -390,26 +410,22 @@ describe('EvalsService — runs', () => {
   it('AC-39/AC-38: promote is refused while the run config equals the current one', async () => {
     const ctx = await withCase();
     const config: EvalConfigSnapshot = { system_prompt: 'PROMPT', provider: 'openai', model: 'gpt-4.1', strategy: 'single-pass', repo_intel: true, skills: [{ id: 'sk1', name: 'skill', body: 'BODY' }] };
-    const detail = (over: Partial<EvalConfigSnapshot>) => ({ id: 'r1', agent_id: AGENT, status: 'done', config: { ...config, ...over }, metrics: null }) as never;
-    const store = ctx.store as unknown as { getRunDetail: (...a: unknown[]) => unknown };
-    store.getRunDetail = async () => detail({});
+    const detail = (over: Partial<EvalConfigSnapshot>) => runDetail({ id: 'r1', config: { ...config, ...over } });
+    ctx.store.runDetails.set('r1', detail({}));
     await expect(ctx.svc.promote(WS, 'r1')).rejects.toThrow(new ConflictError('Already the current config'));
-    store.getRunDetail = async () => detail({ system_prompt: 'NEW PROMPT' });
+    ctx.store.runDetails.set('r1', detail({ system_prompt: 'NEW PROMPT' }));
     expect(await ctx.svc.promote(WS, 'r1')).toEqual({ version: 4 });
     expect(ctx.agents.promoteConfig).toHaveBeenCalledWith(WS, AGENT, expect.objectContaining({ systemPrompt: 'NEW PROMPT', skillIds: ['sk1'] }));
   });
 
   it('AC-37/AC-39: compare puts the newer run in `b`, gives deltas, prompts, a dataset warning and promotable', async () => {
     const ctx = await withCase();
-    const metrics = (recall: number) => ({ recall, precision: 1, grounding_pass_rate: 1, traces_passed: 1, traces_total: 1, unlabeled: 0, invalid_citations: 0 });
+    const metrics = (recall: number): EvalMetrics => ({ recall, precision: 1, grounding_pass_rate: 1, traces_passed: 1, traces_total: 1, unlabeled: 0, invalid_citations: 0 });
     const config = (system_prompt: string): EvalConfigSnapshot => ({ system_prompt, provider: 'openai', model: 'gpt-4.1', strategy: 'single-pass', repo_intel: true, skills: [{ id: 'sk1', name: 'skill', body: 'BODY' }] });
     const run = (id: string, at: string, recall: number, prompt: string, dataset_version: number) =>
-      ({ id, agent_id: AGENT, status: 'done', started_at: at, config: config(prompt), metrics: metrics(recall), dataset_version }) as never;
-    const runs: Record<string, unknown> = {
-      old: run('old', '2026-12-01T10:00:00Z', 0.5, 'OLD PROMPT', 1),
-      new: run('new', '2026-12-02T10:00:00Z', 0.75, 'PROMPT', 2),
-    };
-    (ctx.store as unknown as { getRunDetail: (...a: unknown[]) => unknown }).getRunDetail = async (_w: unknown, id: unknown) => runs[id as string];
+      runDetail({ id, started_at: at, config: config(prompt), metrics: metrics(recall), dataset_version });
+    ctx.store.runDetails.set('old', run('old', '2026-12-01T10:00:00Z', 0.5, 'OLD PROMPT', 1));
+    ctx.store.runDetails.set('new', run('new', '2026-12-02T10:00:00Z', 0.75, 'PROMPT', 2));
     const cmp = await ctx.svc.compare(WS, 'new', 'old'); // requested in reverse order
     expect(cmp.a.id).toBe('old');
     expect(cmp.b.id).toBe('new');
@@ -440,7 +456,7 @@ describe('EvalsService — review fixes', () => {
     };
     const ctx = setup({ llm, contexts });
     await twoCases(ctx);
-    const { id } = await ctx.svc.startRun(WS, AGENT, {});
+    const { id } = await ctx.svc.startRun(WS, AGENT, ONE_TRIAL);
     await ctx.settle();
     const done = ctx.store.runs.get(id)!.metrics!;
     // The errored row stores the fixed sentence (never the raw text) and is never a pass.
@@ -451,10 +467,13 @@ describe('EvalsService — review fixes', () => {
   it('AC-14: a PR-linked case sends the PR description and the stored intent to the model', async () => {
     const store = new FakeStore();
     store.pullBody = 'PR-BODY-MARKER';
-    const intent = { intent: 'INTENT-MARKER', in_scope: ['a'], out_of_scope: [], confidence: 'high' };
+    const intent: PrIntent = {
+      intent: 'INTENT-MARKER', in_scope: ['a'], out_of_scope: [], confidence: 'high', head_sha: 'sha1', pr_id: 'pr1',
+      provider: 'openai', model: 'gpt-4.1', derived_at: '2026-12-01T10:00:00Z', sources: [], stale: false,
+    };
     const ctx = setup({ store, intent });
     await ctx.svc.createFromFinding(WS, 'fi1');
-    await ctx.svc.startRun(WS, AGENT, {});
+    await ctx.svc.startRun(WS, AGENT, ONE_TRIAL);
     await ctx.settle();
     const sent = JSON.stringify(ctx.llm.calls.map((c) => c.req));
     expect(sent).toContain('PR-BODY-MARKER');

@@ -144,9 +144,9 @@ export type EvalMetrics = z.infer<typeof EvalMetrics>;
 /** Agent config frozen at run start (what the run actually used). */
 export const EvalConfigSnapshot = z.object({
   system_prompt: z.string(),
-  provider: z.string(),
+  provider: Provider,
   model: z.string(),
-  strategy: z.string(),
+  strategy: ReviewStrategy,
   repo_intel: z.boolean(),
   skills: z.array(z.object({ id: z.string(), name: z.string(), body: z.string() })),
 });

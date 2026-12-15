@@ -5,6 +5,7 @@ import type {
   EvalConfigSnapshot,
   EvalMetrics,
   EvalRunDetail,
+  EvalRunStatus,
   EvalRunSummary,
   Finding,
 } from '@devdigest/shared';
@@ -115,7 +116,7 @@ export interface ExecutionRun {
   id: string;
   workspaceId: string;
   agentId: string | null;
-  status: 'running' | 'done' | 'failed';
+  status: EvalRunStatus;
   trials: number;
   config: EvalConfigSnapshot;
   cases: SnapshotCaseFull[];

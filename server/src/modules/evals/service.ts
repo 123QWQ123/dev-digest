@@ -5,15 +5,14 @@ import type {
   EvalCasePreview,
   EvalCompare,
   EvalConfigSnapshot,
+  EvalMetrics,
   EvalOverview,
   EvalPromoteResponse,
   EvalRunAllResponse,
   EvalRunDetail,
   EvalRunSummary,
-  Provider,
-  ReviewStrategy,
 } from '@devdigest/shared';
-import { EvalCaseCreate, EvalCasePatch, EvalRunStart } from '@devdigest/shared';
+import type { EvalCaseCreate, EvalCasePatch, EvalRunStart } from '@devdigest/shared';
 import { parseUnifiedDiff } from '@devdigest/reviewer-core';
 import type { Container } from '../../platform/container.js';
 import { ConflictError, NotFoundError } from '../../platform/errors.js';
@@ -31,7 +30,7 @@ import {
   MSG_RUN_IN_PROGRESS,
 } from './constants.js';
 import { EvalInputError } from './errors.js';
-import { caseState, datasetHash, fieldErrorsFromIssues, toRecord, toSnapshotCase } from './helpers.js';
+import { caseState, datasetHash, toRecord, toSnapshotCase } from './helpers.js';
 import {
   RunInProgressError,
   type EvalRunExecutorPort,
@@ -61,6 +60,18 @@ interface ResolvedFinding {
 }
 
 const MSG_NO_CASES = 'No confirmed eval cases to run';
+
+type WithMetrics<T extends EvalRunSummary> = T & { metrics: EvalMetrics };
+
+/** A done run with its metrics (the dashboard trend and deltas need both). */
+function hasMetrics<T extends EvalRunSummary>(r: T): r is WithMetrics<T> {
+  return r.status === 'done' && r.metrics !== null;
+}
+
+/** A run Compare can use: done, with metrics and the frozen config. */
+function isFinished(r: EvalRunDetail): r is WithMetrics<EvalRunDetail> & { config: EvalConfigSnapshot } {
+  return hasMetrics(r) && r.config !== null;
+}
 
 /**
  * Evals use cases: regression cases from findings / the Case Editor, background runs of an
@@ -148,24 +159,8 @@ export class EvalsService {
   }
 
   /** Case Editor: a hand-written case, saved as confirmed (AC-8); invalid input → 400 per field (AC-9). */
-  async createFromEditor(workspaceId: string, agentId: string, body: unknown): Promise<EvalCaseRecord> {
+  async createFromEditor(workspaceId: string, agentId: string, input: EvalCaseCreate): Promise<EvalCaseRecord> {
     await this.requireAgent(workspaceId, agentId);
-    const parsedBody = EvalCaseCreate.safeParse(body);
-    if (!parsedBody.success) {
-      // Report every broken field at once: shape errors first, then the diff-based rules on what was typed.
-      const raw = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>;
-      const str = (v: unknown) => (typeof v === 'string' ? v : '');
-      const num = (v: unknown) => (typeof v === 'number' ? v : 1);
-      const semantic = validateCaseEditorInput(
-        { name: str(raw.name), file: str(raw.file), start_line: num(raw.start_line), end_line: num(raw.end_line) },
-        parseUnifiedDiff(str(raw.diff)),
-      );
-      throw new EvalInputError('Invalid eval case', {
-        ...semantic,
-        ...fieldErrorsFromIssues(parsedBody.error.issues),
-      });
-    }
-    const input = parsedBody.data;
     const errors = validateCaseEditorInput(
       { name: input.name, file: input.file, start_line: input.start_line, end_line: input.end_line },
       parseUnifiedDiff(input.diff),
@@ -190,13 +185,8 @@ export class EvalsService {
   }
 
   /** Edit fields and/or confirm a draft. Bumps the dataset version only when the confirmed set changes (AC-13). */
-  async patchCase(workspaceId: string, id: string, body: unknown): Promise<EvalCaseRecord> {
+  async patchCase(workspaceId: string, id: string, p: EvalCasePatch): Promise<EvalCaseRecord> {
     const before = await this.requireCase(workspaceId, id);
-    const parsed = EvalCasePatch.safeParse(body ?? {});
-    if (!parsed.success) {
-      throw new EvalInputError('Invalid eval case', fieldErrorsFromIssues(parsed.error.issues));
-    }
-    const p = parsed.data;
     const after: StoredCase = {
       ...before,
       name: p.name ?? before.name,
@@ -243,9 +233,7 @@ export class EvalsService {
    * Freeze the confirmed cases + the agent's config into a `running` run and hand it to the
    * background executor (AC-10/11/12/19). Returns the run id at once.
    */
-  async startRun(workspaceId: string, agentId: string, body: unknown): Promise<{ id: string }> {
-    const start = EvalRunStart.safeParse(body ?? {});
-    if (!start.success) throw new EvalInputError('trials must be an integer from 1 to 5');
+  async startRun(workspaceId: string, agentId: string, start: EvalRunStart): Promise<{ id: string }> {
     const agent = await this.requireAgent(workspaceId, agentId);
     // One tx under the case-mutation lock: the cases and the dataset version belong together.
     const { cases: confirmed, datasetVersion } = await this.store.confirmedSnapshot(workspaceId, agentId);
@@ -258,7 +246,7 @@ export class EvalsService {
       id = await this.store.createRunning(workspaceId, {
         workspaceId,
         agentId,
-        trials: start.data.trials,
+        trials: start.trials,
         agentVersion: agent.version,
         config,
         cases,
@@ -290,7 +278,7 @@ export class EvalsService {
         continue;
       }
       try {
-        const { id } = await this.startRun(workspaceId, a.id, {});
+        const { id } = await this.startRun(workspaceId, a.id, { trials: 1 });
         out.started.push({ ...base, run_id: id });
       } catch (err) {
         if (err instanceof EvalInputError) out.skipped.push({ ...base, reason: err.message });
@@ -323,17 +311,15 @@ export class EvalsService {
   async compare(workspaceId: string, idA: string, idB: string): Promise<EvalCompare> {
     const [x, y] = await Promise.all([this.getRun(workspaceId, idA), this.getRun(workspaceId, idB)]);
     if (!x.agent_id || x.agent_id !== y.agent_id) throw new EvalInputError('Runs belong to different agents');
-    if (x.status !== 'done' || y.status !== 'done' || !x.metrics || !y.metrics || !x.config || !y.config) {
-      throw new EvalInputError('Only finished runs can be compared');
-    }
+    if (!isFinished(x) || !isFinished(y)) throw new EvalInputError('Only finished runs can be compared');
     const [a, b] = x.started_at <= y.started_at ? [x, y] : [y, x];
     const { promotable, hint } = await this.promotability(workspaceId, b);
     return {
       a,
       b,
-      deltas: deltas(b.metrics!, a.metrics),
-      prompt_a: a.config!.system_prompt,
-      prompt_b: b.config!.system_prompt,
+      deltas: deltas(b.metrics, a.metrics),
+      prompt_a: a.config.system_prompt,
+      prompt_b: b.config.system_prompt,
       dataset_warning: datasetWarning([{ dataset_version: a.dataset_version }, { dataset_version: b.dataset_version }]),
       promotable,
       promote_hint: hint,
@@ -346,10 +332,10 @@ export class EvalsService {
     const { promotable, hint } = await this.promotability(workspaceId, run);
     if (!promotable || !run.agent_id || !run.config) throw new ConflictError(hint ?? MSG_ALREADY_CURRENT);
     const saved = await this.deps.agents.promoteConfig(workspaceId, run.agent_id, {
-      provider: run.config.provider as Provider,
+      provider: run.config.provider,
       model: run.config.model,
       systemPrompt: run.config.system_prompt,
-      strategy: run.config.strategy as ReviewStrategy,
+      strategy: run.config.strategy,
       repoIntel: run.config.repo_intel,
       skillIds: run.config.skills.map((s) => s.id),
     });
@@ -377,14 +363,14 @@ export class EvalsService {
       this.store.listRuns(workspaceId, agentId, EVAL_RUN_LIST_LIMIT),
       this.store.caseCounts(workspaceId),
     ]);
-    const done = runs.filter((r) => r.status === 'done' && r.metrics !== null); // newest first
+    const done = runs.filter(hasMetrics); // newest first
     const [latest, previous] = [done[0] ?? null, done[1] ?? null];
     const trend = [...done].reverse().map((r) => ({
       run_id: r.id,
       started_at: r.started_at,
-      recall: r.metrics!.recall,
-      precision: r.metrics!.precision,
-      grounding_pass_rate: r.metrics!.grounding_pass_rate,
+      recall: r.metrics.recall,
+      precision: r.metrics.precision,
+      grounding_pass_rate: r.metrics.grounding_pass_rate,
       model: r.model,
       agent_version: r.agent_version,
       dataset_version: r.dataset_version,
@@ -397,8 +383,8 @@ export class EvalsService {
       cases_total: counts.get(agentId)?.total ?? 0,
       cases_confirmed: counts.get(agentId)?.confirmed ?? 0,
       latest,
-      deltas: latest ? deltas(latest.metrics!, previous?.metrics ?? null) : null,
-      drops: latest ? metricDrops(latest.metrics!, previous?.metrics ?? null) : [],
+      deltas: latest ? deltas(latest.metrics, previous?.metrics ?? null) : null,
+      drops: latest ? metricDrops(latest.metrics, previous?.metrics ?? null) : [],
       trend,
       runs,
       dataset_warning: datasetWarning(trend),

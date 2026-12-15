@@ -1,4 +1,4 @@
-import type { Finding, PrIntent, ReviewStrategy } from '@devdigest/shared';
+import type { Finding, PrIntent } from '@devdigest/shared';
 import { parseUnifiedDiff, reviewPullRequest } from '@devdigest/reviewer-core';
 import type { BuildContextInput, ReviewContext } from '../reviews/index.js';
 import { contextToReviewInput } from '../reviews/index.js';
@@ -79,9 +79,10 @@ export class EvalRunExecutor implements EvalRunExecutorPort {
     // left: the run fails on time and the per-agent "running" lock is released (no restart needed).
     const withinDeadline = <T>(p: Promise<T>): Promise<T> =>
       raceDeadline(p, EVAL_RUN_DEADLINE_MS - (this.now() - startedAt));
+    if (run.agentId === null) throw new RunAborted(MSG_AGENT_DELETED);
     const agent = {
-      id: run.agentId ?? '',
-      provider: run.config.provider as 'openai' | 'anthropic' | 'openrouter',
+      id: run.agentId,
+      provider: run.config.provider,
       repoIntel: run.config.repo_intel,
     };
 
@@ -122,7 +123,7 @@ export class EvalRunExecutor implements EvalRunExecutorPort {
             model: run.config.model,
             diff,
             llm: ctx.llm,
-            strategy: run.config.strategy as ReviewStrategy,
+            strategy: run.config.strategy,
             ...contextToReviewInput(ctx),
             // Same untrusted PR description + stored intent a real review gets (AC-14).
             ...(pull?.body ? { prDescription: pull.body } : {}),

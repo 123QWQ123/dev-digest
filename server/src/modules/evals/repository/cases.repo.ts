@@ -5,8 +5,11 @@ import type { PullRow } from '../../../db/rows.js';
 import type { EvalCaseLastResult } from '@devdigest/shared';
 import { EVAL_OWNER_KIND } from '../constants.js';
 import type { CaseValues, FindingForCase, NewCase, StoredCase } from '../ports.js';
+import { rollupLastResults } from '../domain/last-results.js';
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+/** Reads that run on the pool or inside a caller's transaction. */
+type Queryable = Db | Tx;
 type CaseRow = typeof t.evalCases.$inferSelect;
 
 function toStored(r: CaseRow): StoredCase {
@@ -111,7 +114,7 @@ export async function getRepo(
 
 // ---- cases -----------------------------------------------------------------
 
-export async function listCases(db: Db, workspaceId: string, agentId: string): Promise<StoredCase[]> {
+export async function listCases(db: Queryable, workspaceId: string, agentId: string): Promise<StoredCase[]> {
   const rows = await db
     .select()
     .from(t.evalCases)
@@ -164,8 +167,9 @@ export async function createCase(
   return db.transaction(async (tx) => {
     await lockOwner(tx, input.ownerId);
     const [row] = await tx.insert(t.evalCases).values(insertValues(workspaceId, input)).returning();
+    if (!row) throw new Error('eval case insert returned no row');
     if (bump) await bumpDataset(tx, workspaceId, input.ownerId);
-    return toStored(row!);
+    return toStored(row);
   });
 }
 
@@ -195,7 +199,8 @@ export async function createFromFinding(
       .select()
       .from(t.evalCases)
       .where(and(eq(t.evalCases.workspaceId, workspaceId), eq(t.evalCases.sourceFindingId, findingId)));
-    return { case: toStored(existing!), created: false };
+    if (!existing) throw new Error('eval case for the finding vanished inside its transaction');
+    return { case: toStored(existing), created: false };
   });
 }
 
@@ -255,7 +260,7 @@ export async function deleteCase(
   });
 }
 
-export async function datasetVersion(db: Db, workspaceId: string, agentId: string): Promise<number> {
+export async function datasetVersion(db: Queryable, workspaceId: string, agentId: string): Promise<number> {
   const [row] = await db
     .select({ version: t.evalDatasets.version })
     .from(t.evalDatasets)
@@ -277,8 +282,8 @@ export async function confirmedSnapshot(
 ): Promise<{ cases: StoredCase[]; datasetVersion: number }> {
   return db.transaction(async (tx) => {
     await lockOwner(tx, agentId);
-    const list = (await listCases(tx as unknown as Db, workspaceId, agentId)).filter((c) => c.status === 'confirmed');
-    return { cases: list, datasetVersion: await datasetVersion(tx as unknown as Db, workspaceId, agentId) };
+    const list = (await listCases(tx, workspaceId, agentId)).filter((c) => c.status === 'confirmed');
+    return { cases: list, datasetVersion: await datasetVersion(tx, workspaceId, agentId) };
   });
 }
 
@@ -300,7 +305,7 @@ export async function caseCounts(
   );
 }
 
-/** How each case did in the agent's latest done run: pass = passed in every trial, details from the last trial. */
+/** How each case did in the agent's latest done run (rollup rules: `domain/last-results.ts`). */
 export async function lastResults(
   db: Db,
   workspaceId: string,
@@ -318,30 +323,26 @@ export async function lastResults(
     )
     .orderBy(desc(t.evalRuns.startedAt), desc(t.evalRuns.id))
     .limit(1);
-  const out = new Map<string, EvalCaseLastResult>();
-  if (!run) return out;
+  if (!run) return new Map();
   const rows = await db
     .select()
     .from(t.evalRunResults)
-    .where(eq(t.evalRunResults.runId, run.id))
-    .orderBy(asc(t.evalRunResults.trial));
-  // A case edited after the run started was not scored as it is now: no result for it.
+    .where(eq(t.evalRunResults.runId, run.id));
   const edited = new Set(
     (await listCases(db, workspaceId, agentId)).filter((c) => c.updatedAt > run.startedAt).map((c) => c.id),
   );
-  for (const r of rows) {
-    if (edited.has(r.caseId)) continue;
-    const prev = out.get(r.caseId);
-    const got = Array.isArray(r.actualFindings) ? r.actualFindings.length : 0;
-    out.set(r.caseId, {
-      run_id: run.id,
-      pass: r.pass && (prev?.pass ?? true),
+  return rollupLastResults(
+    run.id,
+    rows.map((r) => ({
+      caseId: r.caseId,
+      trial: r.trial,
+      pass: r.pass,
       found: r.found,
       violated: r.violated,
-      got_findings: got,
-      no_repo_context: r.noRepoContext,
+      gotFindings: Array.isArray(r.actualFindings) ? r.actualFindings.length : 0,
+      noRepoContext: r.noRepoContext,
       error: r.error,
-    });
-  }
-  return out;
+    })),
+    edited,
+  );
 }

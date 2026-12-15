@@ -3,6 +3,9 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import {
   EvalAgentDashboard,
+  EvalCaseCreate,
+  EvalCasePatch,
+  EvalRunStart,
   EvalCaseRecord,
   EvalCasePreview,
   EvalCompare,
@@ -15,13 +18,18 @@ import {
 import { getContext } from '../_shared/context.js';
 import { IdParams } from '../_shared/schemas.js';
 import { createEvalsService } from './compose.js';
+import { caseCreateInputError, casePatchInputError, runStartInputError, validationIssues } from './helpers.js';
 
 const CompareQuery = z.object({ a: z.string().uuid(), b: z.string().uuid() });
+/** An empty body arrives as `null` (insights 2026-11-27), so `.default()`s still apply. */
+const orEmpty = <T extends z.ZodTypeAny>(schema: T) => z.preprocess((v) => v ?? {}, schema);
+const CasePatchBody = orEmpty(EvalCasePatch);
+const RunStartBody = orEmpty(EvalRunStart);
 
 /**
  * Eval pipeline (SPEC-06): regression cases per agent, background runs, dashboards, Compare/Promote.
- * Bodies of the case/run writes are `unknown` on purpose: the service validates them and answers
- * 400 with per-field errors (spec AC-9 / AC-11) instead of the generic 422 of a route schema.
+ * Case/run write bodies are validated by their route schema with `attachValidation`, so a failure
+ * becomes a 400 with per-field errors (spec AC-9 / AC-11) instead of the generic 422.
  */
 export default async function evalsRoutes(appBase: FastifyInstance) {
   const app = appBase.withTypeProvider<ZodTypeProvider>();
@@ -67,8 +75,9 @@ export default async function evalsRoutes(appBase: FastifyInstance) {
 
   app.post(
     '/agents/:id/eval-cases',
-    { schema: { params: IdParams, body: z.unknown(), response: { 201: EvalCaseRecord } } },
+    { attachValidation: true, schema: { params: IdParams, body: EvalCaseCreate, response: { 201: EvalCaseRecord } } },
     async (req, reply) => {
+      if (req.validationError) throw caseCreateInputError(validationIssues(req.validationError), req.body);
       const { workspaceId } = await getContext(app.container, req);
       return reply.code(201).send(await service.createFromEditor(workspaceId, req.params.id, req.body));
     },
@@ -76,8 +85,9 @@ export default async function evalsRoutes(appBase: FastifyInstance) {
 
   app.patch(
     '/eval-cases/:id',
-    { schema: { params: IdParams, body: z.unknown(), response: { 200: EvalCaseRecord } } },
+    { attachValidation: true, schema: { params: IdParams, body: CasePatchBody, response: { 200: EvalCaseRecord } } },
     async (req) => {
+      if (req.validationError) throw casePatchInputError(validationIssues(req.validationError));
       const { workspaceId } = await getContext(app.container, req);
       return service.patchCase(workspaceId, req.params.id, req.body);
     },
@@ -92,8 +102,12 @@ export default async function evalsRoutes(appBase: FastifyInstance) {
   // ---- runs ----
   app.post(
     '/agents/:id/eval-runs',
-    { schema: { params: IdParams, body: z.unknown(), response: { 202: z.object({ id: z.string() }) } } },
+    {
+      attachValidation: true,
+      schema: { params: IdParams, body: RunStartBody, response: { 202: z.object({ id: z.string() }) } },
+    },
     async (req, reply) => {
+      if (req.validationError) throw runStartInputError();
       const { workspaceId } = await getContext(app.container, req);
       return reply.code(202).send(await service.startRun(workspaceId, req.params.id, req.body));
     },

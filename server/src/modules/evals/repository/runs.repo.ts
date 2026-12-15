@@ -85,7 +85,8 @@ export async function createRunning(
         datasetHash: input.datasetHash,
       })
       .returning({ id: t.evalRuns.id });
-    return row!.id;
+    if (!row) throw new Error('eval run insert returned no row');
+    return row.id;
   } catch (err) {
     // AC-19: the partial unique index (one running run per agent) is the race-free guard.
     if (isUniqueViolation(err)) throw new RunInProgressError();

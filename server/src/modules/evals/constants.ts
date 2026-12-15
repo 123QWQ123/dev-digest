@@ -16,3 +16,5 @@ export const MSG_ALREADY_CURRENT = 'Already the current config';
 export const MSG_AGENT_DELETED = 'Agent was deleted';
 export const MSG_DEADLINE = 'Run exceeded the 30-minute deadline';
 export const MSG_SERVER_RESTARTED = 'Server restarted while the run was in progress';
+
+export const MSG_BAD_TRIALS = 'trials must be an integer from 1 to 5';
