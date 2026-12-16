@@ -17,6 +17,10 @@ Plan: docs/plans/2026-12-16-multi-agent-review.md · Spec: specs/2026-12-16-mult
 - T4 ✅ 2026-12-16 — service.ts, run-executor.ts (Promise.all); typecheck ✅
 - T5 ✅ 2026-12-16 — routes.ts; typecheck ✅
 - T6 ✅ 2026-12-16 — agents/helpers.ts, agents/service.ts; server full: typecheck ✅, 768 tests ✅, arch ✅
+- T11 ✅ 2026-12-16 — files: client/src/vendor/ui/nav.ts, app/multi-agent-review/{page.tsx,_components/{styles.ts,MultiAgentLanding,ConfigureRun}}, messages/en/multiAgent.json (page, configure); verify: client full → pass
+- T12 ✅ 2026-12-16 — files: app/multi-agent-review/[runId]/page.tsx, _components/{MultiRunView/{MultiRunView,helpers,styles,index},TruncatedText}, multiAgent.json (run); verify: client full → pass
+- T13 ✅ 2026-12-16 — files: MultiRunView/_components/{ColumnsView(+ColumnCard,ColumnLiveLog),TabsView}, components/findings/FindingCard/{FindingCard.tsx,styles.ts} (showLearn), prReview.json (learnHint; unused runReview.* removed), multiAgent.json (columns, tabs); verify: client full → pass
+- T14 ✅ 2026-12-16 — files: MultiRunView/_components/DisagreementsBlock/*, multiAgent.json (disagree); running column's run_failed take shown as "running…"; verify: client full → typecheck, lint, 423 tests, arch pass
 
 ## Follow-ups
 

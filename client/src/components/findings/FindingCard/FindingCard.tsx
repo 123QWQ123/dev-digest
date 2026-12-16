@@ -34,6 +34,7 @@ export function FindingCard({
   repoFullName,
   headSha,
   revealNonce,
+  showLearn,
 }: {
   f: FindingRecord;
   /** Set (and bumped on each request) when navigation targets this card:
@@ -45,6 +46,8 @@ export function FindingCard({
   pending?: boolean;
   repoFullName?: string | null;
   headSha?: string | null;
+  /** Show a disabled "Learn" button (needs Memory) next to the actions. */
+  showLearn?: boolean;
 }) {
   const t = useTranslations("prReview");
   const [expanded, setExpanded] = React.useState(defaultExpanded ?? false);
@@ -127,6 +130,16 @@ export function FindingCard({
               {t("finding.dismiss")}
             </Button>
             {muted && <TurnIntoEvalCase findingId={f.id} />}
+            {showLearn && (
+              <>
+                <Button kind="ghost" size="sm" disabled aria-describedby={`${f.id}-learn-hint`}>
+                  {t("finding.learn")}
+                </Button>
+                <span id={`${f.id}-learn-hint`} style={s.learnHint}>
+                  {t("finding.learnHint")}
+                </span>
+              </>
+            )}
           </div>
         </div>
       )}
