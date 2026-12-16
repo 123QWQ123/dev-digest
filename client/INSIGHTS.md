@@ -49,6 +49,7 @@
 - 2026-12-11 · client has no prettier config, but its code is written at width 120: a bare `npx prettier --write` (default 80) rewraps untouched lines and bloats the diff (here ~700 noise lines that pr-self-review had to re-review). If you format, use `npx prettier --print-width 120 --object-wrap collapse <files>`, and only on files you changed (`client/package.json` has no format script)
 - 2026-12-15 · The vendor `Toggle` is a `<button>` without `type`: inside a `<form>` a click submits it. Wrap it in `<span onClick={e => e.preventDefault()}>` or keep it outside the form (`src/components/evals/CaseEditor/CaseEditor.tsx`, `src/vendor/ui/primitives/Toggle.tsx`)
 - 2026-12-15 · `ApiError` constructor is `(message, status, code?, details?)`; swapped arguments give a silent empty alert in tests (`src/lib/api-error.ts:9`)
+- 2026-12-16 · A second worktree's studio can't use `pnpm dev`: the script hardcodes `next dev -p 3000` (`WEB_PORT` in `.env` is not read by it). Run `pnpm exec next dev -p <port>` and point `NEXT_PUBLIC_API_BASE` in that worktree's `client/.env` at its own API port (`client/package.json:7`, `client/next.config.mjs:5`)
 
 ## Recurring Errors & Fixes
 - 2026-11-25 · `MISSING_MESSAGE: Could not resolve prReview.x` right after adding a key to `messages/en/*.json` while `next dev` runs — not a code bug: `loadMessages` reads the JSON with `readFileSync`, outside the webpack graph, so HMR hot-swaps the component but the open tab keeps the old messages. Fix: full page reload; confirm with `curl -s 127.0.0.1:3000/ | grep <key>` (`src/i18n/request.ts:16`)
@@ -74,5 +75,6 @@
 - 2026-12-10 · SPEC-04 PR Brief: Overview PR Brief section (banner on `VerdictBanner` slots, Risk areas, Review focus), `usePrBrief`/`useGenerateBrief` (409 → poll, never resend), Files changed deep link `?file=&line=` matched against `pr.files`
 - 2026-12-11 · Project Context aligned with the L05 lab video: Edit tab saves to the local clone (`useSaveContextFile`), no token cap (Settings "Review" removed, soft >20k notice), Context tab rows are switches with `#n` and a full-width filter
 - 2026-12-15 · SPEC-06 G + SPEC-07 UI: Run on case rows/Case Editor/dialog, skill Evals tab + case page, owner select in "Turn into eval case", Skills section on the Eval Dashboard; eval UI promoted to `components/evals/*`
+- 2026-12-16 · L07: Multi-Agent Review page (`/multi-agent-review`, columns/tabs, disagreements) and CI Runs page + agent CI tab with Export to CI wizard; both share the GLOBAL nav section (`src/vendor/ui/nav.ts`)
 
 ## Open Questions
