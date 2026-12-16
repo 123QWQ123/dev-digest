@@ -23,7 +23,12 @@ export type FindingRecord = z.infer<typeof FindingRecord>;
 export const ReviewRecord = z.object({
   id: z.string(),
   pr_id: z.string(),
+  /**
+   * Finding attribution: every finding of this review belongs to this agent run.
+   * Shared contract, also read by the Export to CI feature.
+   */
   agent_id: z.string().nullable(),
+  /** See `agent_id`: the agent run that produced this review's findings. */
   run_id: z.string().nullable(),
   agent_name: z.string().nullish(),
   kind: z.enum(['summary', 'review']),
@@ -55,6 +60,8 @@ export const ReviewRunResponse = z.object({
   pr_id: z.string(),
   runs: z.array(ReviewRunTarget),
   reviews: z.array(ReviewRecord),
+  /** Set only for `agentIds` requests; absent for the legacy `{agentId}` / `{all}` bodies. */
+  multi_run_id: z.string().optional(),
 });
 export type ReviewRunResponse = z.infer<typeof ReviewRunResponse>;
 

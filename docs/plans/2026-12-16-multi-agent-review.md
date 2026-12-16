@@ -1,6 +1,6 @@
 # Development Plan: Multi-Agent Review
 
-- Status: APPROVED        <!-- DRAFT → APPROVED (by user) → IN PROGRESS → DONE / BLOCKED -->
+- Status: IN PROGRESS        <!-- DRAFT → APPROVED (by user) → IN PROGRESS → DONE / BLOCKED -->
 - Revision: 1
 - Date: 2026-12-16
 - Modules: server | client
