@@ -22,6 +22,8 @@ const STOPWORDS: ReadonlySet<string> = new Set([
 const MIN_TOKEN_LENGTH = 3;
 /** Share of the shorter title's content words that must reappear in the other title. */
 const MIN_TITLE_OVERLAP = 0.5;
+/** Sharing this many content words is enough on its own, even when the overlap share is low. */
+const MIN_SHARED_TITLE_WORDS = 2;
 
 export interface MultiRunHeaderInput {
   id: string;
@@ -55,13 +57,17 @@ function titleTokens(title: string): Set<string> {
   return new Set(tokens);
 }
 
-/** Overlap coefficient |A ∩ B| / min(|A|, |B|) ≥ 0.5 with at least one shared word. */
+/**
+ * Similar when the titles share at least MIN_SHARED_TITLE_WORDS content words, or the overlap
+ * coefficient |A ∩ B| / min(|A|, |B|) is ≥ MIN_TITLE_OVERLAP (still needing ≥ 1 shared word).
+ */
 function titlesSimilar(a: string, b: string): boolean {
   const ta = titleTokens(a);
   const tb = titleTokens(b);
   if (ta.size === 0 || tb.size === 0) return false;
   let shared = 0;
   for (const tok of ta) if (tb.has(tok)) shared += 1;
+  if (shared >= MIN_SHARED_TITLE_WORDS) return true;
   return shared >= 1 && shared / Math.min(ta.size, tb.size) >= MIN_TITLE_OVERLAP;
 }
 

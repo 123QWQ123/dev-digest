@@ -291,7 +291,7 @@ long titles / paths → T12–T14 (AC-34); unknown cost → T3 (sum of known, `n
     4. **Title similarity (D1, threshold fixed here):** tokenise lower-cased titles on non-alphanumerics,
        keep tokens of length ≥ 3 not in a fixed stopword list (`the, and, for, with, from, this, that, not,
        are, was, has, may, can, into, when, use, used, missing`); similarity = |A ∩ B| / min(|A|, |B|) (overlap
-       coefficient); **similar ⇔ |A ∩ B| ≥ 1 and similarity ≥ 0.5**; an empty token set is never similar.
+       coefficient); **similar ⇔ |A ∩ B| ≥ 2, OR (|A ∩ B| ≥ 1 and similarity ≥ 0.5)** (changed in fix round 2 by user decision after the demo); an empty token set is never similar.
        Why: model titles are short (≈ 4–10 words) and two agents phrase one issue differently ("SQL injection in
        user lookup" vs "Unsanitized id enables SQL injection"); Jaccard penalises the longer title, so it misses
        such pairs; the overlap coefficient at 0.5 means half of the shorter title's content words reappear,

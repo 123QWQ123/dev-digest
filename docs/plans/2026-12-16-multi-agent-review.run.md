@@ -33,6 +33,11 @@ Plan: docs/plans/2026-12-16-multi-agent-review.md · Spec: specs/2026-12-16-mult
 - F2 (R1-2) ✅ 2026-12-16 — useStartMultiRun also invalidates prSmartDiff + prIntent (as old useRunReview); verify: client check → pass
 - F3 (R1-3) ✅ 2026-12-16 — runs.ts: 3-arg pgTable forces re-indent; reverted prettier line reflows (agentId/prId/source); verify: server check → pass
 
+## Implementation log — fix round 2
+
+- R2-1 ✅ 2026-12-16 — multi-run.ts titlesSimilar: shared ≥ MIN_SHARED_TITLE_WORDS (2) OR overlap ≥ 0.5 (with ≥1 shared); doc comment updated; verify: server check (see report)
+- R2-2 ✅ 2026-12-16 — plan AC-10 threshold wording updated
+
 ## Follow-ups
 
 ## Run summary
