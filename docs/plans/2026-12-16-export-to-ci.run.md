@@ -25,6 +25,11 @@ Plan: docs/plans/2026-12-16-export-to-ci.md · Spec: specs/2026-12-16-export-to-
 - T12 ✅ 2026-12-16 — files: AgentEditor/{constants.ts,AgentEditor.tsx}, _components/CiTab/{CiTab.tsx,index.ts,constants.ts,styles.ts}, messages/en/ci.json (+keys); verify: client typecheck + lint → pass
 - T13 ✅ 2026-12-16 — files: CiTab/_components/ExportWizard/{ExportWizard.tsx,index.ts,useExportWizard.ts,helpers.ts,constants.ts,styles.ts,_components/{TargetStep,PreviewStep,ConfigureStep,InstallStep}}; verify: client full → typecheck, lint, 424 tests, arch pass
 
+## Review round 1
+- arch: 0 critical / 0 major / 1 minor (baseline unchanged; arch:check clean server+client; shared in sync)
+- R1-1 [minor · architecture-reviewer] server/src/modules/ci/domain/files.ts:1 — `fflate` imported in domain (onion-domain-is-pure; pure lib, low impact) — decision: pending, fold into fix round after plan-verifier
+- plan-verifier: stopped mid-run (usage limit) — rerun
+
 ## Follow-ups
 
 ## Run summary
