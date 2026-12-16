@@ -22,6 +22,8 @@ Plan: docs/plans/2026-12-16-export-to-ci.md · Spec: specs/2026-12-16-export-to-
 - T9 ✅ 2026-12-16 — files: client/src/lib/hooks/ci.ts, keys.ts, messages/en/ci.json; verify: client typecheck + arch → pass
 - T10 ✅ 2026-12-16 — files: client/src/components/ci/CiRunsTable/{CiRunsTable.tsx,index.ts,helpers.ts,styles.ts}; verify: client typecheck → pass
 - T11 ✅ 2026-12-16 — files: client/src/app/ci/page.tsx, _components/CiRunsView/{CiRunsView.tsx,index.ts,styles.ts}, vendor/ui/nav.ts; verify: client full → typecheck, lint, 424 tests, arch pass
+- T12 ✅ 2026-12-16 — files: AgentEditor/{constants.ts,AgentEditor.tsx}, _components/CiTab/{CiTab.tsx,index.ts,constants.ts,styles.ts}, messages/en/ci.json (+keys); verify: client typecheck + lint → pass
+- T13 ✅ 2026-12-16 — files: CiTab/_components/ExportWizard/{ExportWizard.tsx,index.ts,useExportWizard.ts,helpers.ts,constants.ts,styles.ts,_components/{TargetStep,PreviewStep,ConfigureStep,InstallStep}}; verify: client full → typecheck, lint, 424 tests, arch pass
 
 ## Follow-ups
 

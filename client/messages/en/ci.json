@@ -119,7 +119,16 @@
     "viewPr": "View pull request",
     "installError": "GitHub rejected the install. The DevDigest token needs Contents: write, Pull requests: write and Workflows: write.",
     "retry": "Retry",
-    "close": "Close"
+    "close": "Close",
+    "stepCurrent": "Step {n} of {total}: {label}",
+    "previewError": "Couldn't generate the preview.",
+    "installPr": "Open a PR with these files",
+    "zipCardBody": "Get the same files as a zip to add yourself. Nothing is sent to GitHub.",
+    "saveFailError": "Couldn't save the CI gate. Try again.",
+    "postResultsHint": "How the review is posted back to the pull request",
+    "workflowFile": "Workflow file",
+    "reposError": "Couldn't load repositories.",
+    "zipError": "Couldn't build the zip. Try again."
   },
   "ciTab": {
     "heading": "Continuous Integration",
@@ -140,7 +149,9 @@
     "installedAt": "installed {date}",
     "latestVerdict": "Latest verdict",
     "historyTitle": "CI run history",
-    "failOnNote": "Takes effect in CI after Update CI config."
+    "failOnNote": "Takes effect in CI after Update CI config.",
+    "loadError": "Couldn't load CI installations.",
+    "saveError": "Couldn't save the CI gate. Try again."
   },
   "publishDialog": {
     "title": "Publish to CI",
