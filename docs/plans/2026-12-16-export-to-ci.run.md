@@ -39,6 +39,11 @@ Plan: docs/plans/2026-12-16-export-to-ci.md · Spec: specs/2026-12-16-export-to-
 - D-2 no change — `pr_title` null for a PR not imported in DevDigest is the spec'd behaviour (spec edge case "PR not imported → `#n` without title", AC-36)
 - D-3 no change — artifact `version: "1"` is the runner version (`agent-runner/src/artifact.ts` RUNNER_VERSION, informational), not the agent version
 
+## Rebase onto feat/multi-agent-review (2026-12-16)
+- migration regenerated: B's 0027_outstanding_korg → 0028_dapper_shiva (same SQL, after A's 0027_easy_dracula); journal + 0027 snapshot taken from A
+- conflict nav.ts GLOBAL section → both items (Multi-Agent Review, CI Runs); keys.ts, modules/index.ts auto-merged
+- verify: check-shared in sync; server full 768 passed; client check 423 passed; arch clean
+
 ## Follow-ups
 
 ## Run summary
