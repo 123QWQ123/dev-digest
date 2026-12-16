@@ -161,6 +161,17 @@ export interface PathPullRef {
   author: string;
 }
 
+/** Metadata of one finished GitHub Actions workflow run. */
+export interface WorkflowRunMeta {
+  id: number;
+  headSha: string;
+  repositoryId: number;
+  prNumber: number | null;
+  conclusion: string | null;
+  htmlUrl: string;
+  createdAt: string;
+}
+
 export interface GitHubClient {
   listPullRequests(repo: RepoRef): Promise<PrMeta[]>;
   getPullRequest(repo: RepoRef, n: number): Promise<PrDetail>;
@@ -184,6 +195,17 @@ export interface GitHubClient {
   commitFiles(repo: RepoRef, payload: CommitFilesPayload): Promise<{ branch: string }>;
   /** The open PR whose head is `branch`, if any (so re-publish reuses it). */
   findOpenPr(repo: RepoRef, branch: string): Promise<{ url: string } | null>;
+  getRepositoryId(repo: RepoRef): Promise<number>;
+  /** Newest-first completed `pull_request` runs of one workflow file; one page, at most `limit` (<= 100). */
+  listCompletedWorkflowRuns(repo: RepoRef, workflowFile: string, limit: number): Promise<WorkflowRunMeta[]>;
+  /** Text of `fileName` inside the run's non-expired artifact `artifactName`; null when absent/expired/too big. */
+  readRunArtifactFile(
+    repo: RepoRef,
+    runId: number,
+    artifactName: string,
+    fileName: string,
+    maxBytes: number,
+  ): Promise<string | null>;
   getIssue(repo: RepoRef, n: number): Promise<IssueMeta>;
   /** GET /user — for "posting as @user". */
   currentLogin(): Promise<string>;

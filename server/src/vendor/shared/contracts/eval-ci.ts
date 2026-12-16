@@ -515,6 +515,84 @@ export const CiResultArtifact = z.object({
 });
 export type CiResultArtifact = z.infer<typeof CiResultArtifact>;
 
+// --- Export to CI (SPEC-09): wizard / install / pull-ingest contracts -------
+
+export const CiPostAs = z.enum(['github_review', 'pr_comment', 'none']);
+export type CiPostAs = z.infer<typeof CiPostAs>;
+
+export const CiOptions = z.object({
+  repo_id: z.string().uuid(),
+  post_as: CiPostAs.default('github_review'),
+  include_reopened: z.boolean().default(false),
+});
+export type CiOptions = z.infer<typeof CiOptions>;
+export type CiOptionsBody = z.input<typeof CiOptions>;
+
+export const CiInstallInput = CiOptions.extend({ workflow: z.string().min(1).max(65_536) });
+export type CiInstallInput = z.infer<typeof CiInstallInput>;
+export type CiInstallInputBody = z.input<typeof CiInstallInput>;
+
+export const CiPreview = z.object({
+  /** Runner file: contents '' and editable false (not shipped to the browser). */
+  files: z.array(CiFile),
+  provider_ok: z.boolean(),
+  runner_ok: z.boolean(),
+});
+export type CiPreview = z.infer<typeof CiPreview>;
+
+export const CiInstallResult = z.object({ pr_url: z.string(), installation_id: z.string() });
+export type CiInstallResult = z.infer<typeof CiInstallResult>;
+
+export const CiZip = z.object({ filename: z.literal('devdigest-ci.zip'), base64: z.string() });
+export type CiZip = z.infer<typeof CiZip>;
+
+export const CiVerdict = z.enum(['no_findings', 'passed', 'blocked', 'no_result']);
+export type CiVerdict = z.infer<typeof CiVerdict>;
+
+export const CiInstallationRow = z.object({
+  id: z.string(),
+  repo: z.string(),
+  repo_id: z.string().nullable(),
+  target_type: CiTarget,
+  workflow_version: z.number().int().nullable(),
+  installed_at: z.string(),
+  latest_verdict: CiVerdict.nullable(),
+});
+export type CiInstallationRow = z.infer<typeof CiInstallationRow>;
+
+export const CiRunRow = z.object({
+  id: z.string(),
+  ran_at: z.string().nullable(),
+  repo: z.string().nullable(),
+  pr_number: z.number().int().nullable(),
+  pr_title: z.string().nullable(),
+  agent_id: z.string().nullable(),
+  agent_name: z.string().nullable(),
+  verdict: CiVerdict,
+  critical: z.number().int().nullable(),
+  warning: z.number().int().nullable(),
+  suggestion: z.number().int().nullable(),
+  cost_usd: z.number().nullable(),
+  duration_ms: z.number().int().nullable(),
+  job_url: z.string().nullable(),
+  head_sha: z.string().nullable(),
+});
+export type CiRunRow = z.infer<typeof CiRunRow>;
+
+export const CiRunsQuery = z.object({
+  agent_id: z.string().uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(100),
+});
+export type CiRunsQuery = z.infer<typeof CiRunsQuery>;
+
+export const CiRefreshResult = z.object({
+  ingested: z.number().int(),
+  skipped: z.number().int(),
+  /** "owner/name" per failed installation. */
+  unreachable: z.array(z.string()),
+});
+export type CiRefreshResult = z.infer<typeof CiRefreshResult>;
+
 // ===========================================================================
 // Conformance (PRD ↔ PR) — API record (the analysis shape is `Conformance`)
 // ===========================================================================

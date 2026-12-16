@@ -1,4 +1,5 @@
 import { Octokit } from 'octokit';
+import { unzipSync } from 'fflate';
 import type {
   GitHubClient,
   RepoRef,
@@ -12,6 +13,7 @@ import type {
   CommitFilesPayload,
   IssueMeta,
   PathPullRef,
+  WorkflowRunMeta,
 } from '@devdigest/shared';
 import { TimeoutError, isTransient, withRetry, withTimeout } from '../../platform/resilience.js';
 import { buildPathHistoryQuery, parsePathHistory } from './path-history.js';
@@ -412,6 +414,100 @@ export class OctokitGitHubClient implements GitHubClient {
         TIMEOUT,
       ),
     );
+  }
+
+  async getRepositoryId(repo: RepoRef): Promise<number> {
+    const res = await withRetry(() =>
+      withTimeout(this.octokit.rest.repos.get({ owner: repo.owner, repo: repo.name }), TIMEOUT),
+    );
+    return res.data.id;
+  }
+
+  async listCompletedWorkflowRuns(
+    repo: RepoRef,
+    workflowFile: string,
+    limit: number,
+  ): Promise<WorkflowRunMeta[]> {
+    const res = await withRetry(() =>
+      withTimeout(
+        this.octokit.rest.actions.listWorkflowRuns({
+          owner: repo.owner,
+          repo: repo.name,
+          workflow_id: workflowFile,
+          status: 'completed',
+          event: 'pull_request',
+          per_page: Math.min(Math.max(limit, 1), 100),
+        }),
+        TIMEOUT,
+      ),
+    );
+    return res.data.workflow_runs.map((r) => ({
+      id: r.id,
+      headSha: r.head_sha,
+      repositoryId: r.repository.id,
+      prNumber: r.pull_requests?.[0]?.number ?? null,
+      conclusion: r.conclusion,
+      htmlUrl: r.html_url,
+      createdAt: r.created_at,
+    }));
+  }
+
+  async readRunArtifactFile(
+    repo: RepoRef,
+    runId: number,
+    artifactName: string,
+    fileName: string,
+    maxBytes: number,
+  ): Promise<string | null> {
+    try {
+      const list = await withRetry(() =>
+        withTimeout(
+          this.octokit.rest.actions.listWorkflowRunArtifacts({
+            owner: repo.owner,
+            repo: repo.name,
+            run_id: runId,
+            name: artifactName,
+          }),
+          TIMEOUT,
+        ),
+      );
+      const artifact = list.data.artifacts.find((a) => !a.expired);
+      if (!artifact || artifact.size_in_bytes > maxBytes) return null;
+      const dl = await withRetry(() =>
+        withTimeout(
+          this.octokit.rest.actions.downloadArtifact({
+            owner: repo.owner,
+            repo: repo.name,
+            artifact_id: artifact.id,
+            archive_format: 'zip',
+          }),
+          TIMEOUT,
+        ),
+      );
+      // Zip-bomb defence: the filter runs BEFORE an entry is inflated. Only the result
+      // file is inflated, and only when its declared size fits maxBytes; every other
+      // entry is never decompressed.
+      let tooBig = false;
+      const files = unzipSync(new Uint8Array(dl.data as ArrayBuffer), {
+        filter: (f) => {
+          if (f.name !== fileName) return false;
+          if (f.originalSize > maxBytes) {
+            tooBig = true;
+            return false;
+          }
+          return true;
+        },
+      });
+      const entry = files[fileName];
+      if (tooBig || !entry || entry.length > maxBytes) return null;
+      // Fatal decoder: invalid UTF-8 throws and is treated as "no artifact".
+      return new TextDecoder('utf-8', { fatal: true }).decode(entry);
+    } catch (e) {
+      const status = (e as { status?: number }).status;
+      if (status === 404 || status === 410 || e instanceof TypeError) return null;
+      // Re-throw without the redirect URL / headers an Octokit error may carry.
+      throw Object.assign(new Error('readRunArtifactFile failed'), { status });
+    }
   }
 
   async getIssue(repo: RepoRef, n: number): Promise<IssueMeta> {

@@ -287,6 +287,7 @@ export class SkillsRepository {
       JOIN ${t.agentRuns} r
         ON r.workspace_id = s.workspace_id
        AND r.status = 'done'
+       AND r.source = 'local'
        AND r.ran_at >= now() - make_interval(days => ${windowDays})
       LEFT JOIN ${t.runSkills} rs ON rs.run_id = r.id AND rs.skill_id = s.id
       WHERE s.workspace_id = ${workspaceId}
