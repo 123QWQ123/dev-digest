@@ -25,6 +25,9 @@ export function useStartMultiRun() {
       qc.invalidateQueries({ queryKey: queryKeys.reviews(prId) });
       qc.invalidateQueries({ queryKey: queryKeys.prActiveRuns(prId) });
       qc.invalidateQueries({ queryKey: queryKeys.prRuns(prId) });
+      qc.invalidateQueries({ queryKey: queryKeys.prSmartDiff(prId) });
+      // A run derives the PR intent when it is missing or stale.
+      qc.invalidateQueries({ queryKey: queryKeys.prIntent(prId) });
     },
   });
 }

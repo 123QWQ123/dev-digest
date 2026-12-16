@@ -5,7 +5,7 @@ Plan: docs/plans/2026-12-16-multi-agent-review.md · Spec: specs/2026-12-16-mult
 - Commit policy: per group and fix round (main session commits)
 - Base: a511303
 - Run start: a511303
-- Phase: verify
+- Phase: done (manual demo pending)
 - L07 rules: implementer writes NO new tests; review chain architecture-reviewer → fix loop (≤2) → plan-verifier; no /code-review.
 
 ## Implementation log
@@ -26,6 +26,12 @@ Plan: docs/plans/2026-12-16-multi-agent-review.md · Spec: specs/2026-12-16-mult
 - arch: 0 critical / 0 major / 1 minor (baseline unchanged; server+client arch:check clean)
 - R1-1 [minor · architecture-reviewer] server/src/modules/reviews/repository/multi-run.repo.ts:6 — duplicate `ReviewRow` type (onion-dto-at-boundary) — decision: fix together with plan-verifier misses (one fix round)
 - /code-review: not run (L07 rule)
+
+## Implementation log — fix round 1
+
+- F1 (R1-1) ✅ 2026-12-16 — ReviewRow moved to server/src/db/rows.ts, reused by repository.ts (re-export) and multi-run.repo.ts; verify: server check → pass
+- F2 (R1-2) ✅ 2026-12-16 — useStartMultiRun also invalidates prSmartDiff + prIntent (as old useRunReview); verify: client check → pass
+- F3 (R1-3) ✅ 2026-12-16 — runs.ts: 3-arg pgTable forces re-indent; reverted prettier line reflows (agentId/prId/source); verify: server check → pass
 
 ## Follow-ups
 

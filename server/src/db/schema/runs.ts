@@ -23,12 +23,8 @@ export const agentRuns = pgTable(
     workspaceId: uuid('workspace_id')
       .notNull()
       .references(() => workspaces.id, { onDelete: 'cascade' }),
-    agentId: uuid('agent_id').references(() => agents.id, {
-      onDelete: 'set null',
-    }),
-    prId: uuid('pr_id').references(() => pullRequests.id, {
-      onDelete: 'set null',
-    }),
+    agentId: uuid('agent_id').references(() => agents.id, { onDelete: 'set null' }),
+    prId: uuid('pr_id').references(() => pullRequests.id, { onDelete: 'set null' }),
     ranAt: timestamp('ran_at', { withTimezone: true }).defaultNow().notNull(),
     provider: text('provider'),
     model: text('model'),
@@ -40,9 +36,7 @@ export const agentRuns = pgTable(
     status: text('status'),
     /** Failure reason when status='failed' (LLM/API error, timeout, quota, …). */
     error: text('error'),
-    source: text('source', { enum: ['local', 'ci'] })
-      .notNull()
-      .default('local'),
+    source: text('source', { enum: ['local', 'ci'] }).notNull().default('local'),
     findingsCount: integer('findings_count'),
     grounding: text('grounding'),
     /** Review score (0-100) for this run; null on failed/cancelled runs. */

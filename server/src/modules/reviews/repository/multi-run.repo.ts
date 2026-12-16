@@ -1,9 +1,7 @@
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import type { Db } from '../../../db/client.js';
 import * as t from '../../../db/schema.js';
-import type { FindingRow } from '../../../db/rows.js';
-
-export type ReviewRow = typeof t.reviews.$inferSelect;
+import type { FindingRow, ReviewRow } from '../../../db/rows.js';
 
 /** Header of a multi-agent run (joined with its PR). */
 export interface MultiRunHeader {
