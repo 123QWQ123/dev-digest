@@ -73,4 +73,7 @@ export const queryKeys = {
   evalOverview: () => ["eval-overview"] as const,
   evalCompare: (a: Id, b: Id) => ["eval-compare", a, b] as const,
   evalCompareAll: () => ["eval-compare"] as const,
+  /** Without an id it is the prefix matching every CI runs list (a refresh changes them all). */
+  ciRuns: (agentId?: Id) => (agentId ? (["ci-runs", agentId] as const) : (["ci-runs"] as const)),
+  ciInstallations: (agentId: Id) => ["ci-installations", agentId] as const,
 };

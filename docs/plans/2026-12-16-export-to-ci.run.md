@@ -19,6 +19,10 @@ Plan: docs/plans/2026-12-16-export-to-ci.md · Spec: specs/2026-12-16-export-to-
 - T7 ✅ 2026-12-16 — files: agents/repository.ts (runAggregates, recentRuns), skills/repository.ts (runUsage); verify: server full → pass
 - T8 ✅ 2026-12-16 — files: server/README.md; verify: agent-check server full + check-shared + client typecheck → pass
 
+- T9 ✅ 2026-12-16 — files: client/src/lib/hooks/ci.ts, keys.ts, messages/en/ci.json; verify: client typecheck + arch → pass
+- T10 ✅ 2026-12-16 — files: client/src/components/ci/CiRunsTable/{CiRunsTable.tsx,index.ts,helpers.ts,styles.ts}; verify: client typecheck → pass
+- T11 ✅ 2026-12-16 — files: client/src/app/ci/page.tsx, _components/CiRunsView/{CiRunsView.tsx,index.ts,styles.ts}, vendor/ui/nav.ts; verify: client full → typecheck, lint, 424 tests, arch pass
+
 ## Follow-ups
 
 ## Run summary
