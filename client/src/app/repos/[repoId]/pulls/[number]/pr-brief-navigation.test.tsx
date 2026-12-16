@@ -12,6 +12,7 @@ import prReview from "@/../messages/en/prReview.json";
 import blast from "@/../messages/en/blast.json";
 import common from "@/../messages/en/common.json";
 import shell from "@/../messages/en/shell.json";
+import multiAgent from "@/../messages/en/multiAgent.json";
 import { makeBrief } from "./_components/OverviewTab/_components/PrBrief/test-utils";
 import PRDetailPage from "./page";
 
@@ -65,10 +66,13 @@ vi.mock("@/lib/hooks/reviews", () => ({
   useDeleteRun: () => ({ mutate: vi.fn() }),
   useRunStateInvalidation: () => ({ invalidateActiveRuns: vi.fn(), invalidateRunHistory: vi.fn(), invalidateReviewResults: vi.fn() }),
   useInvalidateOnRunsSettled: () => undefined,
-  useRunReview: () => ({ mutate: vi.fn(), isPending: false }),
   usePrComments: () => ({ data: [] }),
   useCreatePrComment: () => ({ isPending: false, mutateAsync: vi.fn() }),
   useFindingAction: () => ({ isPending: false, mutate: vi.fn() }),
+}));
+vi.mock("@/lib/hooks/multi-agent", () => ({
+  useStartMultiRun: () => ({ mutate: vi.fn(), isPending: false }),
+  useLatestMultiRun: () => ({ data: null }),
 }));
 vi.mock("@/lib/hooks/agents", () => ({ useAgents: () => ({ data: [] }) }));
 vi.mock("@/lib/hooks/smart-diff", () => ({ useSmartDiff: () => ({ data: h.smartDiff }) }));
@@ -136,7 +140,7 @@ const SMART: SmartDiffResponse = {
 
 function page() {
   return (
-    <NextIntlClientProvider locale="en" messages={{ brief, prReview, blast, common, shell }}>
+    <NextIntlClientProvider locale="en" messages={{ brief, prReview, blast, common, shell, multiAgent }}>
       <PRDetailPage />
     </NextIntlClientProvider>
   );

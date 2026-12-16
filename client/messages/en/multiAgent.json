@@ -1,0 +1,23 @@
+{
+  "checklist": {
+    "agentsLegend": "Agents to run",
+    "estimate": "≈ {seconds}s · {cost}",
+    "noHistory": "no history",
+    "totalLabel": "Total ≈ {seconds}s · {cost} · parallel fan-out",
+    "noEstimate": "No estimate yet — run these agents once",
+    "run": "Run multi-agent review ({count})",
+    "starting": "Starting…",
+    "selectPr": "Select a pull request to run agents on it.",
+    "loadError": "Couldn't load the agents.",
+    "startError": "Couldn't start the review.",
+    "emptyTitle": "Enable agents to run reviews",
+    "emptyBody": "No agent is enabled yet.",
+    "emptyCta": "Go to Agents"
+  },
+  "picker": {
+    "trigger": "Pick agents to run",
+    "panelLabel": "Pick agents to run",
+    "configure": "Configure agents…",
+    "openReview": "Open multi-agent review"
+  }
+}

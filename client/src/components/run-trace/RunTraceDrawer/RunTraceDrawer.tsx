@@ -28,6 +28,24 @@ export interface RunTraceDrawerProps {
   onClose: () => void;
 }
 
+/** Esc closes the drawer; on unmount focus goes back to the control that opened it (if still in the DOM). */
+function useEscapeAndFocusReturn(onClose: () => void) {
+  const onCloseRef = React.useRef(onClose);
+  onCloseRef.current = onClose;
+
+  React.useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onCloseRef.current();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      if (opener?.isConnected) opener.focus();
+    };
+  }, []);
+}
+
 /**
  * Run Trace + Live Log drawer. While `running`, the Live-log tab streams events
  * over SSE (useRunEvents). The Trace tab loads the persisted single-document
@@ -43,6 +61,7 @@ export default function RunTraceDrawer({
 }: RunTraceDrawerProps) {
   const t = useTranslations("runs");
   const [tab, setTab] = React.useState<string>(running ? "log" : "trace");
+  useEscapeAndFocusReturn(onClose);
   const { events, running: liveRunning } = useRunEvents(running ? [runId] : []);
   // Load the persisted trace once we're not (or no longer) running.
   const stillRunning = running && liveRunning;
