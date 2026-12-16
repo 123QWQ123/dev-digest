@@ -152,6 +152,21 @@ finding/agent/case/run; `409` finding undecided, PR diff not stored, "Run alread
 agent, enforced by a partial unique index), "Already the current config". Runs left `running` by a dead process are
 marked `failed` on boot.
 
+### Export to CI routes (SPEC-09)
+
+`modules/ci/routes.ts`; behaviour in [`specs/2026-12-16-export-to-ci.md`](../specs/2026-12-16-export-to-ci.md). Exports one
+agent to one imported repo as a PR on `devdigest/ci` (or a zip); finished runs are pulled back from GitHub on refresh
+(no inbound endpoint). Needs `GITHUB_TOKEN` scopes: Contents, Pull requests, Workflows: write + Actions: read.
+
+| Route | Body | Response |
+|-------|------|----------|
+| `POST /agents/:id/ci/preview` | `{ repo_id, post_as?, include_reopened? }` | `CiPreview` (files, `provider_ok`, `runner_ok`); no GitHub call |
+| `POST /agents/:id/ci/install` | preview body + `workflow` (edited text, committed verbatim) | `CiInstallResult`; `400` `ci_provider_not_openrouter` / `ci_runner_missing` · `404` agent / repo · `502` `ci_install_failed` (fixed message) |
+| `POST /agents/:id/ci/zip` | as install | `CiZip` (base64); no GitHub call, no installation row |
+| `GET /agents/:id/ci/installations` | — | `CiInstallationRow[]` |
+| `GET /ci/runs?agent_id=&limit=` | — | `CiRunRow[]` (newest first, max 100) |
+| `POST /ci/refresh` | — | `CiRefreshResult` (`ingested`, `skipped`, `unreachable` repos) |
+
 ### Smart Diff route (M3)
 
 `modules/smart-diff/routes.ts`; behaviour in [`specs/m3-smart-diff.md`](./specs/m3-smart-diff.md).
@@ -221,7 +236,7 @@ A `project_context_budget` key stored by an older version stays in the settings 
 | `DATABASE_URL` | `postgres://devdigest:devdigest@localhost:5432/devdigest` | required to migrate/serve |
 | `API_PORT` / `WEB_PORT` | `3001` / `3000` | API port; `WEB_PORT` also sets the allowed CORS origin |
 | `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` / `OPENROUTER_API_KEY` | — | optional, per-provider; also settable via Settings UI |
-| `GITHUB_TOKEN` | — | optional; PAT with repo scope (`GITHUB_PAT` accepted as a fallback) |
+| `GITHUB_TOKEN` | — | optional; fine-grained PAT with Contents, Pull requests and Workflows: write + Actions: read (or classic `repo` + `workflow`); `GITHUB_PAT` accepted as a fallback |
 | `EMBEDDINGS_ENABLED` | `false` | memory/RAG embeddings (OpenAI); off → **zero** OpenAI calls |
 | `REPO_INTEL_ENABLED` | `true` | repo skeleton + callers in the prompt; `false` → ripgrep-only |
 | `DEVDIGEST_CLONE_DIR` | `./clones` | imported-repo checkouts (git-ignored) |

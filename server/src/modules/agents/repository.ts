@@ -398,6 +398,7 @@ export class AgentsRepository {
       FROM ${t.agentRuns} r
       WHERE r.workspace_id = ${workspaceId}
         AND r.agent_id IS NOT NULL
+        AND r.source = 'local'
         AND r.ran_at >= now() - make_interval(days => ${windowDays})
         ${agentId ? sql`AND r.agent_id = ${agentId}` : sql``}
       GROUP BY r.agent_id
@@ -460,7 +461,13 @@ export class AgentsRepository {
         findings: t.agentRuns.findingsCount,
       })
       .from(t.agentRuns)
-      .where(and(eq(t.agentRuns.agentId, agentId), eq(t.agentRuns.status, 'done')))
+      .where(
+        and(
+          eq(t.agentRuns.agentId, agentId),
+          eq(t.agentRuns.status, 'done'),
+          eq(t.agentRuns.source, 'local'),
+        ),
+      )
       .orderBy(desc(t.agentRuns.ranAt))
       .limit(limit);
   }

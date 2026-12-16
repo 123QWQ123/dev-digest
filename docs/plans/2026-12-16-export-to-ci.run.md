@@ -1,0 +1,24 @@
+# Run: Export to CI (SPEC-09)
+Plan: docs/plans/2026-12-16-export-to-ci.md · Spec: specs/2026-12-16-export-to-ci.md
+
+## Run state
+- Commit policy: per group and fix round (main session commits)
+- Base: a511303
+- Run start: a511303
+- Phase: implement
+- L07 rules: implementer writes NO new tests; review chain architecture-reviewer → fix loop (≤2) → plan-verifier; no /code-review.
+
+## Implementation log
+<!-- group implementers append T<n> lines here -->
+- T1 ✅ 2026-12-16 — files: server/src/vendor/shared/contracts/eval-ci.ts, adapters.ts (+ client vendor synced); verify: check-shared + server typecheck → pass
+- T2 ⚠️ 2026-12-16 — files: server/src/db/schema/ci.ts, migrations/0027_outstanding_korg.sql + meta; SQL generated and read (only ALTER ci_* + 2 unique + 1 index + 2 FK); NOT applied to devdigest_ci: agent-guard blocks the migrate command for the implementer, so the main session must apply it; verify: server typecheck → pass
+- T3 ✅ 2026-12-16 — files: server/src/adapters/github/octokit.ts, adapters/mocks.ts; verify: typecheck + arch → pass
+- T4 ✅ 2026-12-16 — files: server/src/modules/ci/{constants.ts,domain/{slug,manifest,workflow,verdict,files}.ts}; verify: typecheck + arch → pass
+- T5 ✅ 2026-12-16 — files: server/src/modules/ci/{ports,repository,service,compose,routes}.ts, modules/index.ts; verify: typecheck + arch → pass
+- T6 ✅ 2026-12-16 — files: server/src/modules/ci/domain/ingest.ts + refresh/reads in repository/service/routes; verify: typecheck + arch → pass
+- T7 ✅ 2026-12-16 — files: agents/repository.ts (runAggregates, recentRuns), skills/repository.ts (runUsage); verify: server full → pass
+- T8 ✅ 2026-12-16 — files: server/README.md; verify: agent-check server full + check-shared + client typecheck → pass
+
+## Follow-ups
+
+## Run summary
