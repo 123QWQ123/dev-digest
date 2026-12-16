@@ -32,15 +32,26 @@ export function ExportWizard({ agent, initialRepoId, onClose }: Props) {
   const prDone = w.method === "pr" && !!w.install.data;
   const installFailed = w.method === "pr" ? w.install.isError : w.zip.isError;
 
-  // Focus moves into the dialog on open; Esc closes it (the opener regains focus in `onClose`).
+  // `onClose` is a new function on every parent render; read it through a ref so the
+  // effects below run once and a parent re-render never pulls focus out of a field.
+  const onCloseRef = React.useRef(onClose);
+  React.useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  // Focus moves into the dialog on open only (the opener regains focus in `onClose`).
   React.useEffect(() => {
     dialogRef.current?.focus();
+  }, []);
+
+  // Esc closes the dialog.
+  React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") onCloseRef.current();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, []);
 
   let body;
   let footer;

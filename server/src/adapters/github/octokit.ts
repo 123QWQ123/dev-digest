@@ -484,9 +484,22 @@ export class OctokitGitHubClient implements GitHubClient {
           TIMEOUT,
         ),
       );
-      const files = unzipSync(new Uint8Array(dl.data as ArrayBuffer));
+      // Zip-bomb defence: the filter runs BEFORE an entry is inflated. Only the result
+      // file is inflated, and only when its declared size fits maxBytes; every other
+      // entry is never decompressed.
+      let tooBig = false;
+      const files = unzipSync(new Uint8Array(dl.data as ArrayBuffer), {
+        filter: (f) => {
+          if (f.name !== fileName) return false;
+          if (f.originalSize > maxBytes) {
+            tooBig = true;
+            return false;
+          }
+          return true;
+        },
+      });
       const entry = files[fileName];
-      if (!entry) return null;
+      if (tooBig || !entry || entry.length > maxBytes) return null;
       // Fatal decoder: invalid UTF-8 throws and is treated as "no artifact".
       return new TextDecoder('utf-8', { fatal: true }).decode(entry);
     } catch (e) {

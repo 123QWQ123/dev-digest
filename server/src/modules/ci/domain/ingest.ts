@@ -1,5 +1,14 @@
 import { CiResultArtifact, type WorkflowRunMeta } from '@devdigest/shared';
 
+/** Largest value a Postgres `integer` column holds; artifact counts go into such columns. */
+const PG_INT_MAX = 2_147_483_647;
+
+/** Artifact counts / duration must fit the 32-bit columns they are stored in (and not be negative). */
+function countsInRange(a: CiResultArtifact): boolean {
+  const ints = [a.findings_count, a.critical, a.warning, a.suggestion, a.duration_ms];
+  return ints.every((n) => n == null || (n >= 0 && n <= PG_INT_MAX));
+}
+
 export type IngestDecision = { kind: 'skip' } | { kind: 'store'; artifact: CiResultArtifact | null };
 
 /**
@@ -25,6 +34,7 @@ export function validateRun(input: {
   const parsed = CiResultArtifact.safeParse(raw);
   if (!parsed.success) return { kind: 'skip' };
   const artifact = parsed.data;
+  if (!countsInRange(artifact)) return { kind: 'skip' };
   if (installation.githubRepoId === null || run.repositoryId !== installation.githubRepoId) {
     return { kind: 'skip' };
   }

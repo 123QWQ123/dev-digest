@@ -6,9 +6,11 @@ import type {
   CiPreview,
   CiRefreshResult,
   CiRunRow,
+  CiResultArtifact,
   CiZip,
   GitHubClient,
   RepoRef,
+  WorkflowRunMeta,
 } from '@devdigest/shared';
 import { AppError, ConfigError, NotFoundError } from '../../platform/errors.js';
 import { TimeoutError, withTimeout } from '../../platform/resilience.js';
@@ -238,29 +240,47 @@ export class CiService {
         continue;
       }
       const { artifact } = decision;
-      const prId =
-        run.prNumber === null ? null : await this.repo.findPullId(workspaceId, inst.repo, run.prNumber);
-      const stored = await this.repo.insertCiRun({
-        installationId: inst.id,
-        workspaceId,
-        agentId: inst.agentId,
-        agentModel: inst.agentModel,
-        githubRunId: run.id,
-        prNumber: run.prNumber,
-        prId,
-        headSha: run.headSha,
-        githubUrl: safeJobUrl(run.htmlUrl),
-        verdict: deriveCiVerdict(run.conclusion, artifact),
-        critical: artifact?.critical ?? null,
-        warning: artifact?.warning ?? null,
-        suggestion: artifact?.suggestion ?? null,
-        findingsCount: artifact?.findings_count ?? null,
-        costUsd: artifact?.cost_usd ?? null,
-        durationMs: artifact?.duration_ms ?? null,
-        ranAt: new Date(run.createdAt),
-      });
+      // One run that fails to store is skipped (and retried on the next refresh, as it
+      // is not recorded) instead of blocking every older run of this installation.
+      let stored: boolean;
+      try {
+        stored = await this.storeRun(workspaceId, inst, run, artifact);
+      } catch (err) {
+        this.deps.log.warn({ installationId: inst.id, reason: failureReason(err) }, 'ci run not stored');
+        skipped += 1;
+        continue;
+      }
       if (stored) ingested += 1;
     }
     return { ingested, skipped };
+  }
+
+  private async storeRun(
+    workspaceId: string,
+    inst: GhaInstallation,
+    run: WorkflowRunMeta,
+    artifact: CiResultArtifact | null,
+  ): Promise<boolean> {
+    const prId =
+      run.prNumber === null ? null : await this.repo.findPullId(workspaceId, inst.repo, run.prNumber);
+    return this.repo.insertCiRun({
+      installationId: inst.id,
+      workspaceId,
+      agentId: inst.agentId,
+      agentModel: inst.agentModel,
+      githubRunId: run.id,
+      prNumber: run.prNumber,
+      prId,
+      headSha: run.headSha,
+      githubUrl: safeJobUrl(run.htmlUrl),
+      verdict: deriveCiVerdict(run.conclusion, artifact),
+      critical: artifact?.critical ?? null,
+      warning: artifact?.warning ?? null,
+      suggestion: artifact?.suggestion ?? null,
+      findingsCount: artifact?.findings_count ?? null,
+      costUsd: artifact?.cost_usd ?? null,
+      durationMs: artifact?.duration_ms ?? null,
+      ranAt: new Date(run.createdAt),
+    });
   }
 }
