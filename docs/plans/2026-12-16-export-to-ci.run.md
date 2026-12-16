@@ -30,6 +30,10 @@ Plan: docs/plans/2026-12-16-export-to-ci.md · Spec: specs/2026-12-16-export-to-
 - R1-1 [minor · architecture-reviewer] server/src/modules/ci/domain/files.ts:1 — `fflate` imported in domain (onion-domain-is-pure; pure lib, low impact) — decision: pending, fold into fix round after plan-verifier
 - plan-verifier: stopped mid-run (usage limit) — rerun
 
+## Implementation log — fix round 1
+- R1-1 ✅ 2026-12-16 — files: server/src/modules/ci/domain/files.ts, ci/zip.ts (new), ci/service.ts; verify: server check → pass
+- R1-2 ✅ 2026-12-16 — files: client .../TargetStep/TargetStep.tsx, styles.ts; verify: client check → pass
+
 ## Follow-ups
 
 ## Run summary

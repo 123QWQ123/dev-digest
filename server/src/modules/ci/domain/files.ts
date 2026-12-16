@@ -1,4 +1,3 @@
-import { zipSync, strToU8 } from 'fflate';
 import type { CiFile } from '@devdigest/shared';
 import { AGENTS_DIR, MEMORY_PATH, RUNNER_PATH, SKILLS_DIR, WORKFLOW_PATH } from '../constants.js';
 
@@ -23,11 +22,4 @@ export function buildCiFiles(input: CiFileInput): CiFile[] {
     { path: RUNNER_PATH, contents: input.runner, editable: false },
     { path: WORKFLOW_PATH, contents: input.workflow, editable: true },
   ];
-}
-
-/** Zip of the files (pure). */
-export function buildZip(files: CiFile[]): Uint8Array {
-  const entries: Record<string, Uint8Array> = {};
-  for (const f of files) entries[f.path] = strToU8(f.contents);
-  return zipSync(entries);
 }

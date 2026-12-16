@@ -16,18 +16,24 @@ export function TargetStep({ repoId, onRepo }: { repoId: string; onRepo: (id: st
   return (
     <div>
       <div style={s.cards}>
-        {TARGETS.map((target) => (
-          <div
-            key={target.key}
-            aria-disabled={target.enabled ? undefined : "true"}
-            tabIndex={target.enabled ? undefined : 0}
-            style={s.card(target.enabled)}
-          >
-            <strong>{t(`targets.${target.labelKey}`)}</strong>
-            <Badge>{target.enabled ? t("recommended") : t("soon")}</Badge>
-            <span style={s.desc}>{t(`targets.${target.descKey}`)}</span>
-          </div>
-        ))}
+        {TARGETS.map((target) => {
+          const content = (
+            <>
+              <strong>{t(`targets.${target.labelKey}`)}</strong>
+              <Badge>{target.enabled ? t("recommended") : t("soon")}</Badge>
+              <span style={s.desc}>{t(`targets.${target.descKey}`)}</span>
+            </>
+          );
+          return target.enabled ? (
+            <button key={target.key} type="button" aria-pressed="true" style={s.card(true)}>
+              {content}
+            </button>
+          ) : (
+            <div key={target.key} aria-disabled="true" tabIndex={0} style={s.card(false)}>
+              {content}
+            </div>
+          );
+        })}
       </div>
       {repos.isLoading && <Skeleton height={40} />}
       {repos.isError && <ErrorState title={t("reposError")} onRetry={() => void repos.refetch()} />}

@@ -12,6 +12,10 @@ export const s = {
     border: `1px solid ${enabled ? "var(--accent)" : "var(--border)"}`,
     opacity: enabled ? 1 : 0.6,
     cursor: enabled ? "default" : "not-allowed",
+    background: "transparent",
+    color: "inherit",
+    font: "inherit",
+    textAlign: "left",
   }),
   desc: { fontSize: 12, color: "var(--text-secondary)" } satisfies CSSProperties,
 } as const;

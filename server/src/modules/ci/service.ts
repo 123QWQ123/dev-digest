@@ -24,12 +24,13 @@ import {
   RUNS_PER_INSTALLATION,
   WORKFLOW_FILE,
 } from './constants.js';
-import { buildCiFiles, buildZip } from './domain/files.js';
+import { buildCiFiles } from './domain/files.js';
 import { safeJobUrl, validateRun } from './domain/ingest.js';
 import { buildManifest } from './domain/manifest.js';
 import { toSlug, uniqueSlugs } from './domain/slug.js';
 import { deriveCiVerdict, isIngestableConclusion } from './domain/verdict.js';
 import { buildWorkflow } from './domain/workflow.js';
+import { buildZip } from './zip.js';
 import type { CiAgentsPort, CiLogger, GhaInstallation } from './ports.js';
 import type { CiRepository } from './repository.js';
 
