@@ -76,7 +76,7 @@ export class AgentsService {
       this.repo.findingAggregates(workspaceId, STATS_WINDOW_DAYS),
     ]);
     const stats = agentCardStats(runs, findings);
-    const empty = { runs: 0, accept_rate: null, avg_cost_usd: null };
+    const empty = { runs: 0, accept_rate: null, avg_cost_usd: null, avg_duration_ms: null };
     return rows.map((r) => ({
       ...toAgentDto(r),
       skill_count: counts.get(r.id) ?? 0,

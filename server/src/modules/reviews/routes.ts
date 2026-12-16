@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { ReviewRunResponse, RunRequest } from '@devdigest/shared';
+import { MultiAgentRun, ReviewRunResponse, RunRequest } from '@devdigest/shared';
 import type { RunEvent } from '@devdigest/shared';
 import { getContext } from '../_shared/context.js';
 import { IdParams } from '../_shared/schemas.js';
@@ -11,6 +11,9 @@ import { createReviewService } from './compose.js';
 /**
  * reviews module.
  *   POST   /pulls/:id/review  {agentId} | {all:true}  → run review(s); returns runs
+ *   POST   /pulls/:id/review  {agentIds:[…]}           → multi-agent run; returns runs + multi_run_id
+ *   GET    /multi-agent-runs/latest[?pr_id=]           → newest multi-agent run (or null)
+ *   GET    /multi-agent-runs/:id                       → one multi-agent run (columns, groups, totals)
  *   GET    /runs/:id/events                            → SSE stream of RunEvent (replay-first)
  *   GET    /runs/:id/trace                             → the single-document RunTrace
  *   GET    /pulls/:id/reviews                          → persisted reviews + findings for a PR
@@ -36,6 +39,17 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
     async (req): Promise<ReviewRunResponse> => {
     const { workspaceId } = await getContext(container, req);
     const body = req.body;
+    if (body.agentIds !== undefined) {
+      const targets = await service.resolveAgentSet(workspaceId, body.agentIds);
+      const { runs, reviews, multi_run_id } = await service.runReview(
+        workspaceId,
+        req.params.id,
+        targets,
+        req.log,
+        { multi: true },
+      );
+      return { pr_id: req.params.id, runs, reviews, ...(multi_run_id ? { multi_run_id } : {}) };
+    }
     const targets = await service.resolveTargets(workspaceId, {
       ...(body.agentId !== undefined ? { agentId: body.agentId } : {}),
       ...(body.all !== undefined ? { all: body.all } : {}),
@@ -48,6 +62,30 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
     );
     return { pr_id: req.params.id, runs, reviews };
   });
+
+  // ---- Multi-agent runs (static /latest is registered before /:id) --------
+  app.get(
+    '/multi-agent-runs/latest',
+    {
+      schema: {
+        querystring: z.object({ pr_id: z.string().uuid().optional() }),
+        response: { 200: MultiAgentRun.nullable() },
+      },
+    },
+    async (req) => {
+      const { workspaceId } = await getContext(container, req);
+      return service.latestMultiRun(workspaceId, req.query.pr_id);
+    },
+  );
+
+  app.get(
+    '/multi-agent-runs/:id',
+    { schema: { params: IdParams, response: { 200: MultiAgentRun } } },
+    async (req) => {
+      const { workspaceId } = await getContext(container, req);
+      return service.getMultiRun(workspaceId, req.params.id);
+    },
+  );
 
   // ---- SSE: live run events (replay buffer first, then live; ends on done) -
   // No rate limit: SSE is one long-lived connection, not burst traffic.

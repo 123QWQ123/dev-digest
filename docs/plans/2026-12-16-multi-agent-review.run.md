@@ -12,6 +12,16 @@ Plan: docs/plans/2026-12-16-multi-agent-review.md · Spec: specs/2026-12-16-mult
 <!-- group implementers append T<n> lines here -->
 - T1 ✅ 2026-12-16 — files: server/src/vendor/shared/contracts/{platform,review-api,observability,knowledge}.ts (+ client vendor synced); verify: check-shared --fix, shared ✅, client typecheck ✅, server typecheck ⚠️ 2 expected errors in agents/helpers.ts:144 and agents/service.ts:80 (stats now needs avg_duration_ms; fixed by T6)
 
+- T2 ⚠️ 2026-12-16 — runs.ts schema, migration 0027_easy_dracula.sql + meta, run.repo.ts, multi-run.repo.ts, repository.ts; typecheck/arch ✅; migration generated, not applied (agent-guard blocks migrate for implementer; applied by main session after user OK)
+- T3 ✅ 2026-12-16 — multi-run.ts; typecheck/arch ✅
+- T4 ✅ 2026-12-16 — service.ts, run-executor.ts (Promise.all); typecheck ✅
+- T5 ✅ 2026-12-16 — routes.ts; typecheck ✅
+- T6 ✅ 2026-12-16 — agents/helpers.ts, agents/service.ts; server full: typecheck ✅, 768 tests ✅, arch ✅
+
 ## Follow-ups
 
 ## Run summary
+- T7 ✅ 2026-12-16 — files: client/src/lib/hooks/{keys,multi-agent,reviews,index}.ts, pr-brief-navigation.test.tsx (mocks); verify: client full → pass
+- T8 ✅ 2026-12-16 — files: RunTraceDrawer moved to client/src/components/run-trace/ (+Esc/focus return), page.tsx import, moved tests' message imports; verify: client full → pass
+- T9 ✅ 2026-12-16 — files: client/src/components/multi-agent/AgentChecklist/*, client/messages/en/multiAgent.json; verify: client full → pass
+- T10 ✅ 2026-12-16 — files: PR route AgentPicker/*, PrDetailHeader (+styles), page.tsx, RunReviewDropdown deleted; verify: client full → typecheck, lint, 423 tests, arch pass
