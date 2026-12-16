@@ -24,3 +24,5 @@ The older per-package specs in `<pkg>/specs/` stay as context for features built
 - [SPEC-05 Project Context reader + docs resync](./2026-12-10-project-context-reader.md) — approved
 - [SPEC-06 Eval Pipeline (L06)](./eval-pipeline.md) — implemented (rev 2: single-case run, 2026-12-15)
 - [SPEC-07 Skill Evals (Evals tab on the Skills page)](./2026-12-15-skill-evals.md) — implemented
+- [SPEC-08 Multi-Agent Review (L07, worktree A)](./2026-12-16-multi-agent-review.md) — approved
+- [SPEC-09 Export to CI (L07 feature B)](./2026-12-16-export-to-ci.md) — approved

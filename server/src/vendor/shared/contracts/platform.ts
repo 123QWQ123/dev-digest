@@ -352,6 +352,11 @@ export type IndexStatus = z.infer<typeof IndexStatus>;
 export const RunRequest = z.object({
   agentId: z.string().optional(),
   all: z.boolean().optional(),
+  /**
+   * Multi-agent run: the chosen agents. When present it wins over `agentId` / `all`.
+   * Emptiness and duplicates are validated in the service (400 `invalid_run_request`).
+   */
+  agentIds: z.array(z.string()).optional(),
 });
 export type RunRequest = z.infer<typeof RunRequest>;
 

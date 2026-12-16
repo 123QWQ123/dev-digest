@@ -13,14 +13,15 @@ import type { Finding, RunSummary, RunTrace } from '@devdigest/shared';
  * composes them so its public API stays identical.
  */
 
-import type { FindingRow, PullRow } from '../../db/rows.js';
-export type { FindingRow, PullRow };
-
-export type ReviewRow = typeof t.reviews.$inferSelect;
+import type { FindingRow, PullRow, ReviewRow } from '../../db/rows.js';
+export type { FindingRow, PullRow, ReviewRow };
 
 import * as reviewRepo from './repository/review.repo.js';
 import * as runRepo from './repository/run.repo.js';
 import * as pullRepo from './repository/pull.repo.js';
+import * as multiRunRepo from './repository/multi-run.repo.js';
+import type { MultiRunHeader, MultiRunRunRow } from './repository/multi-run.repo.js';
+export type { MultiRunHeader, MultiRunRunRow };
 
 export class ReviewRepository {
   constructor(private db: Db) {}
@@ -135,6 +136,8 @@ export class ReviewRepository {
     prId: string;
     provider: string | null;
     model: string | null;
+    agentName: string;
+    multiRunId?: string | null;
   }): Promise<string> {
     return runRepo.createAgentRun(this.db, values);
   }
@@ -178,5 +181,27 @@ export class ReviewRepository {
 
   getRunTrace(runId: string): Promise<RunTrace | undefined> {
     return runRepo.getRunTrace(this.db, runId);
+  }
+
+  // ---- multi-agent runs ---------------------------------------------------
+
+  createMultiRun(values: { workspaceId: string; prId: string }): Promise<string> {
+    return multiRunRepo.createMultiRun(this.db, values);
+  }
+
+  getMultiRun(workspaceId: string, id: string): Promise<MultiRunHeader | undefined> {
+    return multiRunRepo.getMultiRun(this.db, workspaceId, id);
+  }
+
+  latestMultiRunId(workspaceId: string, prId?: string): Promise<string | null> {
+    return multiRunRepo.latestMultiRunId(this.db, workspaceId, prId);
+  }
+
+  runsOfMultiRun(multiRunId: string): Promise<MultiRunRunRow[]> {
+    return multiRunRepo.runsOfMultiRun(this.db, multiRunId);
+  }
+
+  reviewsOfRuns(runIds: string[]): Promise<{ review: ReviewRow; findings: FindingRow[] }[]> {
+    return multiRunRepo.reviewsOfRuns(this.db, runIds);
   }
 }

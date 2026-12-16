@@ -10,7 +10,6 @@ import type {
   FindingActionKind,
   PrReviewComment,
   ReviewRecord,
-  ReviewRunResponse,
   RunEvent,
   RunSummary,
 } from "@devdigest/shared";
@@ -119,30 +118,6 @@ export function useCreatePrComment(prId: string | null | undefined) {
   });
 }
 
-// ---- Run a review (all enabled agents or a specific agent) ----
-export interface RunReviewInput {
-  prId: string;
-  agentId?: string;
-  all?: boolean;
-}
-
-export function useRunReview() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ prId, agentId, all }: RunReviewInput) =>
-      api.post<ReviewRunResponse>(`/pulls/${prId}/review`, {
-        ...(agentId ? { agentId } : {}),
-        ...(all ? { all } : {}),
-      }),
-    onSuccess: (_d, { prId }) => {
-      qc.invalidateQueries({ queryKey: queryKeys.reviews(prId) });
-      qc.invalidateQueries({ queryKey: queryKeys.prSmartDiff(prId) });
-      // A run derives the PR intent when it is missing or stale.
-      qc.invalidateQueries({ queryKey: queryKeys.prIntent(prId) });
-    },
-  });
-}
-
 // ---- Finding actions (accept/dismiss) ----
 export function useFindingAction() {
   const qc = useQueryClient();
@@ -167,6 +142,8 @@ export function useFindingAction() {
         qc.invalidateQueries({ queryKey: queryKeys.reviews(prId) });
         qc.invalidateQueries({ queryKey: queryKeys.prSmartDiff(prId) });
       }
+      // Finding cards in the multi-agent results view read from this cache.
+      qc.invalidateQueries({ queryKey: queryKeys.multiRunAll() });
       // Accept/dismiss moves the accept rate on agent + skill cards and Stats tabs.
       for (const key of [
         queryKeys.agents(),
@@ -183,7 +160,7 @@ export function useFindingAction() {
 /**
  * Subscribe to a run's SSE event stream. Returns the accumulated RunEvents and a
  * `running` flag (true until the stream closes). Live status for the
- * RunReviewDropdown / Live Log. Multiple runIds are subscribed in parallel.
+ * Live Log. Multiple runIds are subscribed in parallel.
  */
 export function useRunEvents(runIds: string[]) {
   const [events, setEvents] = React.useState<RunEvent[]>([]);

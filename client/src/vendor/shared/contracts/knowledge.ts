@@ -382,6 +382,7 @@ export const Agent = z.object({
       runs: z.number().int(),
       accept_rate: z.number().nullable(),
       avg_cost_usd: z.number().nullable(),
+      avg_duration_ms: z.number().nullable(),
     })
     .optional(),
 });

@@ -5,8 +5,8 @@ export { useSettings, useUpdateSettings, useTestConnection, useSecretsStatus, us
 export { useContextFiles, useContextFile, useContextAttachments, useSetContextAttachments, useContextSyncState, useReindexContext, useContextResync } from "./context";
 export { useAgents, useAgent, useCreateAgent, useUpdateAgent, useDeleteAgent, useProviderModels, useAgentStats } from "./agents";
 export type { CreateAgentInput, UpdateAgentInput } from "./agents";
-export { usePrActiveRuns, usePrRuns, usePrReviews, useDeleteRun, useCancelRun, useDeleteReview, usePrComments, useCreatePrComment, useRunReview, useFindingAction, useRunEvents, useRunStateInvalidation } from "./reviews";
-export type { ActiveRun, CreateCommentInput, RunReviewInput } from "./reviews";
+export { usePrActiveRuns, usePrRuns, usePrReviews, useDeleteRun, useCancelRun, useDeleteReview, usePrComments, useCreatePrComment, useFindingAction, useRunEvents, useRunStateInvalidation } from "./reviews";
+export type { ActiveRun, CreateCommentInput } from "./reviews";
 export { useSkills, useSkill, useSkillVersions, useSkillStats, useCreateSkill, useUpdateSkill, useDeleteSkill, useRestoreSkillVersion, useImportSkillPreview, useAgentSkills, useSetAgentSkills } from "./skills";
 export type { UpdateSkillArgs } from "./skills";
 export { usePrIntent, useDeriveIntent } from "./intent";

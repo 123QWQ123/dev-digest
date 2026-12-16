@@ -1,0 +1,84 @@
+{
+  "checklist": {
+    "agentsLegend": "Agents to run",
+    "estimate": "≈ {seconds}s · {cost}",
+    "noHistory": "no history",
+    "totalLabel": "Total ≈ {seconds}s · {cost} · parallel fan-out",
+    "noEstimate": "No estimate yet — run these agents once",
+    "run": "Run multi-agent review ({count})",
+    "starting": "Starting…",
+    "selectPr": "Select a pull request to run agents on it.",
+    "loadError": "Couldn't load the agents.",
+    "startError": "Couldn't start the review.",
+    "emptyTitle": "Enable agents to run reviews",
+    "emptyBody": "No agent is enabled yet.",
+    "emptyCta": "Go to Agents"
+  },
+  "picker": {
+    "trigger": "Pick agents to run",
+    "panelLabel": "Pick agents to run",
+    "configure": "Configure agents…",
+    "openReview": "Open multi-agent review"
+  },
+  "page": {
+    "title": "Multi-Agent Review",
+    "subtitle": "Run several agents on one pull request in parallel and compare what they find.",
+    "breadcrumb": "Multi-Agent Review",
+    "loadError": "Couldn't load the latest review.",
+    "loading": "Loading the latest review…"
+  },
+  "configure": {
+    "title": "Configure run",
+    "repo": "Repository",
+    "pr": "Pull request",
+    "prPlaceholder": "Select a pull request",
+    "prLabel": "#{number} {title}",
+    "reposError": "Couldn't load repositories.",
+    "pullsError": "Couldn't load pull requests.",
+    "noRepos": "Add a repository first to run a multi-agent review."
+  },
+  "run": {
+    "title": "Multi-Agent Review",
+    "subtitle": "Several agents review the same pull request in parallel.",
+    "pr": "#{number} {title}",
+    "meta": "{count} agents · parallel fan-out · {seconds}s total · {cost}",
+    "metaRunning": "{count} agents · parallel fan-out · running…",
+    "startNew": "Start new review",
+    "viewColumns": "Columns",
+    "viewTabs": "Tabs",
+    "viewSwitch": "View",
+    "notFoundTitle": "Multi-agent run not found",
+    "notFoundBody": "This run doesn't exist or was removed.",
+    "notFoundCta": "Back to Multi-Agent Review",
+    "loadError": "Couldn't load the multi-agent run.",
+    "noSeconds": "—"
+  },
+  "columns": {
+    "seconds": "{seconds}s · {cost}",
+    "statusRunning": "Running",
+    "statusDone": "Done",
+    "statusFailed": "Failed",
+    "statusCancelled": "Cancelled",
+    "running": "{agent} is running",
+    "viewTrace": "View trace",
+    "findingsCount": "{count} findings",
+    "noFindings": "No findings",
+    "score": "Score {score}"
+  },
+  "tabs": {
+    "viewTrace": "View trace",
+    "noFindings": "This agent reported no findings.",
+    "noSummary": "No summary.",
+    "stats": "{seconds}s · {cost}"
+  },
+  "disagree": {
+    "title": "Where agents disagree",
+    "onlyConflicts": "Show only conflicts",
+    "empty": "No findings to compare",
+    "noConflicts": "No conflicts between agents.",
+    "didNotFlag": "did not flag",
+    "runFailed": "run failed",
+    "running": "running…",
+    "take": "{agent}: {take}"
+  }
+}
