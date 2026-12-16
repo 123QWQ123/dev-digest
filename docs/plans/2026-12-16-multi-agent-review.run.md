@@ -5,7 +5,7 @@ Plan: docs/plans/2026-12-16-multi-agent-review.md · Spec: specs/2026-12-16-mult
 - Commit policy: per group and fix round (main session commits)
 - Base: a511303
 - Run start: a511303
-- Phase: review, round 1
+- Phase: verify
 - L07 rules: implementer writes NO new tests; review chain architecture-reviewer → fix loop (≤2) → plan-verifier; no /code-review.
 
 ## Implementation log
@@ -21,6 +21,11 @@ Plan: docs/plans/2026-12-16-multi-agent-review.md · Spec: specs/2026-12-16-mult
 - T12 ✅ 2026-12-16 — files: app/multi-agent-review/[runId]/page.tsx, _components/{MultiRunView/{MultiRunView,helpers,styles,index},TruncatedText}, multiAgent.json (run); verify: client full → pass
 - T13 ✅ 2026-12-16 — files: MultiRunView/_components/{ColumnsView(+ColumnCard,ColumnLiveLog),TabsView}, components/findings/FindingCard/{FindingCard.tsx,styles.ts} (showLearn), prReview.json (learnHint; unused runReview.* removed), multiAgent.json (columns, tabs); verify: client full → pass
 - T14 ✅ 2026-12-16 — files: MultiRunView/_components/DisagreementsBlock/*, multiAgent.json (disagree); running column's run_failed take shown as "running…"; verify: client full → typecheck, lint, 423 tests, arch pass
+
+## Review round 1
+- arch: 0 critical / 0 major / 1 minor (baseline unchanged; server+client arch:check clean)
+- R1-1 [minor · architecture-reviewer] server/src/modules/reviews/repository/multi-run.repo.ts:6 — duplicate `ReviewRow` type (onion-dto-at-boundary) — decision: fix together with plan-verifier misses (one fix round)
+- /code-review: not run (L07 rule)
 
 ## Follow-ups
 
