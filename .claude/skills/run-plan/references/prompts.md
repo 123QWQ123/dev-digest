@@ -74,7 +74,9 @@ Round ≥ 2: `code-review medium <path> <path> …` — only the files changed i
 ```
 Plan: <docs/plans/<file>.md>   Spec: <specs/<file>.md>   Run file: <docs/plans/<file>.run.md>
 Diff base: <base> (plus the working tree).
-Verify every plan item and every AC; checks via scripts/agent-check.sh (package once, AC tests by
+Source assignment: <path of the original request — homework PDF, issue, reviewer remarks — from the
+spec's input provenance or the user; or "none">
+Verify every source requirement (R-IDs, cuts flagged), every plan item and every AC; checks via scripts/agent-check.sh (package once, AC tests by
 -t "AC-"). Return your Plan Verification.
 ```
 

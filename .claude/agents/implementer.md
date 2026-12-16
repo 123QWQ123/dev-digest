@@ -134,6 +134,17 @@ How to apply:
    maps to a plan task; no debug output, commented-out code, stray TODOs, skipped/`.only` tests,
    or edits outside the plan. Do NOT assess architecture quality or security — list concerns in
    the report for the reviewers instead.
+   **Skill compliance pass (before the report).** `/pr-self-review` later reviews this diff with
+   one reviewer per skill from routing.json; whatever it finds then costs a whole extra round.
+   So, per skill you applied: take its rule index (`grep '^## ' <SKILL.md>`) and its anti-pattern /
+   "don't" lists, and walk your own diff (`git diff -- <files that skill covers>`) against them,
+   rule by rule. Typical misses: nested ternaries, inline styles, render-prop/factory helpers,
+   effect-dependency suppressions, a component with one consumer placed in a shared folder, magic
+   strings instead of message keys or constants, unchecked casts, tests that assert internals or
+   mock what they test, a missing comment before an assertion (`unit-testing`). Fix every violation
+   in lines you wrote (it counts toward the fix budget only if a check then fails); a violation in
+   code you did not touch → "Notes for reviewers", not a fix. Report the result under
+   "Skills applied" (`self-checked: N fixed`).
 6. Set the plan's Status to `DONE` or `BLOCKED` and return the report.
 
 ## Checks
@@ -199,6 +210,7 @@ Status: DONE | PARTIAL | BLOCKED
 
 ## Skills applied
 - T1: onion-architecture, typescript-expert, security, zod  (files: …)
+- Skill compliance pass: self-checked, <N> fixed (<skill: rule — file>, …) or "0 fixed"
 - No skill coverage: `path` (or "none")
 
 ## Checks
