@@ -63,7 +63,8 @@ const PR_BODY = [
   '- `GITHUB_TOKEN` is provided by Actions.',
 ].join('\n');
 
-const INSTALL_FAILED = 'Could not open the pull request on GitHub.';
+/** Covers every install step (repo lookup, commit, PR), so it names none of them. */
+const INSTALL_FAILED = 'Could not install the CI workflow on GitHub.';
 
 /** A fixed, provider-text-free reason for a failed GitHub call (safe to log). */
 function failureReason(err: unknown): string {

@@ -34,6 +34,11 @@ Plan: docs/plans/2026-12-16-export-to-ci.md · Spec: specs/2026-12-16-export-to-
 - R1-1 ✅ 2026-12-16 — files: server/src/modules/ci/domain/files.ts, ci/zip.ts (new), ci/service.ts; verify: server check → pass
 - R1-2 ✅ 2026-12-16 — files: client .../TargetStep/TargetStep.tsx, styles.ts; verify: client check → pass
 
+## Implementation log — fix round 2 (live demo findings)
+- D-1 ✅ 2026-12-16 — install error said "Could not open the pull request" also when the commit step failed; now "Could not install the CI workflow on GitHub." — files: server/src/modules/ci/service.ts; verify: server check → pass (621)
+- D-2 no change — `pr_title` null for a PR not imported in DevDigest is the spec'd behaviour (spec edge case "PR not imported → `#n` without title", AC-36)
+- D-3 no change — artifact `version: "1"` is the runner version (`agent-runner/src/artifact.ts` RUNNER_VERSION, informational), not the agent version
+
 ## Follow-ups
 
 ## Run summary
