@@ -5,7 +5,7 @@ Plan: docs/plans/2026-12-16-export-to-ci.md · Spec: specs/2026-12-16-export-to-
 - Commit policy: per group and fix round (main session commits)
 - Base: a511303
 - Run start: a511303
-- Phase: implement
+- Phase: review, round 1
 - L07 rules: implementer writes NO new tests; review chain architecture-reviewer → fix loop (≤2) → plan-verifier; no /code-review.
 
 ## Implementation log

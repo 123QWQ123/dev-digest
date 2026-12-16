@@ -1,6 +1,6 @@
 # Development Plan: Export to CI (L07 feature B)
 
-- Status: IN PROGRESS        <!-- DRAFT → APPROVED (by user) → IN PROGRESS → DONE / BLOCKED -->
+- Status: DONE        <!-- DRAFT → APPROVED (by user) → IN PROGRESS → DONE / BLOCKED -->
 - Revision: 1
 - Date: 2026-12-16
 - Modules: server | client (+ shared contracts; `agent-runner/` read-only)
