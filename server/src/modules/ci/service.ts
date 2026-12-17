@@ -140,14 +140,17 @@ export class CiService {
     try {
       const client = await this.deps.github();
       const githubRepoId = await client.getRepositoryId(ref);
+      // An open PR keeps its branch (AC-21); otherwise the branch starts again from the default branch.
+      const openPr = await client.findOpenPr(ref, CI_BRANCH);
       await client.commitFiles(ref, {
         branch: CI_BRANCH,
         base: repo.defaultBranch,
+        stackOnBranch: openPr !== null,
         message: COMMIT_MESSAGE,
         files: files.map((f) => ({ path: f.path, contents: f.contents })),
       });
       const pr =
-        (await client.findOpenPr(ref, CI_BRANCH)) ??
+        openPr ??
         (await client.openPullRequest(ref, {
           title: PR_TITLE,
           head: CI_BRANCH,
