@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { Skeleton } from "@devdigest/ui";
+import { Skeleton } from "@devdigest/ui/primitives";
 import { MultiRunView } from "../_components/MultiRunView";
 
 /* Route: /multi-agent-review/:runId. Thin entry — Suspense is required because the view reads `?trace=`. */

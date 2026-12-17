@@ -147,8 +147,13 @@ export interface CommitFile {
 export interface CommitFilesPayload {
   /** Branch to create-or-update with the commit (e.g. "devdigest/ci"). */
   branch: string;
-  /** Base branch to fork from when `branch` does not yet exist (e.g. "main"). */
+  /** Base branch the commit is built on unless `stackOnBranch` (e.g. "main"). */
   base: string;
+  /**
+   * true: add the commit on top of the existing `branch` (an open PR uses it).
+   * false: build the commit on `base` and point `branch` at it, replacing a stale branch left after a merge.
+   */
+  stackOnBranch: boolean;
   message: string;
   files: CommitFile[];
 }

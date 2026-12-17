@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { Skeleton } from "@devdigest/ui";
+import { Skeleton } from "@devdigest/ui/primitives";
 import { MultiAgentLanding } from "./_components/MultiAgentLanding";
 
 /* Route: /multi-agent-review. Thin entry — Suspense is required because the landing reads `?new=1`. */

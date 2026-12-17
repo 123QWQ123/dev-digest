@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { ErrorState, Skeleton, Textarea } from "@devdigest/ui";
 import type { CiPreview } from "@devdigest/shared";
 import { s } from "./styles";
+import { RUNNER_PATH } from "./constants";
 
 interface Props {
   data: CiPreview | undefined;
@@ -25,8 +26,10 @@ export function PreviewStep({ data, isPending, isError, workflow, onWorkflow, on
   let content;
   if (current?.editable) {
     content = <Textarea mono rows={16} value={workflow} onChange={onWorkflow} />;
-  } else if (current && current.contents === "") {
+  } else if (current?.path === RUNNER_PATH) {
     content = <p>{t("runnerNotShown")}</p>;
+  } else if (current && current.contents === "") {
+    content = <p>{t("emptyFile")}</p>;
   } else {
     content = <pre className="mono" style={s.pre}>{current?.contents}</pre>;
   }

@@ -104,6 +104,7 @@
     "runnerMissing": "The CI runner bundle is missing. Build agent-runner first.",
     "repoPlaceholderPick": "Select a repository",
     "runnerNotShown": "Bundled runner (generated at install, not shown)",
+    "emptyFile": "Empty file",
     "failOnLabel": "Fail CI on",
     "triggers": {
       "opened": "pull_request:opened",

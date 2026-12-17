@@ -340,14 +340,20 @@ export class OctokitGitHubClient implements GitHubClient {
           const name = repo.name;
           const g = this.octokit.rest.git;
 
-          // Parent commit: the target branch if it already exists, else the base.
-          let parentSha: string;
-          let branchExists = false;
+          // Parent commit: the existing branch only when the caller stacks on it (open PR);
+          // otherwise the base, so a stale branch left after a squash merge is not reused.
+          let branchSha: string | null = null;
           try {
             const ref = await g.getRef({ owner, repo: name, ref: `heads/${payload.branch}` });
-            parentSha = ref.data.object.sha;
-            branchExists = true;
+            branchSha = ref.data.object.sha;
           } catch {
+            branchSha = null;
+          }
+          const branchExists = branchSha !== null;
+          let parentSha: string;
+          if (payload.stackOnBranch && branchSha !== null) {
+            parentSha = branchSha;
+          } else {
             const baseRef = await g.getRef({ owner, repo: name, ref: `heads/${payload.base}` });
             parentSha = baseRef.data.object.sha;
           }
