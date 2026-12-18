@@ -14,7 +14,7 @@ Owning modules: **srv-ci** = new server `ci` module (export, install, ingest, ro
 | # | Requirement (source) | AC | Owner |
 |---|---|---|---|
 | R1 | "Add to CI" opens a 4-step wizard Target → Preview → Configure → Install (PDF p.29) | AC-1, AC-2, AC-4 | ui-ci-tab |
-| R2 | Target: GitHub Actions main; other targets only if generators exist (PDF p.29) → mentor: shown disabled, "soon" | AC-3 | ui-ci-tab |
+| R2 | Target: GitHub Actions main; other targets only if generators exist (PDF p.29) → no generators, so only GitHub Actions is shown (was: disabled "soon" cards; changed 2026-12-18 to follow the PDF) | AC-3 | ui-ci-tab |
 | R3 | Preview: manifest, skills, `memory.jsonl`, editable workflow (PDF p.29) | AC-5, AC-6, AC-8, AC-14, AC-55 | srv-ci, ui-ci-tab |
 | R4 | Studio and runner validate the manifest with the same Zod schema (PDF p.24) | AC-6, AC-7 | shared, srv-ci |
 | R5 | `memory.jsonl` empty for now (mentor) | AC-8 | srv-ci |
@@ -61,7 +61,7 @@ finished runs from GitHub so the user still sees every CI review, its cost and v
   and on the agent's CI tab.
 - Non-goal: **maximally simple implementation** — no new abstractions, no generic "CI target" framework, no
   background scheduler; iterations come later.
-- Non-goal: generators for CircleCI, Jenkins, Generic CLI (cards are visible but disabled, "soon").
+- Non-goal: generators for CircleCI, Jenkins, Generic CLI (so those targets are not shown, AC-3).
 - Non-goal: any inbound HTTP endpoint for CI results (the API stays 127.0.0.1-only).
 - Non-goal: a marketplace action (`devdigest/review-action`); a GitHub App; reading, writing or checking GitHub
   Secrets (names and instructions only).
@@ -91,9 +91,9 @@ finished runs from GitHub so the user still sees every CI review, its cost and v
 - **AC-1** (verify: test) The agent editor shall show a tab "CI" after "Stats", selectable with `?tab=ci`.
 - **AC-2** (verify: test) WHEN the user clicks "Add to CI" on the CI tab, the CI tab shall open the "Export to CI"
   modal with the stepper Target → Preview → Configure → Install, positioned on Target.
-- **AC-3** (verify: test) The Target step shall show four cards — GitHub Actions (badge "recommended", selected),
-  CircleCI, Jenkins, Generic CLI — where the last three are disabled (`aria-disabled="true"`, badge "soon") and
-  cannot be selected.
+- **AC-3** (verify: test) The Target step shall show one card, GitHub Actions (badge "recommended", selected), and no
+  other target: PDF p.29 allows CircleCI / Jenkins / Generic CLI only when their generators exist, and none does
+  (rev 2026-12-18; was: three disabled "soon" cards).
 - **AC-4** (verify: test) The Target step shall require a target repository picked from the repositories imported in
   DevDigest (D4), with "Continue" disabled until one is chosen.
 - **AC-5** (verify: test) WHEN the user opens Preview, the wizard shall list exactly these files:

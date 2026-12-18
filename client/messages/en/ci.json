@@ -71,13 +71,7 @@
     },
     "targets": {
       "gha": "GitHub Actions",
-      "circle": "CircleCI",
-      "jenkins": "Jenkins",
-      "cli": "Generic CLI",
-      "ghaDesc": "Runs on pull_request events",
-      "circleDesc": "config.yml job",
-      "jenkinsDesc": "Pipeline stage",
-      "cliDesc": "devdigest review --pr"
+      "ghaDesc": "Runs on pull_request events"
     },
     "recommended": "recommended",
     "repoLabel": "Target repository",
@@ -99,7 +93,6 @@
     "installCardBody": "DevDigest opens a PR in {repo} titled “Add DevDigest CI review” with the {count} generated files.",
     "ownerRepo": "owner/repo",
     "secretNote": "Add {key} to the repo's Actions secrets before the workflow runs.",
-    "soon": "soon",
     "providerBlocked": "CI runs use OpenRouter. Switch this agent to an OpenRouter model in Config to export it.",
     "runnerMissing": "The CI runner bundle is missing. Build agent-runner first.",
     "repoPlaceholderPick": "Select a repository",
