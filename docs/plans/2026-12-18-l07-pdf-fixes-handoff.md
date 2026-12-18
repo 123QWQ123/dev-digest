@@ -11,14 +11,16 @@ mismatches, one commit each; Learn = "record + export" (no prompt injection).
 | 8ec329f | Live Log resumes via `Last-Event-ID`, `end` frame, client dedupe by seq | p.11 |
 | 5c9e121 | Export wizard shows only GitHub Actions (no "soon" cards); SPEC-09 AC-3 | p.29 |
 | 8110679 | `redactSecrets` on every trace write (`run-executor.saveTrace`) | p.11, p.35 |
+| 8296114 | Learn → draft memory record (`POST /findings/:id/learn`, migration 0030, `learned_memory_id`, `memory.jsonl` export); SPEC-08 rev 4 AC-35–38, SPEC-09 rev 4 AC-8 | p.18, p.12 |
 | 6bacbfd | CI run provenance: artifact `model`/`manifest_sha`/`node_version`, migration 0029, CI Runs "Run config"; SPEC-09 AC-63/R24, D3 revised | p.24 |
 
 `/pr-self-review --quick` PASS covers only f630559 + 8ec329f → re-run before marking the PR ready.
-Dev DB already migrated to 0029. `agent-runner/dist` rebuilt locally (RUNNER_VERSION 2); demo repo workflows get the
+Dev DB already migrated to 0030. `agent-runner/dist` rebuilt locally (RUNNER_VERSION 2); demo repo workflows get the
 new fields only after re-export.
 
 ## Left
-### 1. Learn (PDF p.18; memory record fields p.12) — not started
+### 1. Learn (PDF p.18; memory record fields p.12) — DONE in 8296114 (decisions below kept for reference)
+Not demoed live: the dev DB has no multi-run with findings; run a multi-agent review on a PR with findings to see it.
 Decisions already made (keep them):
 - `POST /findings/:id/learn` in the reviews module (next to accept/dismiss, `routes.ts:200`); idempotent: the same
   finding returns the existing record (200), a new one 201.
