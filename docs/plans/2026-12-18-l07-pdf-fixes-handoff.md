@@ -42,6 +42,6 @@ Decisions already made (keep them):
 Run `cd server && pnpm verify:l06` and the eval cases of the 3 L07 agents; add the result to
 `docs/retros/2026-12-16-l07-multi-agent-review-and-export-to-ci.md`.
 
-### 3. Close-out
+### 3. Close-out — PR #29 body updated 2026-12-19 (all fixes + evals); waiting for the user's `/pr-self-review`
 Update PR #29 body (Summary lists all fixes), user runs `/pr-self-review`, mark ready only on the user's ask; never merge
 without an explicit ask.
