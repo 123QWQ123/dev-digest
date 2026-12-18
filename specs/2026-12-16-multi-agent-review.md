@@ -35,6 +35,7 @@ artboards "Columns" and "Tabs + detail") and the app-shell nav (`chrome.jsx`); L
 | M7 | Mentor: Multi-Agent Review nav page shows the latest multi-run (or a recent list) + "Start new review"; from a PR you reach the multi-run view; A adds the nav item | AC-18, AC-19, AC-20 | client nav + page |
 | M8 | Mentor: maximally simple implementation | Non-goals, NFR | — |
 | M9 | Mentor: models Haiku 5.5 only | **overruled by the user (D10)**: agents keep their configured models; NFR "Cost" | — |
+| M10 | Mentor: after the run show each agent's actual tokens, duration and cost; before the run an estimate | AC-14, AC-21, AC-25, AC-27 | client results page |
 
 Cut / deferred (flagged): R11 (process deliverable, not a spec AC); "Learn" action (R7) — shown disabled only (D2);
 per-agent "note" on `did not flag` takes in the design (needs a model call) — non-goal (D9); Compose Review drawer
@@ -144,7 +145,7 @@ place without hiding who found what, and shows the price before and after the ru
 
 ### F. Results view (client)
 - **AC-21** (verify: demonstration) The Columns view shall show one column per agent run with agent name, `<duration>s ·
-  $<cost>` (`—` when unknown), score, a status badge with text (Running / Done / Failed / Cancelled), its findings
+  <tokens> tok · $<cost>` (tokens = input + output; each `—` when unknown), score, a status badge with text (Running / Done / Failed / Cancelled), its findings
   (severity, title, `file:line`), a "View trace" link and "N findings"; more than 5 columns scroll horizontally.
 - **AC-22** (verify: demonstration) WHILE an agent run of the shown multi-run is running, its column shall show
   "Running" with its live log, and shall switch to its terminal status and findings without a page reload.
@@ -154,7 +155,7 @@ place without hiding who found what, and shows the price before and after the ru
   same run trace drawer as the PR page for that run (configuration, stats with tokens and cost, grounding, prompt
   assembly, copy raw output, live log); Esc closes it and focus returns to the link.
 - **AC-25** (verify: demonstration) The Tabs + detail view shall show one tab per agent run (name + score); the selected
-  tab shows the agent's summary, `<duration>s · $<cost>`, "View trace" and its finding cards with confidence, suggested
+  tab shows the agent's summary, `<duration>s · <tokens> tok · $<cost>`, "View trace" and its finding cards with confidence, suggested
   fix, Accept, Dismiss and Turn into eval case, which behave as on the PR page, plus a disabled "Learn"
   button with the hint "Available with Memory" (D2).
 - **AC-26** (verify: demonstration) The "Where agents disagree" block shall list each group as `file:line` + title with

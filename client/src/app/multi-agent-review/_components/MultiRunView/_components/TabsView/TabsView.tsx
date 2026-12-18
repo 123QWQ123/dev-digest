@@ -8,7 +8,7 @@ import type { AgentColumn } from "@devdigest/shared";
 import { FindingCard } from "@/components/findings/FindingCard";
 import { formatCost } from "@/components/run-cost/helpers";
 import { useFindingAction } from "@/lib/hooks/reviews";
-import { formatSeconds } from "@/app/multi-agent-review/_components/MultiRunView/helpers";
+import { formatColumnTokens, formatSeconds } from "@/app/multi-agent-review/_components/MultiRunView/helpers";
 import { s } from "./styles";
 
 interface TabsViewProps {
@@ -38,7 +38,13 @@ export function TabsView({ columns, prId, onViewTrace }: TabsViewProps) {
       />
       <div style={s.body}>
         <div style={s.meta}>
-          <span>{t("stats", { seconds: formatSeconds(column.duration_ms), cost: formatCost(column.cost_usd) })}</span>
+          <span>
+            {t("stats", {
+              seconds: formatSeconds(column.duration_ms),
+              tokens: formatColumnTokens(column.tokens_in, column.tokens_out),
+              cost: formatCost(column.cost_usd),
+            })}
+          </span>
           <Button kind="ghost" size="sm" icon="Eye" onClick={() => onViewTrace(column.run_id)}>
             {t("viewTrace")}
           </Button>
