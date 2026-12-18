@@ -27,7 +27,7 @@ import {
   WORKFLOW_FILE,
 } from './constants.js';
 import { buildCiFiles } from './domain/files.js';
-import { safeJobUrl, validateRun } from './domain/ingest.js';
+import { runProvenance, safeJobUrl, validateRun } from './domain/ingest.js';
 import { buildManifest } from './domain/manifest.js';
 import { toSlug, uniqueSlugs } from './domain/slug.js';
 import { deriveCiVerdict, isIngestableConclusion } from './domain/verdict.js';
@@ -270,7 +270,7 @@ export class CiService {
       installationId: inst.id,
       workspaceId,
       agentId: inst.agentId,
-      agentModel: inst.agentModel,
+      ...runProvenance(artifact, inst.agentModel),
       githubRunId: run.id,
       prNumber: run.prNumber,
       prId,

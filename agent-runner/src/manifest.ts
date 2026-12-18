@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
@@ -47,6 +48,16 @@ export function findManifestPath(devdigestDir: string, deps: FsDeps = {}): strin
 
 /** Read, parse, and Zod-validate the manifest at `manifestPath` (AC-20). */
 export function loadAgentManifest(manifestPath: string, deps: FsDeps = {}): AgentManifest {
+  return readAgentManifest(manifestPath, deps).manifest;
+}
+
+/** A validated manifest plus the sha256 (hex) of the exact file bytes — the manifest version a run used. */
+export interface LoadedManifest {
+  manifest: AgentManifest;
+  sha256: string;
+}
+
+function readAgentManifest(manifestPath: string, deps: FsDeps): LoadedManifest {
   const readFile = deps.readFile ?? readFileSync;
   let raw: string;
   try {
@@ -73,11 +84,15 @@ export function loadAgentManifest(manifestPath: string, deps: FsDeps = {}): Agen
       .join('; ');
     throw new RunnerError(`Agent manifest at ${manifestPath} failed validation: ${issues}`);
   }
-  return result.data;
+  return { manifest: result.data, sha256: createHash('sha256').update(raw).digest('hex') };
 }
 
 /** Convenience: locate + load + validate in one call. */
 export function loadManifest(devdigestDir: string, deps: FsDeps = {}): AgentManifest {
-  const manifestPath = findManifestPath(devdigestDir, deps);
-  return loadAgentManifest(manifestPath, deps);
+  return loadManifestWithSha(devdigestDir, deps).manifest;
+}
+
+/** Locate + load + validate, also returning the manifest file's sha256 (run provenance, PDF L07 p.24). */
+export function loadManifestWithSha(devdigestDir: string, deps: FsDeps = {}): LoadedManifest {
+  return readAgentManifest(findManifestPath(devdigestDir, deps), deps);
 }

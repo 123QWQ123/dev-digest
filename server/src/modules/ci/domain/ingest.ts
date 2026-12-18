@@ -46,3 +46,24 @@ export function validateRun(input: {
 export function safeJobUrl(url: string): string | null {
   return url.startsWith('https://github.com/') ? url : null;
 }
+
+/** What a CI run used (PDF L07 p.24: manifest version, model, dependencies; the commit SHA comes from run metadata). */
+export interface RunProvenance {
+  model: string;
+  manifestSha: string | null;
+  runnerVersion: string | null;
+  nodeVersion: string | null;
+}
+
+/**
+ * Provenance of a CI run from its artifact. The model the runner reported wins over `agentModel` (the studio's
+ * current config, which may have changed since export); artifacts from older runners carry none of these fields.
+ */
+export function runProvenance(artifact: CiResultArtifact | null, agentModel: string): RunProvenance {
+  return {
+    model: artifact?.model ?? agentModel,
+    manifestSha: artifact?.manifest_sha ?? null,
+    runnerVersion: artifact?.version ?? null,
+    nodeVersion: artifact?.node_version ?? null,
+  };
+}

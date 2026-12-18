@@ -36,6 +36,7 @@ Owning modules: **srv-ci** = new server `ci` module (export, install, ingest, ro
 | R21 | Demo: CRITICAL finding makes the required check red; CI Runs shows the run linked to repo, PR, SHA (PDF p.32–33) | AC-46, AC-52 | all |
 | R22 | Final check: "CI Runs receives an authenticated result" (PDF p.33) | AC-29, AC-34 | srv-ci |
 | R23 | Spec lists own dirs/files, shared contracts + owner, merge order, check commands (PDF p.16) | "Ownership & merge order", "Check commands" | — |
+| R24 | Trace keeps manifest version, model, dependencies and commit SHA of a CI run (PDF p.24) | AC-63, AC-30 | runner, srv-ci, ui-ci-runs |
 
 **Cut or changed vs PDF (flagged):**
 - C1. PDF p.17/p.32: "B reads A's finding attribution during ingest". The CI artifact carries severity counts only,
@@ -180,6 +181,10 @@ finished runs from GitHub so the user still sees every CI review, its cost and v
 - **AC-30** (verify: test) WHEN a run passes AC-29, ingest shall store one `agent_runs` row with `source='ci'`
   (agent, cost, duration, findings count) and one `ci_runs` row (installation, PR number, head SHA, GitHub run id,
   run URL, status), linked to the DevDigest PR when that PR is imported.
+- **AC-63** (verify: test) The runner shall write into `devdigest-result.json` the model it called, the sha256 of the
+  manifest file it used and the Node.js version; ingest shall store them with the runner version (`agent_runs.model`
+  takes the artifact model, else the agent's current model; older artifacts without these fields still validate), and
+  the CI Runs table shall show them in a "Run config" column with the commit (PDF p.24; rev 2026-12-18).
 - **AC-31** (verify: test) WHEN the same GitHub run is ingested again, ingest shall create no additional rows.
 - **AC-32** (verify: test) IF a completed run has no `devdigest-result` artifact (runner hard failure or expired
   artifact), THEN ingest shall store one CI run with verdict "Failed (no result)", no findings or cost, and the job
@@ -368,7 +373,7 @@ User answers, 2026-12-16 (relayed by the main session). No open clarification re
 |---|---|---|---|
 | D1 | Data & loading | Ingest runs once when the CI Runs page or an agent CI tab opens, plus the "Refresh" button; no background scheduler; the design's "auto-refresh on" badge is dropped (was Q1) | AC-28, AC-41 |
 | D2 | Data & loading | Manifest uses the agent's own model; provider must be OpenRouter, otherwise export is blocked. For L07 the agents stay on `deepseek/deepseek-v4-flash` via OpenRouter, not Haiku 5.5 (was Q2) | AC-6, AC-7 |
-| D3 | Edge cases | Repository id, head SHA and PR come from workflow-run metadata via the authenticated GitHub API, cross-checked against the artifact `pr_number` and `agent`; `agent-runner` and `CiResultArtifact` unchanged (was Q3) | AC-29, AC-30 |
+| D3 | Edge cases | Repository id, head SHA and PR come from workflow-run metadata via the authenticated GitHub API, cross-checked against the artifact `pr_number` and `agent`. Rev 2026-12-18: "`agent-runner` and `CiResultArtifact` unchanged" dropped, because PDF p.24 needs run provenance — the artifact gains optional `model`, `manifest_sha`, `node_version` (AC-63) (was Q3) | AC-29, AC-30, AC-63 |
 | D4 | Interactions | Target repository is picked from repos imported in DevDigest (was Q4) | AC-4, AC-30 |
 | D5 | Edge cases | Completed run without artifact → stored as "Failed (no result)" with the job link (was L1) | AC-32, AC-37 |
 | D6 | Edge cases | Fork PRs: review job skipped via `if:` head repo = base repo (was L2) | AC-48 |
@@ -384,3 +389,5 @@ User answers, 2026-12-16 (relayed by the main session). No open clarification re
   AC-26, AC-28, AC-29, AC-32, AC-38, AC-43, AC-48, AC-49, AC-54. New: AC-61 (stats exclusion split out of AC-49),
   AC-62 (commented placeholder line). Status stays `draft` for the user / main session to set `approved`
   (spec-creator never writes `approved`).
+- rev 3 (2026-12-18, PDF re-check): AC-3 shows only GitHub Actions (PDF p.29: other targets only with a generator);
+  new AC-63 + R24 (CI run provenance, PDF p.24); D3 revised (runner artifact extended, backward compatible).

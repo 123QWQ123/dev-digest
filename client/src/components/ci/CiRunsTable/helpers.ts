@@ -38,3 +38,21 @@ export function safeHttpUrl(url: string | null | undefined): string | null {
     return null;
   }
 }
+
+export type ProvenanceKey = "runner" | "node" | "manifest" | "commit";
+
+/** What a CI run used besides its model (`runs.provenance.<key>`), skipping unknowns; hashes shortened to 7. */
+export function provenanceParts(r: {
+  runner_version: string | null;
+  node_version: string | null;
+  manifest_sha: string | null;
+  head_sha: string | null;
+}): { key: ProvenanceKey; value: string }[] {
+  const parts: [ProvenanceKey, string | null][] = [
+    ["runner", r.runner_version],
+    ["node", r.node_version],
+    ["manifest", r.manifest_sha?.slice(0, 7) ?? null],
+    ["commit", r.head_sha?.slice(0, 7) ?? null],
+  ];
+  return parts.flatMap(([key, value]) => (value ? [{ key, value }] : []));
+}

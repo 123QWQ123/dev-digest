@@ -8,7 +8,11 @@ export interface NewCiRun {
   installationId: string;
   workspaceId: string;
   agentId: string;
-  agentModel: string;
+  /** Model the run used (artifact first, else the agent's current model). */
+  model: string;
+  manifestSha: string | null;
+  runnerVersion: string | null;
+  nodeVersion: string | null;
   githubRunId: number;
   prNumber: number | null;
   prId: string | null;
@@ -137,6 +141,9 @@ export class CiRepository {
           costUsd: run.costUsd,
           ranAt: run.ranAt,
           source: 'gha',
+          manifestSha: run.manifestSha,
+          runnerVersion: run.runnerVersion,
+          nodeVersion: run.nodeVersion,
         })
         .onConflictDoNothing()
         .returning({ id: t.ciRuns.id });
@@ -150,7 +157,7 @@ export class CiRepository {
           source: 'ci',
           status: run.verdict === 'no_result' ? 'failed' : 'done',
           provider: 'openrouter',
-          model: run.agentModel,
+          model: run.model,
           costUsd: run.costUsd,
           durationMs: run.durationMs,
           findingsCount: run.findingsCount,
@@ -184,6 +191,10 @@ export class CiRepository {
         durationMs: t.agentRuns.durationMs,
         githubUrl: t.ciRuns.githubUrl,
         headSha: t.ciRuns.headSha,
+        model: t.agentRuns.model,
+        runnerVersion: t.ciRuns.runnerVersion,
+        nodeVersion: t.ciRuns.nodeVersion,
+        manifestSha: t.ciRuns.manifestSha,
       })
       .from(t.ciRuns)
       .innerJoin(t.agentRuns, eq(t.agentRuns.id, t.ciRuns.agentRunId))
@@ -214,6 +225,10 @@ export class CiRepository {
       duration_ms: r.durationMs,
       job_url: r.githubUrl,
       head_sha: r.headSha,
+      model: r.model,
+      runner_version: r.runnerVersion,
+      node_version: r.nodeVersion,
+      manifest_sha: r.manifestSha,
     }));
   }
 

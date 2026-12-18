@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import type { LLMProvider, StructuredResult, Review, CiResultArtifact } from '@devdigest/shared';
 import { CiResultArtifact as CiResultArtifactSchema } from '@devdigest/shared';
 import { reviewPullRequest, toReviewPayload } from '@devdigest/reviewer-core';
@@ -317,6 +318,10 @@ describe('runCi (T8 agent-runner orchestrator)', () => {
     expect(artifact.critical).toBe(1);
     expect(artifact.pr_number).toBe(42);
     expect(artifact.agent).toBe('Security Reviewer');
+    // Provenance (PDF L07 p.24): the model the runner called, the exact manifest file it used, the Node version.
+    expect(artifact.model).toBe('deepseek/deepseek-v4-flash');
+    expect(artifact.manifest_sha).toBe(createHash('sha256').update(VALID_MANIFEST_YAML).digest('hex'));
+    expect(artifact.node_version).toBe(process.version);
   });
 
   it('Q5: an LLM/model-call error hard-fails — non-zero exit, error status, nothing posted, no artifact, no synthetic review', async () => {

@@ -26,7 +26,14 @@
       "agent": "Agent",
       "verdict": "Verdict",
       "duration": "Duration",
+      "runConfig": "Run config",
       "job": "Job"
+    },
+    "provenance": {
+      "runner": "runner v{value}",
+      "node": "node {value}",
+      "manifest": "manifest {value}",
+      "commit": "commit {value}"
     },
     "view": "View",
     "status": {
