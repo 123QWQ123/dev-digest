@@ -38,7 +38,7 @@ Decisions already made (keep them):
 - Specs: SPEC-08 AC-25 + D2 (Learn enabled), new ACs from AC-35; SPEC-09 AC-8 / R5 (memory.jsonl not empty).
 - Tests spec-first; run `pnpm db:migrate` after `pnpm db:generate`.
 
-### 2. L06 evals (PDF p.32)
+### 2. L06 evals (PDF p.32) — DONE (retro §3a): verify:l06 142 passed; eval runs Security/Performance/Reliability, $0.084
 Run `cd server && pnpm verify:l06` and the eval cases of the 3 L07 agents; add the result to
 `docs/retros/2026-12-16-l07-multi-agent-review-and-export-to-ci.md`.
 

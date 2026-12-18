@@ -71,6 +71,37 @@ Same PR (#12, `GET /repos/:id/stats` route), same model (`deepseek/deepseek-v4-f
 
 - Both runs were ingested into CI Runs by `POST /ci/refresh` (pull-based; the API stays on 127.0.0.1).
 
+## 3a. L06 evals on the L07 agents (PDF p.32, 2026-12-18)
+
+`cd server && pnpm verify:l06` (no model): 7 files, **142 tests passed**.
+
+Product eval runs (Eval Pipeline, `trials: 5`, scoring by file + line overlap, no LLM judge), each agent on its own
+model `deepseek/deepseek-v4-flash`, the three runs in parallel. Run ids: Security `5882d20c`, Performance `8658c342`,
+Reliability `790f70de`.
+
+| Agent | Cases | Recall | Precision | Grounding | Passed (mean of 5) | Cost | Wall-clock |
+|---|---|---|---|---|---|---|---|
+| Security Reviewer | 9 (5 must_find, 4 must_not_flag) | 0.80 | 0.77 | 1.00 | 6.8 / 9 | $0.0731 | 2 m 13 s |
+| Performance Reviewer | 3 (2 / 1) | 1.00 | 1.00 | 1.00 | 3 / 3 | $0.0051 | 6 m 02 s |
+| Reliability Reviewer | 3 (2 / 1) | 0.90 | 0.63 | 0.93 | 1.8 / 3 | $0.0056 | 7 m 04 s |
+
+Total $0.084 (estimate was $0.10–0.20).
+
+Per case (passes out of 5):
+- Security: secrets, path traversal, SQL injection, SSRF 5/5; zip-bomb guard (840 KB diff) **0/5**; must_not_flag
+  "Missing authorization check on GET /repos/:id/stats" **0/5** (the agent keeps flagging it — the case label is
+  questionable: a missing auth check is a real finding unless the API is local-only by design), "route queries the DB"
+  4/5, the other two 5/5.
+- Performance: unbounded query, N+1, paginated query (must_not_flag) — all 5/5.
+- Reliability: unbounded retry without timeout 5/5, fire-and-forget promise 4/5, "bounded retry with timeout and
+  backoff" (must_not_flag) **0/5**. Its findings there are partly fair: the case code retries on non-retryable 4xx
+  responses and its catch neither logs nor maps the error. The case was written for this run and is not clean — fix the
+  case (retry only on network / 5xx, log in catch) before reading this as an agent false positive.
+
+Caveat: the Performance and Reliability cases (3 each) were written by hand for this run (hunk-only, Case Editor), not
+taken from reviewed findings — the dev DB had no findings of those agents. They show the agents work on obvious
+defects; they are too few to compare agents.
+
 ## 4. Code changes (against the base branch, not `main`)
 
 | | A vs spec commit `a511303` | B vs A (`95775c2`) |
