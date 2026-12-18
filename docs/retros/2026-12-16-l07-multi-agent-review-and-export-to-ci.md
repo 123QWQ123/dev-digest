@@ -95,8 +95,16 @@ Per case (passes out of 5):
 - Performance: unbounded query, N+1, paginated query (must_not_flag) — all 5/5.
 - Reliability: unbounded retry without timeout 5/5, fire-and-forget promise 4/5, "bounded retry with timeout and
   backoff" (must_not_flag) **0/5**. Its findings there are partly fair: the case code retries on non-retryable 4xx
-  responses and its catch neither logs nor maps the error. The case was written for this run and is not clean — fix the
-  case (retry only on network / 5xx, log in catch) before reading this as an agent false positive.
+  responses and its catch neither logs nor maps the error. The case was written for this run and was not clean — fixed
+  and re-run below.
+
+**Reliability re-run after fixing the case** (run `1682ca66`, `trials: 5`, $0.0014, 21 s): the must_not_flag case
+was replaced by "Bounded retry: 5xx/network only, timeout, backoff, logged" (4xx not retried, catch logs, final error
+mapped, no sleep after the last attempt) → **5/5**. In the same run "fire-and-forget promise" dropped from 4/5 to
+**0/5** (zero findings, no errors), so recall 0.50, precision 1.00. No response cache exists in the eval pipeline and
+reviews run at `temperature: 0`, so the 5 trials of one run are nearly identical; the swing between runs is
+provider-side (OpenRouter routing). Read: one hand-written case on deepseek-v4-flash is not stable across runs —
+`trials` inside one run does not measure that; compare across separate runs.
 
 Caveat: the Performance and Reliability cases (3 each) were written by hand for this run (hunk-only, Case Editor), not
 taken from reviewed findings — the dev DB had no findings of those agents. They show the agents work on obvious
