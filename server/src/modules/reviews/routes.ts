@@ -6,6 +6,7 @@ import type { RunEvent } from '@devdigest/shared';
 import { getContext } from '../_shared/context.js';
 import { IdParams } from '../_shared/schemas.js';
 import { NotFoundError } from '../../platform/errors.js';
+import { parseLastEventId } from '../../platform/sse.js';
 import { createReviewService } from './compose.js';
 
 /**
@@ -89,12 +90,16 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
 
   // ---- SSE: live run events (replay buffer first, then live; ends on done) -
   // No rate limit: SSE is one long-lived connection, not burst traffic.
+  // A reconnecting EventSource sends `Last-Event-ID` (our ids are event seqs): only the missed events
+  // are replayed. When the run is done the stream sends a final `end` frame, so the client closes
+  // instead of reconnecting to a finished run.
   app.get(
     '/runs/:id/events',
     { schema: { params: IdParams }, config: { rateLimit: false } },
     async (req, reply) => {
     await getContext(container, req);
     const runId = req.params.id;
+    const afterSeq = parseLastEventId(req.headers['last-event-id']);
 
     reply.sse(
       (async function* () {
@@ -103,10 +108,14 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
         let resolve: (() => void) | null = null;
         let done = false;
 
-        const unsubscribe = container.runBus.subscribe(runId, (e) => {
-          queue.push(e);
-          resolve?.();
-        });
+        const unsubscribe = container.runBus.subscribe(
+          runId,
+          (e) => {
+            queue.push(e);
+            resolve?.();
+          },
+          afterSeq,
+        );
         const offDone = container.runBus.onDone(runId, () => {
           done = true;
           resolve?.();
@@ -115,7 +124,10 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
         try {
           while (true) {
             if (queue.length === 0) {
-              if (done) break;
+              if (done) {
+                yield { event: 'end', data: '{}' };
+                break;
+              }
               await new Promise<void>((r) => (resolve = r));
               resolve = null;
               continue;

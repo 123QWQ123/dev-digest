@@ -174,11 +174,22 @@ export function useRunEvents(runIds: string[]) {
     const sources: EventSource[] = [];
     let open = runIds.length;
 
+    const finish = (es: EventSource) => {
+      es.close();
+      open -= 1;
+      if (open <= 0) setRunning(false);
+    };
+
     for (const runId of runIds) {
       const es = new EventSource(`${API_BASE}/runs/${runId}/events`);
+      // After a reconnect the browser sends Last-Event-ID and the server replays only the missed
+      // events; skipping seqs already shown keeps the log free of duplicates either way.
+      let lastSeq = 0;
       const onMsg = (ev: MessageEvent) => {
         try {
           const parsed = JSON.parse(ev.data) as RunEvent;
+          if (parsed.seq <= lastSeq) return;
+          lastSeq = parsed.seq;
           setEvents((prev) => [...prev, parsed]);
           // Runtime agent failures arrive as SSE `error` events (not as a
           // mutation/query error), so the global error toast never sees them —
@@ -194,10 +205,12 @@ export function useRunEvents(runIds: string[]) {
       for (const kind of ["info", "tool", "result", "error"]) {
         es.addEventListener(kind, onMsg as EventListener);
       }
+      // The server ends a finished run's stream with an `end` frame: close, or the browser reconnects.
+      es.addEventListener("end", () => finish(es));
+      // A dropped connection is CONNECTING again (the browser retries with Last-Event-ID) — keep it.
+      // CLOSED means the browser gave up (e.g. an HTTP error), so this stream is over.
       es.onerror = () => {
-        es.close();
-        open -= 1;
-        if (open <= 0) setRunning(false);
+        if (es.readyState === EventSource.CLOSED) finish(es);
       };
       sources.push(es);
     }

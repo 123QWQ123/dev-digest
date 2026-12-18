@@ -324,6 +324,19 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
     // The replay buffer should contain our log lines as SSE `data:` frames.
     expect(sse.payload).toContain('Starting review');
     expect(sse.payload).toContain('Citation grounding');
+    // A finished run ends with an `end` frame, so the browser closes instead of reconnecting.
+    expect(sse.payload).toContain('event: end');
+
+    // Reconnect with the id of the 2nd event: the replay starts at seq 3 (missed events only).
+    const resumed = await app.inject({
+      method: 'GET',
+      url: `/runs/${runId}/events`,
+      headers: { 'last-event-id': '2' },
+    });
+    const ids = [...resumed.payload.matchAll(/^id: ?(\d+)$/gm)].map((m) => Number(m[1]));
+    expect(ids.length).toBeGreaterThan(0);
+    expect(Math.min(...ids)).toBe(3);
+    expect(resumed.payload).toContain('event: end');
     await app.close();
   });
 
