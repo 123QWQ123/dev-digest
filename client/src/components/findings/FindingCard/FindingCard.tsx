@@ -34,7 +34,10 @@ export function FindingCard({
   repoFullName,
   headSha,
   revealNonce,
-  showLearn,
+  onLearn,
+  learned,
+  learnPending,
+  learnError,
 }: {
   f: FindingRecord;
   /** Set (and bumped on each request) when navigation targets this card:
@@ -46,8 +49,13 @@ export function FindingCard({
   pending?: boolean;
   repoFullName?: string | null;
   headSha?: string | null;
-  /** Show a disabled "Learn" button (needs Memory) next to the actions. */
-  showLearn?: boolean;
+  /** Shows the "Learn" button (finding → draft memory record); omitted = no Learn. */
+  onLearn?: () => void;
+  /** A memory record already exists for this finding: "Learned", disabled. */
+  learned?: boolean;
+  learnPending?: boolean;
+  /** The last Learn failed: show the error, keep the button enabled. */
+  learnError?: boolean;
 }) {
   const t = useTranslations("prReview");
   const [expanded, setExpanded] = React.useState(defaultExpanded ?? false);
@@ -130,15 +138,22 @@ export function FindingCard({
               {t("finding.dismiss")}
             </Button>
             {muted && <TurnIntoEvalCase findingId={f.id} />}
-            {showLearn && (
-              <>
-                <Button kind="ghost" size="sm" disabled aria-describedby={`${f.id}-learn-hint`}>
-                  {t("finding.learn")}
-                </Button>
-                <span id={`${f.id}-learn-hint`} style={s.learnHint}>
-                  {t("finding.learnHint")}
-                </span>
-              </>
+            {onLearn && (
+              <Button
+                kind="ghost"
+                size="sm"
+                icon={learned ? "Check" : undefined}
+                disabled={learned || learnPending}
+                active={learned}
+                onClick={onLearn}
+              >
+                {learned ? t("finding.learned") : t("finding.learn")}
+              </Button>
+            )}
+            {onLearn && learnError && !learned && (
+              <span role="alert" style={s.learnError}>
+                {t("finding.learnError")}
+              </span>
             )}
           </div>
         </div>

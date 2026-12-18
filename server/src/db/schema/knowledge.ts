@@ -1,4 +1,16 @@
-import { pgTable, uuid, text, jsonb, timestamp, doublePrecision, boolean, vector, index, integer } from 'drizzle-orm/pg-core';
+import {
+  pgTable,
+  uuid,
+  text,
+  jsonb,
+  timestamp,
+  doublePrecision,
+  boolean,
+  vector,
+  index,
+  integer,
+  uniqueIndex,
+} from 'drizzle-orm/pg-core';
 import { now } from './_shared';
 import { workspaces } from './core';
 import { repos } from './repos';
@@ -21,11 +33,24 @@ export const memory = pgTable(
     embedding: vector('embedding', { dimensions: 1536 }),
     confidence: doublePrecision('confidence'),
     sources: jsonb('sources'),
+    /** Lifecycle (PDF L07 p.12): a Learn record starts as `draft`; stale/revoked never reach a CI export. */
+    status: text('status', { enum: ['draft', 'confirmed', 'stale', 'revoked'] })
+      .notNull()
+      .default('draft'),
+    /** Who created the record (workspace user name). NULL on rows that predate migration 0030. */
+    author: text('author'),
+    /** Where the record came from; `origin_ref` points at it (a finding id for `finding`). */
+    origin: text('origin', { enum: ['user_decision', 'finding', 'incident', 'adr', 'eval_case'] }),
+    originRef: text('origin_ref'),
     createdAt: now(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
     lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
   },
-  (t) => ({ wsIdx: index('memory_ws_idx').on(t.workspaceId) }),
+  (t) => ({
+    wsIdx: index('memory_ws_idx').on(t.workspaceId),
+    // Learn is idempotent: one record per origin (NULL origins never collide).
+    originUq: uniqueIndex('memory_ws_origin_uq').on(t.workspaceId, t.origin, t.originRef),
+  }),
 );
 
 export const conventions = pgTable(

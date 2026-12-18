@@ -17,7 +17,7 @@ Owning modules: **srv-ci** = new server `ci` module (export, install, ingest, ro
 | R2 | Target: GitHub Actions main; other targets only if generators exist (PDF p.29) → no generators, so only GitHub Actions is shown (was: disabled "soon" cards; changed 2026-12-18 to follow the PDF) | AC-3 | ui-ci-tab |
 | R3 | Preview: manifest, skills, `memory.jsonl`, editable workflow (PDF p.29) | AC-5, AC-6, AC-8, AC-14, AC-55 | srv-ci, ui-ci-tab |
 | R4 | Studio and runner validate the manifest with the same Zod schema (PDF p.24) | AC-6, AC-7 | shared, srv-ci |
-| R5 | `memory.jsonl` empty for now (mentor) | AC-8 | srv-ci |
+| R5 | ~~`memory.jsonl` empty for now (mentor)~~ `memory.jsonl` carries the repo's memory records (PDF p.12/p.29, rev 4) | AC-8 | srv-ci |
 | R6 | Configure: `pull_request` opened / synchronize / optional reopened; publish mode review / PR comment / exit code (PDF p.30) | AC-9, AC-15, AC-56, AC-17 | srv-ci, ui-ci-tab |
 | R7 | Configure: `Fail CI on` (mentor; PDF p.30, p.32) | AC-16, AC-50 | ui-ci-tab |
 | R8 | Install: open a PR with the files or download a zip (PDF p.30) | AC-19, AC-53, AC-21, AC-22, AC-23, AC-57, AC-24, AC-25, AC-26 | srv-ci, ui-ci-tab |
@@ -66,7 +66,7 @@ finished runs from GitHub so the user still sees every CI review, its cost and v
 - Non-goal: any inbound HTTP endpoint for CI results (the API stays 127.0.0.1-only).
 - Non-goal: a marketplace action (`devdigest/review-action`); a GitHub App; reading, writing or checking GitHub
   Secrets (names and instructions only).
-- Non-goal: persistent memory content — `memory.jsonl` is exported empty.
+- Non-goal: the runner reading `memory.jsonl` into the review prompt (the file is exported, not injected; rev 4).
 - Non-goal: per-finding storage of CI results (the artifact holds counts only); finding detail stays in the GitHub
   review / comment the runner posted.
 - Non-goal: CI Runs filters, search, pagination; drift detection between an installed workflow and a newly
@@ -105,7 +105,10 @@ finished runs from GitHub so the user still sees every CI review, its cost and v
 - **AC-7** (verify: test) IF the agent's provider is not `openrouter`, THEN the Preview step shall show
   "CI runs use OpenRouter. Switch this agent to an OpenRouter model in Config to export it." and disable
   "Continue" (D2).
-- **AC-8** (verify: test) The exported `.devdigest/memory.jsonl` shall be an empty file (0 bytes).
+- **AC-8** (verify: test) The exported `.devdigest/memory.jsonl` shall hold one JSON object per line for each memory
+  record of the target repo whose status is not `stale` or `revoked`, oldest first, with the fields `id`, `content`,
+  `scope`, `kind`, `status`, `origin`, `origin_ref`, `author`, `created_at`; with no such record it is an empty file
+  (0 bytes) (rev 4, 2026-12-18).
 - **AC-9** (verify: test) The `on:` block of the generated workflow shall contain only `pull_request` with types
   `opened` and `synchronize` (plus `reopened` when selected in Configure) — no `pull_request_target`, no other event.
 - **AC-10** (verify: test) The generated workflow shall declare `permissions` exactly `contents: read` and
@@ -323,7 +326,7 @@ Merge order: `agent-runner` (PR #24, merged) → **A Multi-Agent Review** → **
 - Agent config (name, model, system prompt, strategy, `ci_fail_on`) — [reused: M2 agents + versions]
 - Effective skills of the agent — [reused: M2 skills]
 - Runner bundle — [reused: `agent-runner` build output, PR #24]
-- Workflow YAML, manifest YAML, empty memory file — [deterministic: generated from the above + wizard options]
+- Workflow YAML, manifest YAML, memory file — [deterministic: generated from the above + wizard options + the repo's memory records]
 - CI run list, run metadata (repository id, head SHA, PR, conclusion, URL) — [deterministic: GitHub Actions API]
 - `devdigest-result.json` — [deterministic in studio; produced in CI by 1 LLM call per PR event paid by the target
   repo's key]
@@ -391,3 +394,5 @@ User answers, 2026-12-16 (relayed by the main session). No open clarification re
   (spec-creator never writes `approved`).
 - rev 3 (2026-12-18, PDF re-check): AC-3 shows only GitHub Actions (PDF p.29: other targets only with a generator);
   new AC-63 + R24 (CI run provenance, PDF p.24); D3 revised (runner artifact extended, backward compatible).
+- rev 4 (2026-12-18, PDF re-check): AC-8 / R5 — `memory.jsonl` carries the repo's non-stale, non-revoked memory
+  records (Learn, SPEC-08 AC-35); the non-goal "exported empty" replaced by "not injected by the runner".

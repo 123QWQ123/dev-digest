@@ -8,6 +8,7 @@ import { api, API_BASE } from "../api";
 import { notify } from "../toast";
 import type {
   FindingActionKind,
+  MemoryRecord,
   PrReviewComment,
   ReviewRecord,
   RunEvent,
@@ -154,6 +155,17 @@ export function useFindingAction() {
         qc.invalidateQueries({ queryKey: key });
       }
     },
+  });
+}
+
+// ---- Learn: finding → draft memory record (SPEC-08 AC-35 – AC-38) ----
+export function useLearnFinding() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (findingId: string) =>
+      api.post<{ memory: MemoryRecord }>(`/findings/${findingId}/learn`),
+    // Multi-agent finding cards read `learned_memory_id` from this cache.
+    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.multiRunAll() }),
   });
 }
 

@@ -19,6 +19,7 @@ import { createReviewService } from './compose.js';
  *   GET    /runs/:id/trace                             → the single-document RunTrace
  *   GET    /pulls/:id/reviews                          → persisted reviews + findings for a PR
  *   POST   /findings/:id/(accept|dismiss)              → finding actions
+ *   POST   /findings/:id/learn                         → draft memory record (201 new, 200 existing)
  */
 const FINDING_ACTIONS = ['accept', 'dismiss'] as const;
 /** RunRequest where a missing body (Fastify hands the validator null/undefined) means `{}`. */
@@ -203,4 +204,11 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
       return result;
     });
   }
+
+  // ---- Learn → memory (SPEC-08 AC-35 – AC-37) -----------------------------
+  app.post('/findings/:id/learn', { schema: { params: IdParams } }, async (req, reply) => {
+    const { workspaceId, userId } = await getContext(container, req);
+    const { memory, created } = await service.learnFinding(workspaceId, userId, req.params.id);
+    return reply.code(created ? 201 : 200).send({ memory });
+  });
 }

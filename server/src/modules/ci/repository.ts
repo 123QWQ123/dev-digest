@@ -1,8 +1,9 @@
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, notInArray, sql } from 'drizzle-orm';
 import { CiVerdict, type CiInstallationRow, type CiRunRow } from '@devdigest/shared';
 import type { Db } from '../../db/client.js';
 import * as t from '../../db/schema.js';
 import type { CiRepoInfo, GhaInstallation } from './ports.js';
+import type { CiMemoryRecord } from './domain/memory.js';
 
 export interface NewCiRun {
   installationId: string;
@@ -36,6 +37,31 @@ const toVerdict = (v: string | null): CiVerdict => {
 /** Data access for the export-to-CI feature: `ci_installations`, `ci_runs` (+ the linked `agent_runs`). */
 export class CiRepository {
   constructor(private db: Db) {}
+
+  /** The repo's memory records for `memory.jsonl` (SPEC-09 AC-8): not stale / revoked, oldest first. */
+  async memoryForExport(workspaceId: string, repoId: string): Promise<CiMemoryRecord[]> {
+    return this.db
+      .select({
+        id: t.memory.id,
+        content: t.memory.content,
+        scope: t.memory.scope,
+        kind: t.memory.kind,
+        status: t.memory.status,
+        origin: t.memory.origin,
+        originRef: t.memory.originRef,
+        author: t.memory.author,
+        createdAt: t.memory.createdAt,
+      })
+      .from(t.memory)
+      .where(
+        and(
+          eq(t.memory.workspaceId, workspaceId),
+          eq(t.memory.repoId, repoId),
+          notInArray(t.memory.status, ['stale', 'revoked']),
+        ),
+      )
+      .orderBy(asc(t.memory.createdAt), asc(t.memory.id));
+  }
 
   async getRepo(workspaceId: string, repoId: string): Promise<CiRepoInfo | undefined> {
     const [row] = await this.db

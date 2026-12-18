@@ -23,6 +23,8 @@ export const MultiRunFinding = FindingRecord.extend({
   run_id: z.string(),
   agent_id: z.string().nullable(),
   agent_name: z.string(),
+  /** The memory record Learn created from this finding; null = not learned yet. */
+  learned_memory_id: z.string().nullish(),
 });
 export type MultiRunFinding = z.infer<typeof MultiRunFinding>;
 

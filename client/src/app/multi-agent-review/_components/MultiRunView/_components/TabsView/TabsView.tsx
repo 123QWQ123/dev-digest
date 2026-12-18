@@ -7,7 +7,7 @@ import { Button, Tabs } from "@devdigest/ui";
 import type { AgentColumn } from "@devdigest/shared";
 import { FindingCard } from "@/components/findings/FindingCard";
 import { formatCost } from "@/components/run-cost/helpers";
-import { useFindingAction } from "@/lib/hooks/reviews";
+import { useFindingAction, useLearnFinding } from "@/lib/hooks/reviews";
 import { formatColumnTokens, formatSeconds } from "@/app/multi-agent-review/_components/MultiRunView/helpers";
 import { s } from "./styles";
 
@@ -21,6 +21,7 @@ export function TabsView({ columns, prId, onViewTrace }: TabsViewProps) {
   const t = useTranslations("multiAgent.tabs");
   const [selected, setSelected] = React.useState<string | null>(null);
   const action = useFindingAction();
+  const learn = useLearnFinding();
 
   const column = columns.find((c) => c.run_id === selected) ?? columns[0];
   if (!column) return null;
@@ -59,7 +60,10 @@ export function TabsView({ columns, prId, onViewTrace }: TabsViewProps) {
               <FindingCard
                 key={f.id}
                 f={f}
-                showLearn
+                onLearn={() => learn.mutate(f.id)}
+                learned={!!f.learned_memory_id || (learn.isSuccess && learn.variables === f.id)}
+                learnPending={learn.isPending && learn.variables === f.id}
+                learnError={learn.isError && learn.variables === f.id}
                 pending={action.isPending}
                 onAction={(act, reply) => action.mutate({ findingId: f.id, action: act, reply, prId })}
               />

@@ -76,7 +76,7 @@ flowchart TB
     evals["evals<br/>/findings/:id/eval-case · /(agents|skills)/:id/(eval-cases|eval-runs|eval-dashboard)<br/>/eval-cases/:id(/check) · /eval-runs/:id · /evals/(overview|run-all)"]
   end
   subgraph Review["Review & runs"]
-    reviews["reviews<br/>/pulls/:id/review · /reviews · /findings/:id/(accept|dismiss)<br/>/runs/:id/(events|trace)"]
+    reviews["reviews<br/>/pulls/:id/review · /reviews · /findings/:id/(accept|dismiss|learn)<br/>/runs/:id/(events|trace)"]
   end
   subgraph Agents["Agents & skills"]
     agents["agents<br/>/agents · /agents/:id · /agents/:id/skills (GET · PUT ordered set)<br/>/agents/:id/stats"]
@@ -126,6 +126,15 @@ stored brief kept); `429` rate limit (10 requests per minute per client across a
 `502` `brief_generation_failed` (fixed message, no `details` — provider text and raw output never
 reach the response or the logs). The stored brief carries the head SHA of the persisted PR detail
 snapshot (`pull_requests.detail_head_sha`), not the list-sync head.
+
+### Learn → memory (SPEC-08 AC-35 – AC-38)
+
+`POST /findings/:id/learn` (no body, `modules/reviews/routes.ts`) stores the finding as a `memory` row: title +
+rationale, `scope='repo'`, `kind='learning'`, `status='draft'`, the workspace user as `author`, `origin='finding'` +
+`origin_ref` = finding id, run / agent / PR / `file:line` in `sources`. Response `{ memory: MemoryRecord }` — `201`
+new, `200` existing (one record per finding, unique index), `404` unknown finding. The multi-run API marks learned
+findings with `learned_memory_id`. Records are not injected into review prompts; Export to CI writes the repo's
+non-stale, non-revoked ones to `.devdigest/memory.jsonl` (SPEC-09 AC-8).
 
 ### Eval routes (SPEC-06)
 

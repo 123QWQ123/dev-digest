@@ -7,9 +7,11 @@ export interface CiFileInput {
   skills: { slug: string; body: string }[];
   workflow: string;
   runner: string;
+  /** `memory.jsonl` text (see `memoryJsonl`); empty when the repo has no records. */
+  memory: string;
 }
 
-/** The bundle in a fixed order: manifest, one file per effective skill, empty memory, runner, workflow. */
+/** The bundle in a fixed order: manifest, one file per effective skill, memory, runner, workflow. */
 export function buildCiFiles(input: CiFileInput): CiFile[] {
   return [
     { path: `${AGENTS_DIR}${input.agentSlug}.yaml`, contents: input.manifestText, editable: false },
@@ -18,7 +20,7 @@ export function buildCiFiles(input: CiFileInput): CiFile[] {
       contents: s.body,
       editable: false,
     })),
-    { path: MEMORY_PATH, contents: '', editable: false },
+    { path: MEMORY_PATH, contents: input.memory, editable: false },
     { path: RUNNER_PATH, contents: input.runner, editable: false },
     { path: WORKFLOW_PATH, contents: input.workflow, editable: true },
   ];

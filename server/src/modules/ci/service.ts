@@ -27,6 +27,7 @@ import {
   WORKFLOW_FILE,
 } from './constants.js';
 import { buildCiFiles } from './domain/files.js';
+import { memoryJsonl } from './domain/memory.js';
 import { runProvenance, safeJobUrl, validateRun } from './domain/ingest.js';
 import { buildManifest } from './domain/manifest.js';
 import { toSlug, uniqueSlugs } from './domain/slug.js';
@@ -48,6 +49,7 @@ export interface CiDeps {
 export type CiRepo = Pick<
   CiRepository,
   | 'getRepo'
+  | 'memoryForExport'
   | 'upsertInstallation'
   | 'listGhaInstallations'
   | 'knownRunIds'
@@ -102,6 +104,7 @@ export class CiService {
       workflow:
         workflow ?? buildWorkflow({ postAs: opts.post_as, includeReopened: opts.include_reopened }),
       runner: bundle ?? '',
+      memory: memoryJsonl(await this.repo.memoryForExport(workspaceId, repo.id)),
     });
     return { agent, repo, files, providerOk: agent.provider === 'openrouter', runnerOk: bundle !== null };
   }
