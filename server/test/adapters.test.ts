@@ -110,6 +110,17 @@ describe('pricing / cost discipline', () => {
     expect(estimateCost('claude-haiku-4-5-20251001', 0, 1_000_000)).toBeCloseTo(5.0, 5);
   });
 
+  it('prices any OpenRouter :free model as $0, never as unknown', () => {
+    // Expected: a :free slug not in the table still costs exactly 0 (shown as $0.00, not "—").
+    expect(estimateCost('nvidia/nemotron-3.5-super-vl:free', 50_000, 5_000)).toBe(0);
+    expect(staticPricing('recursive/flint-v1.1:free')).toEqual({
+      pricing: { promptPerM: 0, completionPerM: 0 },
+      pricingApprox: true,
+    });
+    // Expected: only the exact suffix counts — a paid slug that merely contains "free" stays unknown.
+    expect(estimateCost('acme/freebird-7b', 1000, 1000)).toBeNull();
+  });
+
   it('staticPricing flags table prices as approximate for the model picker', () => {
     expect(staticPricing('claude-sonnet-5-5')).toEqual({
       pricing: { promptPerM: 2, completionPerM: 10 },

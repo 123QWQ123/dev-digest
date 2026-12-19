@@ -77,7 +77,16 @@ const PRICING: Record<string, Price> = {
 /** Dated snapshot ids (`gpt-4.1-2025-04-14`, `claude-haiku-4-5-20251001`) price as their base id. */
 const DATE_SUFFIX = /-(\d{4}-\d{2}-\d{2}|\d{8})$/;
 
+/**
+ * OpenRouter `:free` variants (`nvidia/nemotron-3.5-super-vl:free`) cost $0 by
+ * definition, so they price as free even before the live PriceBook is warm or
+ * when the OpenRouter catalogue can't be reached — never as "unknown".
+ */
+const FREE_SUFFIX = ':free';
+const FREE: Price = { in: 0, out: 0 };
+
 function lookup(model: string): Price | undefined {
+  if (model.endsWith(FREE_SUFFIX)) return FREE;
   return PRICING[model] ?? PRICING[model.replace(DATE_SUFFIX, '')];
 }
 
