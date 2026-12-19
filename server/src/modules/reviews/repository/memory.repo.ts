@@ -1,12 +1,16 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import type { Db } from '../../../db/client.js';
 import * as t from '../../../db/schema.js';
-import type { LearnSources } from '../domain/learn.js';
+import { LEARNED_RECORD, type LearnSources } from '../domain/learn.js';
 
 export type MemoryRow = typeof t.memory.$inferSelect;
 
-/** What Learn stores for one finding; the repository fills scope, kind, status and origin. */
+/** What Learn stores for one finding; the policy fields come from LEARNED_RECORD (domain). */
 export interface LearnedMemoryInput {
+  scope: typeof LEARNED_RECORD.scope;
+  kind: typeof LEARNED_RECORD.kind;
+  status: typeof LEARNED_RECORD.status;
+  origin: typeof LEARNED_RECORD.origin;
   workspaceId: string;
   repoId: string;
   findingId: string;
@@ -27,7 +31,7 @@ export async function memoryForFinding(
     .where(
       and(
         eq(t.memory.workspaceId, workspaceId),
-        eq(t.memory.origin, 'finding'),
+        eq(t.memory.origin, LEARNED_RECORD.origin),
         eq(t.memory.originRef, findingId),
       ),
     );
@@ -47,7 +51,7 @@ export async function learnedFindings(
     .where(
       and(
         eq(t.memory.workspaceId, workspaceId),
-        eq(t.memory.origin, 'finding'),
+        eq(t.memory.origin, LEARNED_RECORD.origin),
         inArray(t.memory.originRef, findingIds),
       ),
     );
@@ -65,12 +69,12 @@ export async function insertLearned(
     .values({
       workspaceId: values.workspaceId,
       repoId: values.repoId,
-      scope: 'repo',
-      kind: 'learning',
-      status: 'draft',
+      scope: values.scope,
+      kind: values.kind,
+      status: values.status,
       content: values.content,
       author: values.author,
-      origin: 'finding',
+      origin: values.origin,
       originRef: values.findingId,
       sources: values.sources,
     })

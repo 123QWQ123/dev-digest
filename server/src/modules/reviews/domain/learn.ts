@@ -3,6 +3,14 @@
  * No I/O; `findings.ts` reads the finding and persists the record.
  */
 
+/** What a Learn record is (SPEC-08 AC-35): a draft, repo-scoped learning whose origin is a finding. */
+export const LEARNED_RECORD = {
+  scope: 'repo',
+  kind: 'learning',
+  status: 'draft',
+  origin: 'finding',
+} as const;
+
 export interface LearnFinding {
   id: string;
   title: string;

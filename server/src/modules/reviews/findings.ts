@@ -2,7 +2,7 @@ import type { FindingActionKind, MemoryRecord } from '@devdigest/shared';
 import { AppError, NotFoundError } from '../../platform/errors.js';
 import type { ReviewRepository } from './repository.js';
 import { findingRowToDto, memoryRowToDto, type ReviewDtoFinding } from './helpers.js';
-import { learnContent, learnSources } from './domain/learn.js';
+import { LEARNED_RECORD, learnContent, learnSources } from './domain/learn.js';
 import { redactSecrets } from './redact.js';
 
 /**
@@ -54,6 +54,7 @@ export async function learnFinding(
 
   const { finding, review, pull } = ctx;
   const inserted = await repo.insertLearned({
+    ...LEARNED_RECORD,
     workspaceId,
     repoId: pull.repoId,
     findingId,
