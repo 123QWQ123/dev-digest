@@ -10,7 +10,9 @@ import {
   index,
   integer,
   uniqueIndex,
+  check,
 } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
 import { now } from './_shared';
 import { workspaces } from './core';
 import { repos } from './repos';
@@ -50,6 +52,14 @@ export const memory = pgTable(
     wsIdx: index('memory_ws_idx').on(t.workspaceId),
     // Learn is idempotent: one record per origin (NULL origins never collide).
     originUq: uniqueIndex('memory_ws_origin_uq').on(t.workspaceId, t.origin, t.originRef),
+    // FK + the CI export filter (memoryForExport is repo-scoped).
+    repoIdx: index('memory_repo_idx').on(t.repoId),
+    // The text enums above are TypeScript-only; the DB enforces the lifecycle values too.
+    statusCheck: check('memory_status_check', sql`${t.status} IN ('draft', 'confirmed', 'stale', 'revoked')`),
+    originCheck: check(
+      'memory_origin_check',
+      sql`${t.origin} IS NULL OR ${t.origin} IN ('user_decision', 'finding', 'incident', 'adr', 'eval_case')`,
+    ),
   }),
 );
 
