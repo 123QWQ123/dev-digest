@@ -41,7 +41,8 @@ export async function learnedFindings(
         inArray(t.memory.originRef, findingIds),
       ),
     );
-  return new Map(rows.map((r) => [r.ref!, r.id]));
+  // origin_ref IN (findingIds) excludes NULL refs; flatMap narrows the type without an assertion.
+  return new Map(rows.flatMap((r) => (r.ref === null ? [] : [[r.ref, r.id] as const])));
 }
 
 /** Insert a Learn record; undefined when one for the same finding already exists (unique index). */
