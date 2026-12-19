@@ -2,7 +2,7 @@ import type { FindingActionKind, MemoryRecord } from '@devdigest/shared';
 import { AppError, NotFoundError } from '../../platform/errors.js';
 import type { ReviewRepository } from './repository.js';
 import { findingRowToDto, memoryRowToDto, type ReviewDtoFinding } from './helpers.js';
-import { LEARNED_RECORD, learnContent, learnSources } from './domain/learn.js';
+import { LEARNED_RECORD, learnContent, learnSources, type LearnFinding } from './domain/learn.js';
 import { redactSecrets } from './redact.js';
 
 /**
@@ -39,8 +39,20 @@ export async function actOnFinding(
  * Idempotent per finding: a second call returns the existing record with `created: false`.
  * Known credential formats in the text are redacted before the record is stored.
  */
+/** The repository surface Learn uses; ReviewRepository satisfies it (its rows are wider). */
+export interface LearnRepo extends Pick<ReviewRepository, 'memoryForFinding' | 'insertLearned' | 'userName'> {
+  findingContext(findingId: string): Promise<
+    | {
+        finding: LearnFinding;
+        review: { runId: string | null; agentId: string | null };
+        pull: { id: string; number: number; repoId: string; workspaceId: string };
+      }
+    | undefined
+  >;
+}
+
 export async function learnFinding(
-  repo: ReviewRepository,
+  repo: LearnRepo,
   workspaceId: string,
   userId: string,
   findingId: string,

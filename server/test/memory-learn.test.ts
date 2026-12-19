@@ -3,9 +3,9 @@ import { learnContent, learnSources } from '../src/modules/reviews/domain/learn.
 import { memoryJsonl } from '../src/modules/ci/domain/memory.js';
 import { buildCiFiles } from '../src/modules/ci/domain/files.js';
 import { MEMORY_PATH } from '../src/modules/ci/constants.js';
-import { learnFinding } from '../src/modules/reviews/findings.js';
+import { learnFinding, type LearnRepo } from '../src/modules/reviews/findings.js';
 import { REDACTED } from '../src/modules/reviews/redact.js';
-import type { ReviewRepository } from '../src/modules/reviews/repository.js';
+import type { MemoryRow } from '../src/modules/reviews/repository.js';
 
 const finding = {
   id: 'f-1',
@@ -102,7 +102,7 @@ describe('learnFinding redaction', () => {
     const key = `sk_live_${'a'.repeat(24)}`;
     const inserted: { content?: string } = {};
     // Fake repository: only the calls learnFinding makes; the insert echoes the values back as a row.
-    const repo = {
+    const repo: LearnRepo = {
       findingContext: async () => ({
         finding: { ...finding, title: 'Hardcoded Stripe key', rationale: `The key ${key} is committed.` },
         review: { runId: 'run-1', agentId: 'agent-1' },
@@ -110,22 +110,30 @@ describe('learnFinding redaction', () => {
       }),
       memoryForFinding: async () => undefined,
       userName: async () => 'Dev',
-      insertLearned: async (v: { content: string; repoId: string; findingId: string; author: string | null }) => {
+      insertLearned: async (v) => {
         inserted.content = v.content;
-        return {
+        const at = new Date('2026-12-19T00:00:00Z');
+        const row: MemoryRow = {
           id: 'm-1',
-          content: v.content,
-          scope: 'repo',
-          kind: 'learning',
-          status: 'draft',
+          workspaceId: v.workspaceId,
           repoId: v.repoId,
+          scope: v.scope,
+          kind: v.kind,
+          status: v.status,
+          content: v.content,
+          embedding: null,
+          confidence: null,
+          sources: v.sources,
           author: v.author,
-          origin: 'finding',
+          origin: v.origin,
           originRef: v.findingId,
-          createdAt: new Date('2026-12-19T00:00:00Z'),
+          createdAt: at,
+          updatedAt: at,
+          lastUsedAt: null,
         };
+        return row;
       },
-    } as unknown as ReviewRepository;
+    };
 
     const out = await learnFinding(repo, 'ws-1', 'u-1', 'f-1');
 
