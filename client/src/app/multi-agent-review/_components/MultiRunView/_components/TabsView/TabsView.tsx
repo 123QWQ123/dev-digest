@@ -60,10 +60,12 @@ export function TabsView({ columns, prId, onViewTrace }: TabsViewProps) {
               <FindingCard
                 key={f.id}
                 f={f}
-                onLearn={() => learn.mutate(f.id)}
-                learned={!!f.learned_memory_id || (learn.isSuccess && learn.variables === f.id)}
-                learnPending={learn.isPending && learn.variables === f.id}
-                learnError={learn.isError && learn.variables === f.id}
+                learn={{
+                  onLearn: () => learn.mutate(f.id),
+                  learned: !!f.learned_memory_id || (learn.isSuccess && learn.variables === f.id),
+                  pending: learn.isPending && learn.variables === f.id,
+                  error: learn.isError && learn.variables === f.id,
+                }}
                 pending={action.isPending}
                 onAction={(act, reply) => action.mutate({ findingId: f.id, action: act, reply, prId })}
               />

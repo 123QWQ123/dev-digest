@@ -25,6 +25,16 @@ import { TurnIntoEvalCase } from "./_components/TurnIntoEvalCase";
 import { githubBlobUrl } from "@/lib/github-urls";
 import { s } from "./styles";
 
+/** Learn on a finding (finding → draft memory record); passed only where Learn is offered. */
+export interface FindingLearn {
+  onLearn: () => void;
+  /** A memory record already exists for this finding: "Learned", disabled. */
+  learned: boolean;
+  pending: boolean;
+  /** The last Learn failed: show the error, keep the button enabled. */
+  error: boolean;
+}
+
 export function FindingCard({
   f,
   focused,
@@ -34,10 +44,7 @@ export function FindingCard({
   repoFullName,
   headSha,
   revealNonce,
-  onLearn,
-  learned,
-  learnPending,
-  learnError,
+  learn,
 }: {
   f: FindingRecord;
   /** Set (and bumped on each request) when navigation targets this card:
@@ -49,13 +56,8 @@ export function FindingCard({
   pending?: boolean;
   repoFullName?: string | null;
   headSha?: string | null;
-  /** Shows the "Learn" button (finding → draft memory record); omitted = no Learn. */
-  onLearn?: () => void;
-  /** A memory record already exists for this finding: "Learned", disabled. */
-  learned?: boolean;
-  learnPending?: boolean;
-  /** The last Learn failed: show the error, keep the button enabled. */
-  learnError?: boolean;
+  /** Shows the "Learn" button; omitted = no Learn. */
+  learn?: FindingLearn;
 }) {
   const t = useTranslations("prReview");
   const [expanded, setExpanded] = React.useState(defaultExpanded ?? false);
@@ -138,19 +140,19 @@ export function FindingCard({
               {t("finding.dismiss")}
             </Button>
             {muted && <TurnIntoEvalCase findingId={f.id} />}
-            {onLearn && (
+            {learn && (
               <Button
                 kind="ghost"
                 size="sm"
-                icon={learned ? "Check" : undefined}
-                disabled={learned || learnPending}
-                active={learned}
-                onClick={onLearn}
+                icon={learn.learned ? "Check" : undefined}
+                disabled={learn.learned || learn.pending}
+                active={learn.learned}
+                onClick={learn.onLearn}
               >
-                {learned ? t("finding.learned") : t("finding.learn")}
+                {learn.learned ? t("finding.learned") : t("finding.learn")}
               </Button>
             )}
-            {onLearn && learnError && !learned && (
+            {learn?.error && !learn.learned && (
               <span role="alert" style={s.learnError}>
                 {t("finding.learnError")}
               </span>

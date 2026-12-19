@@ -5,7 +5,7 @@ import { NextIntlClientProvider } from "next-intl";
 import type { FindingRecord } from "@devdigest/shared";
 import messages from "../../../../messages/en/prReview.json";
 import evalMessages from "../../../../messages/en/eval.json";
-import { FindingCard } from "./FindingCard";
+import { FindingCard, type FindingLearn } from "./FindingCard";
 
 afterEach(cleanup);
 
@@ -97,7 +97,15 @@ describe("FindingCard (smoke, both themes)", () => {
   });
 
   describe("Learn (SPEC-08 AC-38)", () => {
-    it("is not offered without an onLearn handler", () => {
+    const learnProps = (over: Partial<FindingLearn> = {}): FindingLearn => ({
+      onLearn: () => {},
+      learned: false,
+      pending: false,
+      error: false,
+      ...over,
+    });
+
+    it("is not offered without a learn prop", () => {
       renderWithIntl(<FindingCard f={FINDING} defaultExpanded onAction={() => {}} />);
       // Expected: the PR page cards keep their actions only.
       expect(screen.queryByRole("button", { name: "Learn" })).not.toBeInTheDocument();
@@ -106,7 +114,7 @@ describe("FindingCard (smoke, both themes)", () => {
     it("calls onLearn when the enabled button is activated", async () => {
       const user = userEvent.setup();
       const onLearn = vi.fn();
-      renderWithIntl(<FindingCard f={FINDING} defaultExpanded onAction={() => {}} onLearn={onLearn} />);
+      renderWithIntl(<FindingCard f={FINDING} defaultExpanded onAction={() => {}} learn={learnProps({ onLearn })} />);
       await user.click(screen.getByRole("button", { name: "Learn" }));
       // Expected: one Learn request for this card.
       expect(onLearn).toHaveBeenCalledTimes(1);
@@ -114,7 +122,7 @@ describe("FindingCard (smoke, both themes)", () => {
 
     it("shows a disabled 'Learned' button for a learned finding", () => {
       renderWithIntl(
-        <FindingCard f={FINDING} defaultExpanded onAction={() => {}} onLearn={() => {}} learned />,
+        <FindingCard f={FINDING} defaultExpanded onAction={() => {}} learn={learnProps({ learned: true })} />,
       );
       // Expected: the record exists, so Learn cannot be repeated from the card.
       expect(screen.getByRole("button", { name: "Learned" })).toBeDisabled();
@@ -122,7 +130,7 @@ describe("FindingCard (smoke, both themes)", () => {
 
     it("shows an error and keeps Learn enabled when it failed", () => {
       renderWithIntl(
-        <FindingCard f={FINDING} defaultExpanded onAction={() => {}} onLearn={() => {}} learnError />,
+        <FindingCard f={FINDING} defaultExpanded onAction={() => {}} learn={learnProps({ error: true })} />,
       );
       // Expected: an announced error, and the user can retry.
       expect(screen.getByRole("alert")).toHaveTextContent("Could not save to memory. Try again.");
