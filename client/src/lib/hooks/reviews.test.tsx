@@ -72,7 +72,10 @@ class FakeEventSource {
   addEventListener(kind: string, fn: (ev: MessageEvent) => void) {
     this.listeners.set(kind, [...(this.listeners.get(kind) ?? []), fn]);
   }
+  /** How many times the hook called close(). */
+  closed = 0;
   close() {
+    this.closed += 1;
     this.readyState = FakeEventSource.CLOSED;
   }
   emit(kind: string, data: unknown) {
@@ -101,8 +104,8 @@ describe("useRunEvents (Live Log replay after reconnect)", () => {
       es.emit("info", ev(2));
       es.fail(FakeEventSource.CONNECTING);
     });
-    // Expected: a network drop is not the end — the source stays open for the browser's reconnect.
-    expect(es.readyState).toBe(FakeEventSource.CONNECTING);
+    // Expected: a network drop is not the end — the hook does not close the source, the browser reconnects it.
+    expect(es.closed).toBe(0);
     expect(result.current.running).toBe(true);
 
     act(() => {

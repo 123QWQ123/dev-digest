@@ -1,18 +1,21 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { render, screen, cleanup } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import messages from "@/../messages/en/ci.json";
 import { TargetStep } from "./TargetStep";
 
-vi.mock("@/lib/hooks/core", () => ({
-  useRepos: () => ({ data: [], isLoading: false, isError: false, refetch: vi.fn() }),
-}));
+// The network boundary: the real useRepos runs and gets an empty repo list.
+vi.mock("@/lib/api", () => ({ api: { get: vi.fn(async () => []) } }));
 
 function renderStep() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
-    <NextIntlClientProvider locale="en" messages={{ ci: messages }}>
-      <TargetStep repoId="" onRepo={() => undefined} />
-    </NextIntlClientProvider>,
+    <QueryClientProvider client={qc}>
+      <NextIntlClientProvider locale="en" messages={{ ci: messages }}>
+        <TargetStep repoId="" onRepo={() => undefined} />
+      </NextIntlClientProvider>
+    </QueryClientProvider>,
   );
 }
 
