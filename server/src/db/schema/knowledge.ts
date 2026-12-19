@@ -60,6 +60,8 @@ export const memory = pgTable(
       'memory_origin_check',
       sql`${t.origin} IS NULL OR ${t.origin} IN ('user_decision', 'finding', 'incident', 'adr', 'eval_case')`,
     ),
+    // origin and origin_ref come as a pair, so the unique index above dedupes every record that has an origin.
+    originRefCheck: check('memory_origin_ref_check', sql`(${t.origin} IS NULL) = (${t.originRef} IS NULL)`),
   }),
 );
 
