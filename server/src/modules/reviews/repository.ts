@@ -22,7 +22,7 @@ import * as pullRepo from './repository/pull.repo.js';
 import * as multiRunRepo from './repository/multi-run.repo.js';
 import * as memoryRepo from './repository/memory.repo.js';
 import type { MemoryRow } from './repository/memory.repo.js';
-import type { LearnSources } from './learn.js';
+import type { LearnSources } from './domain/learn.js';
 export type { MemoryRow };
 import type { MultiRunHeader, MultiRunRunRow } from './repository/multi-run.repo.js';
 export type { MultiRunHeader, MultiRunRunRow };

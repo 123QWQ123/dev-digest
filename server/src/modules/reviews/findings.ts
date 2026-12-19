@@ -2,7 +2,7 @@ import type { FindingActionKind, MemoryRecord } from '@devdigest/shared';
 import { AppError, NotFoundError } from '../../platform/errors.js';
 import type { MemoryRow, ReviewRepository } from './repository.js';
 import { findingRowToDto, type ReviewDtoFinding } from './helpers.js';
-import { learnContent, learnSources } from './learn.js';
+import { learnContent, learnSources } from './domain/learn.js';
 
 /**
  * Finding actions: accept / dismiss here; `learn` has its own entry point

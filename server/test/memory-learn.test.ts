@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { learnContent, learnSources } from '../src/modules/reviews/learn.js';
+import { learnContent, learnSources } from '../src/modules/reviews/domain/learn.js';
 import { memoryJsonl } from '../src/modules/ci/domain/memory.js';
 import { buildCiFiles } from '../src/modules/ci/domain/files.js';
 import { MEMORY_PATH } from '../src/modules/ci/constants.js';

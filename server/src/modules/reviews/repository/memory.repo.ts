@@ -1,7 +1,7 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import type { Db } from '../../../db/client.js';
 import * as t from '../../../db/schema.js';
-import type { LearnSources } from '../learn.js';
+import type { LearnSources } from '../domain/learn.js';
 
 export type MemoryRow = typeof t.memory.$inferSelect;
 
