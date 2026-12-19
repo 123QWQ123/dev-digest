@@ -39,12 +39,15 @@ function redactString(text: string): string {
   return known.replace(CREDENTIAL_ASSIGNMENT, (_m, key: string, q: string) => `${key}${q}${REDACTED}${q}`);
 }
 
-/** Returns a copy of `value` with every known credential in its strings (at any depth) replaced by REDACTED. */
+/**
+ * Returns a copy of `value` with every known credential in its strings (at any depth) replaced by REDACTED.
+ * Object keys are redacted too: model output or a parsed config can use a credential as a property name.
+ */
 export function redactSecrets<T>(value: T): T {
   if (typeof value === 'string') return redactString(value) as T;
   if (Array.isArray(value)) return value.map((v) => redactSecrets(v)) as T;
   if (value !== null && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, redactSecrets(v)])) as T;
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [redactString(k), redactSecrets(v)])) as T;
   }
   return value;
 }

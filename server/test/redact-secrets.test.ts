@@ -42,6 +42,12 @@ describe('redactSecrets (trace telemetry, PDF p.11 / p.35)', () => {
     });
   });
 
+  it('redacts a credential used as an object key, keeping its value', () => {
+    const trace = { usage: { [github]: { calls: 3 } }, note: 'ok' };
+    // Expected: the key itself is replaced; the nested value and the other fields are untouched.
+    expect(redactSecrets(trace)).toEqual({ usage: { [REDACTED]: { calls: 3 } }, note: 'ok' });
+  });
+
   it('leaves text without credentials unchanged', () => {
     const text = 'sk-short and task_live_ notes, AKIA-like but lowercase akiaxxxxxxxxxxxxxxxx';
     // Expected: near-misses are not treated as secrets (no false positives on ordinary text).
