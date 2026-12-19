@@ -133,6 +133,10 @@ export const MemoryRecord = z.object({
 });
 export type MemoryRecord = z.infer<typeof MemoryRecord>;
 
+/** POST /findings/:id/learn — 201 when created, 200 when the finding was already learned. */
+export const LearnFindingResponse = z.object({ memory: MemoryRecord });
+export type LearnFindingResponse = z.infer<typeof LearnFindingResponse>;
+
 // ---- Skills ----
 export const SkillType = z.enum(['rubric', 'convention', 'security', 'custom']);
 export type SkillType = z.infer<typeof SkillType>;

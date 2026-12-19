@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { MultiAgentRun, ReviewRunResponse, RunRequest } from '@devdigest/shared';
+import { LearnFindingResponse, MultiAgentRun, ReviewRunResponse, RunRequest } from '@devdigest/shared';
 import type { RunEvent } from '@devdigest/shared';
 import { getContext } from '../_shared/context.js';
 import { IdParams } from '../_shared/schemas.js';
@@ -206,9 +206,13 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
   }
 
   // ---- Learn → memory (SPEC-08 AC-35 – AC-37) -----------------------------
-  app.post('/findings/:id/learn', { schema: { params: IdParams } }, async (req, reply) => {
-    const { workspaceId, userId } = await getContext(container, req);
-    const { memory, created } = await service.learnFinding(workspaceId, userId, req.params.id);
-    return reply.code(created ? 201 : 200).send({ memory });
-  });
+  app.post(
+    '/findings/:id/learn',
+    { schema: { params: IdParams, response: { 200: LearnFindingResponse, 201: LearnFindingResponse } } },
+    async (req, reply) => {
+      const { workspaceId, userId } = await getContext(container, req);
+      const { memory, created } = await service.learnFinding(workspaceId, userId, req.params.id);
+      return reply.code(created ? 201 : 200).send({ memory });
+    },
+  );
 }

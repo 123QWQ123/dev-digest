@@ -8,7 +8,7 @@ import { api, API_BASE } from "../api";
 import { notify } from "../toast";
 import type {
   FindingActionKind,
-  MemoryRecord,
+  LearnFindingResponse,
   PrReviewComment,
   ReviewRecord,
   RunEvent,
@@ -163,7 +163,7 @@ export function useLearnFinding() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (findingId: string) =>
-      api.post<{ memory: MemoryRecord }>(`/findings/${findingId}/learn`),
+      api.post<LearnFindingResponse>(`/findings/${findingId}/learn`),
     // Multi-agent finding cards read `learned_memory_id` from this cache.
     onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.multiRunAll() }),
   });
