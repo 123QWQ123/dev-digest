@@ -108,7 +108,9 @@ finished runs from GitHub so the user still sees every CI review, its cost and v
 - **AC-8** (verify: test) The exported `.devdigest/memory.jsonl` shall hold one JSON object per line for each memory
   record of the target repo whose status is not `stale` or `revoked`, oldest first, with the fields `id`, `content`,
   `scope`, `kind`, `status`, `origin`, `origin_ref`, `author`, `created_at`; with no such record it is an empty file
-  (0 bytes) (rev 4, 2026-12-18).
+  (0 bytes) (rev 4, 2026-12-18). `draft` records are exported: the user's "Learn" click on a finding is the human
+  confirmation, and there is no separate confirm step (rev 5). Their `content` has known credential formats
+  redacted (SPEC-08 AC-35).
 - **AC-9** (verify: test) The `on:` block of the generated workflow shall contain only `pull_request` with types
   `opened` and `synchronize` (plus `reopened` when selected in Configure) — no `pull_request_target`, no other event.
 - **AC-10** (verify: test) The generated workflow shall declare `permissions` exactly `contents: read` and
@@ -396,3 +398,5 @@ User answers, 2026-12-16 (relayed by the main session). No open clarification re
   new AC-63 + R24 (CI run provenance, PDF p.24); D3 revised (runner artifact extended, backward compatible).
 - rev 4 (2026-12-18, PDF re-check): AC-8 / R5 — `memory.jsonl` carries the repo's non-stale, non-revoked memory
   records (Learn, SPEC-08 AC-35); the non-goal "exported empty" replaced by "not injected by the runner".
+- rev 5 (2026-12-19, pr-self-review): AC-8 — `draft` records stay in the export; the Learn click counts as the human
+  confirmation (decided by the user); the content is redacted at Learn time.
