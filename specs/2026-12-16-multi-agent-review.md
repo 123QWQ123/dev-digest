@@ -185,8 +185,8 @@ place without hiding who found what, and shows the price before and after the ru
 
 ### I. Learn → memory (rev 4, 2026-12-18, PDF p.18 + p.12)
 - **AC-35** (verify: test) WHEN the user activates "Learn" on a finding, the system (`POST /findings/:id/learn`) shall
-  create one memory record with `content` = the finding title and rationale (trimmed, known credential formats
-  replaced by `[REDACTED]`, as in run traces), `scope='repo'`, `repo_id` of the
+  create one memory record with `content` = the finding title and rationale (trimmed, known credential formats and
+  quoted values of credential-named keys replaced by `[REDACTED]`, as in run traces), `scope='repo'`, `repo_id` of the
   finding's PR, `kind='learning'`, `status='draft'`, `author` = the workspace user's name, `origin='finding'`,
   `origin_ref` = the finding id, and `sources` holding the run, agent, PR number and `file:start-end`; it responds 201
   with the record.

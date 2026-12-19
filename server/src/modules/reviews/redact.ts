@@ -1,9 +1,10 @@
 /**
- * Secret redaction for persisted run traces (pure, no I/O).
+ * Secret redaction for persisted run traces and Learn memory text (pure, no I/O).
  *
  * A trace keeps the assembled prompt (with the PR diff) and the raw model output, so a credential committed in a
  * PR would otherwise be stored and shown again. Known credential formats are replaced before the trace is saved.
- * The patterns are deliberately narrow (fixed prefixes + minimum lengths) so ordinary code text is left alone.
+ * The patterns are deliberately narrow (fixed prefixes + minimum lengths) so ordinary code text is left alone;
+ * besides them, a quoted literal assigned to a credential-named key (`password = "…"`) loses its value.
  */
 
 export const REDACTED = '[REDACTED]';
@@ -26,8 +27,16 @@ const SECRET_PATTERNS: readonly RegExp[] = [
   /\bAIza[0-9A-Za-z_-]{35}\b/g,
 ];
 
+/**
+ * A quoted literal (8+ chars, no whitespace or interpolation) assigned to a credential-named key:
+ * `password = "…"`, `DB_PASSWORD: '…'`, `"api_key": "…"`. Only the value is replaced; the key stays readable.
+ */
+const CREDENTIAL_ASSIGNMENT =
+  /\b([A-Za-z0-9_]*(?:password|passwd|secret|token|api[_-]?key)[A-Za-z0-9_]*["']?\s*[:=]\s*)(["'`])([^"'`\s${}]{8,})\2/gi;
+
 function redactString(text: string): string {
-  return SECRET_PATTERNS.reduce((acc, re) => acc.replace(re, REDACTED), text);
+  const known = SECRET_PATTERNS.reduce((acc, re) => acc.replace(re, REDACTED), text);
+  return known.replace(CREDENTIAL_ASSIGNMENT, (_m, key: string, q: string) => `${key}${q}${REDACTED}${q}`);
 }
 
 /** Returns a copy of `value` with every known credential in its strings (at any depth) replaced by REDACTED. */

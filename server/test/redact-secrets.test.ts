@@ -39,4 +39,25 @@ describe('redactSecrets (trace telemetry, PDF p.11 / p.35)', () => {
     // Expected: near-misses are not treated as secrets (no false positives on ordinary text).
     expect(redactSecrets(text)).toBe(text);
   });
+
+  it('redacts a quoted literal assigned to a credential-named key, keeping the key', () => {
+    const pw = 'hunter2' + 'x'.repeat(6);
+    const text = [`password = "${pw}"`, `DB_PASSWORD: '${pw}'`, `"api_key": "${pw}"`].join('\n');
+    // Expected: only the values are replaced, so the finding still says which setting leaked.
+    expect(redactSecrets(text)).toBe(
+      [`password = "${REDACTED}"`, `DB_PASSWORD: '${REDACTED}'`, `"api_key": "${REDACTED}"`].join('\n'),
+    );
+  });
+
+  it('leaves credential-named code that is not a hardcoded value alone', () => {
+    const text = [
+      'const tokenCount = 12;',
+      'password: z.string().min(8),',
+      'secret = "short"',
+      'const token = "${TOKEN_FROM_ENV}"',
+      'apiKey = process.env.API_KEY',
+    ].join('\n');
+    // Expected: numbers, schemas, short strings, interpolation and env reads are not secrets.
+    expect(redactSecrets(text)).toBe(text);
+  });
 });
