@@ -3,6 +3,9 @@ import { learnContent, learnSources } from '../src/modules/reviews/domain/learn.
 import { memoryJsonl } from '../src/modules/ci/domain/memory.js';
 import { buildCiFiles } from '../src/modules/ci/domain/files.js';
 import { MEMORY_PATH } from '../src/modules/ci/constants.js';
+import { learnFinding } from '../src/modules/reviews/findings.js';
+import { REDACTED } from '../src/modules/reviews/redact.js';
+import type { ReviewRepository } from '../src/modules/reviews/repository.js';
 
 const finding = {
   id: 'f-1',
@@ -90,5 +93,43 @@ describe('memory.jsonl (SPEC-09 AC-8)', () => {
     });
     // Expected: the memory file carries the records instead of being empty.
     expect(files.find((f) => f.path === MEMORY_PATH)?.contents).toBe('{"id":"m-1"}\n');
+  });
+});
+
+describe('learnFinding redaction', () => {
+  it('stores the memory text with known credentials redacted', async () => {
+    const key = `sk_live_${'a'.repeat(24)}`;
+    const inserted: { content?: string } = {};
+    // Fake repository: only the calls learnFinding makes; the insert echoes the values back as a row.
+    const repo = {
+      findingContext: async () => ({
+        finding: { ...finding, title: 'Hardcoded Stripe key', rationale: `The key ${key} is committed.` },
+        review: { runId: 'run-1', agentId: 'agent-1' },
+        pull: { id: 'pr-1', number: 7, repoId: 'repo-1', workspaceId: 'ws-1' },
+      }),
+      memoryForFinding: async () => undefined,
+      userName: async () => 'Dev',
+      insertLearned: async (v: { content: string; repoId: string; findingId: string; author: string | null }) => {
+        inserted.content = v.content;
+        return {
+          id: 'm-1',
+          content: v.content,
+          scope: 'repo',
+          kind: 'learning',
+          status: 'draft',
+          repoId: v.repoId,
+          author: v.author,
+          origin: 'finding',
+          originRef: v.findingId,
+          createdAt: new Date('2026-12-19T00:00:00Z'),
+        };
+      },
+    } as unknown as ReviewRepository;
+
+    const out = await learnFinding(repo, 'ws-1', 'u-1', 'f-1');
+
+    // Expected: the live key never reaches the DB row or the returned record; the rest of the text stays.
+    expect(inserted.content).toBe(`Hardcoded Stripe key\n\nThe key ${REDACTED} is committed.`);
+    expect(out.memory.content).not.toContain(key);
   });
 });

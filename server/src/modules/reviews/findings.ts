@@ -3,6 +3,7 @@ import { AppError, NotFoundError } from '../../platform/errors.js';
 import type { MemoryRow, ReviewRepository } from './repository.js';
 import { findingRowToDto, type ReviewDtoFinding } from './helpers.js';
 import { learnContent, learnSources } from './domain/learn.js';
+import { redactSecrets } from './redact.js';
 
 /**
  * Finding actions: accept / dismiss here; `learn` has its own entry point
@@ -51,6 +52,7 @@ export function memoryRowToDto(row: MemoryRow): MemoryRecord {
 /**
  * Learn (SPEC-08 AC-35 – AC-37): store the finding as a draft repo-scoped learning.
  * Idempotent per finding: a second call returns the existing record with `created: false`.
+ * Known credential formats in the text are redacted before the record is stored.
  */
 export async function learnFinding(
   repo: ReviewRepository,
@@ -70,7 +72,8 @@ export async function learnFinding(
     workspaceId,
     repoId: pull.repoId,
     findingId,
-    content: learnContent(finding),
+    // The text can quote a credential from the PR, and memory.jsonl is committed to the repo.
+    content: redactSecrets(learnContent(finding)),
     author: await repo.userName(userId),
     sources: learnSources(finding, review, pull),
   });
