@@ -63,6 +63,39 @@ describe('redactSecrets (trace telemetry, PDF p.11 / p.35)', () => {
     );
   });
 
+  it('redacts unquoted .env and YAML credential values, keeping the key', () => {
+    const pw = 'hunter2' + 'x'.repeat(6);
+    const text = [
+      `+DB_PASSWORD=${pw}`,
+      `export API_KEY=${pw}`,
+      `  api_key: ${pw}`,
+      `-secret_token: ${pw}  `,
+    ].join('\n');
+    // Expected: each value becomes the marker; keys, diff markers and indentation stay readable.
+    expect(redactSecrets(text)).toBe(
+      [
+        `+DB_PASSWORD=${REDACTED}`,
+        `export API_KEY=${REDACTED}`,
+        `  api_key: ${REDACTED}`,
+        `-secret_token: ${REDACTED}`,
+      ].join('\n'),
+    );
+  });
+
+  it('leaves unquoted references and short values alone', () => {
+    const text = [
+      'DB_PASSWORD=',
+      'API_TOKEN=short',
+      'token: ${{ secrets.GITHUB_TOKEN }}',
+      'apiKey: process.env.API_KEY',
+      'password: z.string().min(8)',
+      'tokens: 12',
+      'secret = process.env.SECRET',
+    ].join('\n');
+    // Expected: empty and short values, CI expressions, env reads, code and numbers are not secrets.
+    expect(redactSecrets(text)).toBe(text);
+  });
+
   it('leaves credential-named code that is not a hardcoded value alone', () => {
     const text = [
       'const tokenCount = 12;',

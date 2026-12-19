@@ -4,7 +4,8 @@
  * A trace keeps the assembled prompt (with the PR diff) and the raw model output, so a credential committed in a
  * PR would otherwise be stored and shown again. Known credential formats are replaced before the trace is saved.
  * The patterns are deliberately narrow (fixed prefixes + minimum lengths) so ordinary code text is left alone;
- * besides them, a quoted literal assigned to a credential-named key (`password = "…"`) loses its value.
+ * besides them, a literal assigned to a credential-named key loses its value: quoted (`password = "…"`) or
+ * unquoted in `.env` / YAML form (`DB_PASSWORD=…`, `api_key: …`).
  */
 
 export const REDACTED = '[REDACTED]';
@@ -34,9 +35,31 @@ const SECRET_PATTERNS: readonly RegExp[] = [
 const CREDENTIAL_ASSIGNMENT =
   /\b([A-Za-z0-9_]*(?:password|passwd|secret|token|api[_-]?key)[A-Za-z0-9_]*["']?\s*[:=]\s*)(["'`])([^"'`\s${}]{8,})\2/gi;
 
+/** Credential-named key, shared by the unquoted patterns below. */
+const CREDENTIAL_KEY = String.raw`[A-Za-z0-9_]*(?:password|passwd|secret|token|api[_-]?key)[A-Za-z0-9_]*`;
+
+/**
+ * Unquoted values, one assignment per line (a diff marker `+`/`-` may lead):
+ * - `.env` style `DB_PASSWORD=…` / `export API_KEY=…` (no spaces around `=`);
+ * - YAML style `password: …`, where the value is the last token on the line.
+ * The value has 8+ chars and holds no quote, `$`, bracket, comma or semicolon, so code such as
+ * `password: z.string().min(8),`, `apiKey = process.env.API_KEY` and `token: ${{ secrets.TOKEN }}` is left alone.
+ */
+const UNQUOTED_ENV_ASSIGNMENT = new RegExp(
+  String.raw`^([+\- ]?[ \t]*(?:export[ \t]+)?${CREDENTIAL_KEY}=)([^\s"'\`$#()[\]{},;]{8,})[ \t]*$`,
+  'gim',
+);
+const UNQUOTED_YAML_ASSIGNMENT = new RegExp(
+  String.raw`^([+\- ]?[ \t]*${CREDENTIAL_KEY}:[ \t]+)(?!process\.env\.)([^\s"'\`$#()[\]{},;]{8,})[ \t]*$`,
+  'gim',
+);
+
 function redactString(text: string): string {
   const known = SECRET_PATTERNS.reduce((acc, re) => acc.replace(re, REDACTED), text);
-  return known.replace(CREDENTIAL_ASSIGNMENT, (_m, key: string, q: string) => `${key}${q}${REDACTED}${q}`);
+  return known
+    .replace(CREDENTIAL_ASSIGNMENT, (_m, key: string, q: string) => `${key}${q}${REDACTED}${q}`)
+    .replace(UNQUOTED_ENV_ASSIGNMENT, (_m, key: string) => `${key}${REDACTED}`)
+    .replace(UNQUOTED_YAML_ASSIGNMENT, (_m, key: string) => `${key}${REDACTED}`);
 }
 
 /**
