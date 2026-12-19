@@ -14,8 +14,8 @@ const SECRET_PATTERNS: readonly RegExp[] = [
   /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g,
   // OpenAI / Anthropic / OpenRouter style keys: sk-…, sk-proj-…, sk-ant-…, sk-or-v1-….
   /\bsk-(?:proj-|ant-[a-z0-9]+-|or-v1-)?[A-Za-z0-9_-]{20,}/g,
-  // Stripe secret and restricted keys.
-  /\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}/g,
+  // Stripe secret and restricted keys; the body may hold underscores (placeholder keys such as sk_live_DEMO_…).
+  /\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9_]{16,}/g,
   // GitHub tokens (classic, OAuth, app, refresh) and fine-grained PATs.
   /\bgh[pousr]_[A-Za-z0-9]{36,}/g,
   /\bgithub_pat_[A-Za-z0-9_]{22,}/g,

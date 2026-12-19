@@ -15,6 +15,14 @@ describe('redactSecrets (trace telemetry, PDF p.11 / p.35)', () => {
     expect(out).toBe(`+const KEY = "${REDACTED}"; // ${REDACTED} ${REDACTED} ${REDACTED}`);
   });
 
+  it('replaces a Stripe-prefixed key whose body contains underscores', () => {
+    const placeholder = ['sk', 'live', 'DEMO', 'NOT', 'A', 'REAL', 'KEY', '51HxQ2eLkd9'].join('_');
+    // Expected: the whole key is replaced, not only its alphanumeric head (seen in the L07 demo repo).
+    expect(redactSecrets(`A payment API key (\`${placeholder}\`) is hardcoded`)).toBe(
+      `A payment API key (\`${REDACTED}\`) is hardcoded`,
+    );
+  });
+
   it('replaces a whole private key block', () => {
     // Expected: the PEM block, headers and body, becomes one marker.
     expect(redactSecrets(`key:\n${pem}\nend`)).toBe(`key:\n${REDACTED}\nend`);
