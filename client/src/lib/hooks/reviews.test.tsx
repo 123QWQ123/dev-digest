@@ -120,8 +120,8 @@ describe("useRunEvents (Live Log replay after reconnect)", () => {
     const { result } = renderHook(() => useRunEvents(["r1"]));
     const es = FakeEventSource.instances[0]!;
     act(() => es.emit("end", {}));
-    // Expected: a finished run is closed by the client, so the browser does not reconnect to it.
-    expect(es.readyState).toBe(FakeEventSource.CLOSED);
+    // Expected: the hook closes the source once, so the browser does not reconnect to a finished run.
+    expect(es.closed).toBe(1);
     expect(result.current.running).toBe(false);
   });
 
