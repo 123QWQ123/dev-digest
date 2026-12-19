@@ -69,7 +69,8 @@ describe('memory.jsonl (SPEC-09 AC-8)', () => {
     // Expected: one line per record, newline-terminated, newlines inside content escaped by JSON.
     expect(lines).toHaveLength(2);
     expect(text.endsWith('\n')).toBe(true);
-    expect(JSON.parse(lines[0]!)).toEqual({
+    const [first = ''] = lines;
+    expect(JSON.parse(first)).toEqual({
       id: 'm-1',
       content: 'Hardcoded key\n\nMove it to env.',
       scope: 'repo',

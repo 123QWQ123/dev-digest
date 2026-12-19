@@ -5,6 +5,16 @@ import type { LearnSources } from '../domain/learn.js';
 
 export type MemoryRow = typeof t.memory.$inferSelect;
 
+/** What Learn stores for one finding; the repository fills scope, kind, status and origin. */
+export interface LearnedMemoryInput {
+  workspaceId: string;
+  repoId: string;
+  findingId: string;
+  content: string;
+  author: string | null;
+  sources: LearnSources;
+}
+
 /** The record Learn created from a finding, if any (workspace-scoped). */
 export async function memoryForFinding(
   db: Db,
@@ -48,14 +58,7 @@ export async function learnedFindings(
 /** Insert a Learn record; undefined when one for the same finding already exists (unique index). */
 export async function insertLearned(
   db: Db,
-  values: {
-    workspaceId: string;
-    repoId: string;
-    findingId: string;
-    content: string;
-    author: string | null;
-    sources: LearnSources;
-  },
+  values: LearnedMemoryInput,
 ): Promise<MemoryRow | undefined> {
   const [row] = await db
     .insert(t.memory)

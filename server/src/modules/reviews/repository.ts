@@ -21,8 +21,7 @@ import * as runRepo from './repository/run.repo.js';
 import * as pullRepo from './repository/pull.repo.js';
 import * as multiRunRepo from './repository/multi-run.repo.js';
 import * as memoryRepo from './repository/memory.repo.js';
-import type { MemoryRow } from './repository/memory.repo.js';
-import type { LearnSources } from './domain/learn.js';
+import type { LearnedMemoryInput, MemoryRow } from './repository/memory.repo.js';
 export type { MemoryRow };
 import type { MultiRunHeader, MultiRunRunRow } from './repository/multi-run.repo.js';
 export type { MultiRunHeader, MultiRunRunRow };
@@ -141,14 +140,7 @@ export class ReviewRepository {
     return memoryRepo.learnedFindings(this.db, workspaceId, findingIds);
   }
 
-  insertLearned(values: {
-    workspaceId: string;
-    repoId: string;
-    findingId: string;
-    content: string;
-    author: string | null;
-    sources: LearnSources;
-  }): Promise<MemoryRow | undefined> {
+  insertLearned(values: LearnedMemoryInput): Promise<MemoryRow | undefined> {
     return memoryRepo.insertLearned(this.db, values);
   }
 

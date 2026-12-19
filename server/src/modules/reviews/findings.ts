@@ -1,7 +1,7 @@
 import type { FindingActionKind, MemoryRecord } from '@devdigest/shared';
 import { AppError, NotFoundError } from '../../platform/errors.js';
-import type { MemoryRow, ReviewRepository } from './repository.js';
-import { findingRowToDto, type ReviewDtoFinding } from './helpers.js';
+import type { ReviewRepository } from './repository.js';
+import { findingRowToDto, memoryRowToDto, type ReviewDtoFinding } from './helpers.js';
 import { learnContent, learnSources } from './domain/learn.js';
 import { redactSecrets } from './redact.js';
 
@@ -32,21 +32,6 @@ export async function actOnFinding(
     default:
       throw new AppError('invalid_action', `Action '${action}' is not available in the starter`, 400);
   }
-}
-
-export function memoryRowToDto(row: MemoryRow): MemoryRecord {
-  return {
-    id: row.id,
-    content: row.content,
-    scope: row.scope,
-    kind: row.kind,
-    status: row.status,
-    repo_id: row.repoId,
-    author: row.author,
-    origin: row.origin,
-    origin_ref: row.originRef,
-    created_at: row.createdAt.toISOString(),
-  };
 }
 
 /**
