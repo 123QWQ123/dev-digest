@@ -49,6 +49,10 @@ export const queryKeys = {
   prBrief: (prId: Id) => ["pr-brief", prId] as const,
   prSmartDiff: (prId: Id) => ["pr-smart-diff", prId] as const,
   prComments: (prId: Id) => ["pr-comments", prId] as const,
+  /** Prefix matching every multi-agent run read (a finding action or a new run refreshes them all). */
+  multiRunAll: () => ["multi-run"] as const,
+  multiRun: (id: Id) => ["multi-run", id] as const,
+  multiRunLatest: (prId: Id) => ["multi-run", "latest", prId ?? null] as const,
   runTrace: (runId: Id) => ["run-trace", runId] as const,
   evalCases: (agentId: Id) => ["eval-cases", agentId] as const,
   /** Prefix matching every agent's cases (case edit/delete only know the case id). */
@@ -69,4 +73,7 @@ export const queryKeys = {
   evalOverview: () => ["eval-overview"] as const,
   evalCompare: (a: Id, b: Id) => ["eval-compare", a, b] as const,
   evalCompareAll: () => ["eval-compare"] as const,
+  /** Without an id it is the prefix matching every CI runs list (a refresh changes them all). */
+  ciRuns: (agentId?: Id) => (agentId ? (["ci-runs", agentId] as const) : (["ci-runs"] as const)),
+  ciInstallations: (agentId: Id) => ["ci-installations", agentId] as const,
 };

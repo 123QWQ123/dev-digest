@@ -8,9 +8,9 @@ import { api, API_BASE } from "../api";
 import { notify } from "../toast";
 import type {
   FindingActionKind,
+  LearnFindingResponse,
   PrReviewComment,
   ReviewRecord,
-  ReviewRunResponse,
   RunEvent,
   RunSummary,
 } from "@devdigest/shared";
@@ -119,30 +119,6 @@ export function useCreatePrComment(prId: string | null | undefined) {
   });
 }
 
-// ---- Run a review (all enabled agents or a specific agent) ----
-export interface RunReviewInput {
-  prId: string;
-  agentId?: string;
-  all?: boolean;
-}
-
-export function useRunReview() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ prId, agentId, all }: RunReviewInput) =>
-      api.post<ReviewRunResponse>(`/pulls/${prId}/review`, {
-        ...(agentId ? { agentId } : {}),
-        ...(all ? { all } : {}),
-      }),
-    onSuccess: (_d, { prId }) => {
-      qc.invalidateQueries({ queryKey: queryKeys.reviews(prId) });
-      qc.invalidateQueries({ queryKey: queryKeys.prSmartDiff(prId) });
-      // A run derives the PR intent when it is missing or stale.
-      qc.invalidateQueries({ queryKey: queryKeys.prIntent(prId) });
-    },
-  });
-}
-
 // ---- Finding actions (accept/dismiss) ----
 export function useFindingAction() {
   const qc = useQueryClient();
@@ -167,6 +143,8 @@ export function useFindingAction() {
         qc.invalidateQueries({ queryKey: queryKeys.reviews(prId) });
         qc.invalidateQueries({ queryKey: queryKeys.prSmartDiff(prId) });
       }
+      // Finding cards in the multi-agent results view read from this cache.
+      qc.invalidateQueries({ queryKey: queryKeys.multiRunAll() });
       // Accept/dismiss moves the accept rate on agent + skill cards and Stats tabs.
       for (const key of [
         queryKeys.agents(),
@@ -180,10 +158,21 @@ export function useFindingAction() {
   });
 }
 
+// ---- Learn: finding → draft memory record (SPEC-08 AC-35 – AC-38) ----
+export function useLearnFinding() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (findingId: string) =>
+      api.post<LearnFindingResponse>(`/findings/${findingId}/learn`),
+    // Multi-agent finding cards read `learned_memory_id` from this cache.
+    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.multiRunAll() }),
+  });
+}
+
 /**
  * Subscribe to a run's SSE event stream. Returns the accumulated RunEvents and a
  * `running` flag (true until the stream closes). Live status for the
- * RunReviewDropdown / Live Log. Multiple runIds are subscribed in parallel.
+ * Live Log. Multiple runIds are subscribed in parallel.
  */
 export function useRunEvents(runIds: string[]) {
   const [events, setEvents] = React.useState<RunEvent[]>([]);
@@ -197,11 +186,22 @@ export function useRunEvents(runIds: string[]) {
     const sources: EventSource[] = [];
     let open = runIds.length;
 
+    const finish = (es: EventSource) => {
+      es.close();
+      open -= 1;
+      if (open <= 0) setRunning(false);
+    };
+
     for (const runId of runIds) {
       const es = new EventSource(`${API_BASE}/runs/${runId}/events`);
+      // After a reconnect the browser sends Last-Event-ID and the server replays only the missed
+      // events; skipping seqs already shown keeps the log free of duplicates either way.
+      let lastSeq = 0;
       const onMsg = (ev: MessageEvent) => {
         try {
           const parsed = JSON.parse(ev.data) as RunEvent;
+          if (parsed.seq <= lastSeq) return;
+          lastSeq = parsed.seq;
           setEvents((prev) => [...prev, parsed]);
           // Runtime agent failures arrive as SSE `error` events (not as a
           // mutation/query error), so the global error toast never sees them —
@@ -217,10 +217,12 @@ export function useRunEvents(runIds: string[]) {
       for (const kind of ["info", "tool", "result", "error"]) {
         es.addEventListener(kind, onMsg as EventListener);
       }
+      // The server ends a finished run's stream with an `end` frame: close, or the browser reconnects.
+      es.addEventListener("end", () => finish(es));
+      // A dropped connection is CONNECTING again (the browser retries with Last-Event-ID) — keep it.
+      // CLOSED means the browser gave up (e.g. an HTTP error), so this stream is over.
       es.onerror = () => {
-        es.close();
-        open -= 1;
-        if (open <= 0) setRunning(false);
+        if (es.readyState === EventSource.CLOSED) finish(es);
       };
       sources.push(es);
     }

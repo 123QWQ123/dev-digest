@@ -10,6 +10,7 @@ import type { AgentRow } from '../../db/rows.js';
 import type { ReviewRepository, FindingRow, PullRow, ReviewRow } from './repository.js';
 import { REVIEW_STRATEGY } from './constants.js';
 import { promptTokens } from './helpers.js';
+import { redactSecrets } from './redact.js';
 import { ReviewContextBuilder, contextToReviewInput } from './context-builder.js';
 import { loadDiff } from '../_shared/diff-loader.js';
 import type { IntentOutcome, IntentService } from '../intent/index.js';
@@ -98,9 +99,7 @@ export class ReviewRunExecutor {
             error: msg,
           })
           .catch(() => undefined);
-        await this.repo
-          .saveRunTrace(runId, this.traceFromBuffer(runId, pull, agent, '0/0 passed'))
-          .catch(() => undefined);
+        await this.saveTrace(runId, this.traceFromBuffer(runId, pull, agent, '0/0 passed')).catch(() => undefined);
         this.container.runBus.complete(runId);
       }
     };
@@ -121,34 +120,38 @@ export class ReviewRunExecutor {
     // failure is logged and the review continues without intent.
     const intent = await this.resolveIntent(workspaceId, pull, repo, diff, runLog);
 
-    for (const { agent, runId } of jobs) {
-      const agentStart = Date.now();
-      logger?.info(
-        { runId, agent: agent.name, provider: agent.provider, model: agent.model, prId: pull.id },
-        `review: agent "${agent.name}" started (${agent.provider}/${agent.model})`,
-      );
-      try {
-        const outcome = await this.runOneAgent(workspaceId, pull, repo, diff, intent, agent, runId, runLog);
+    // Agents run concurrently; each job catches its own failure so one failed or
+    // cancelled agent never stops a sibling.
+    await Promise.all(
+      jobs.map(async ({ agent, runId }) => {
+        const agentStart = Date.now();
         logger?.info(
-          {
-            runId,
-            agent: agent.name,
-            findings: outcome.findings.length,
-            grounding: outcome.grounding,
-            durationMs: Date.now() - agentStart,
-          },
-          `review: agent "${agent.name}" done — ${outcome.findings.length} finding(s)`,
+          { runId, agent: agent.name, provider: agent.provider, model: agent.model, prId: pull.id },
+          `review: agent "${agent.name}" started (${agent.provider}/${agent.model})`,
         );
-      } catch (err) {
-        // runOneAgent already persisted the failure/cancel (status + error +
-        // trace) and completed the bus; here we only log at the run level.
-        const cancelled = err instanceof RunCancelledError;
-        logger?.[cancelled ? 'info' : 'error'](
-          { runId, agent: agent.name, err: (err as Error).message, durationMs: Date.now() - agentStart },
-          `review: agent "${agent.name}" ${cancelled ? 'cancelled' : 'failed'}`,
-        );
-      }
-    }
+        try {
+          const outcome = await this.runOneAgent(workspaceId, pull, repo, diff, intent, agent, runId, runLog);
+          logger?.info(
+            {
+              runId,
+              agent: agent.name,
+              findings: outcome.findings.length,
+              grounding: outcome.grounding,
+              durationMs: Date.now() - agentStart,
+            },
+            `review: agent "${agent.name}" done — ${outcome.findings.length} finding(s)`,
+          );
+        } catch (err) {
+          // runOneAgent already persisted the failure/cancel (status + error +
+          // trace) and completed the bus; here we only log at the run level.
+          const cancelled = err instanceof RunCancelledError;
+          logger?.[cancelled ? 'info' : 'error'](
+            { runId, agent: agent.name, err: (err as Error).message, durationMs: Date.now() - agentStart },
+            `review: agent "${agent.name}" ${cancelled ? 'cancelled' : 'failed'}`,
+          );
+        }
+      }),
+    );
   }
 
   /** Execute a single agent's review against a PR, streaming progress. */
@@ -311,7 +314,7 @@ export class ReviewRunExecutor {
         log: runLog.logFor(runId),
       };
       runLog.info('Run complete; trace persisted');
-      await this.repo.saveRunTrace(runId, trace);
+      await this.saveTrace(runId, trace);
       // Mark the run done only AFTER its trace exists: a reader that sees `done`
       // (client, tests) may fetch /runs/:id/trace at once and must not get a 404.
       await this.repo.completeAgentRun(runId, {
@@ -348,9 +351,9 @@ export class ReviewRunExecutor {
           error: msg,
         })
         .catch(() => undefined);
-      await this.repo
-        .saveRunTrace(runId, this.traceFromBuffer(runId, pull, agent, '0/0 passed', Date.now() - start))
-        .catch(() => undefined);
+      await this.saveTrace(runId, this.traceFromBuffer(runId, pull, agent, '0/0 passed', Date.now() - start)).catch(
+        () => undefined,
+      );
       this.container.runBus.complete(runId);
       throw err;
     }
@@ -392,6 +395,14 @@ export class ReviewRunExecutor {
       runLog.info(`Intent unavailable — reviewing without intent: ${reason}`);
       return null;
     }
+  }
+
+  /**
+   * Every trace write goes through here: the trace holds the prompt (with the PR diff) and the raw model output,
+   * so known credential formats are redacted before it is stored (PDF L07 p.11: no secrets in telemetry).
+   */
+  private saveTrace(runId: string, trace: RunTrace): Promise<void> {
+    return this.repo.saveRunTrace(runId, redactSecrets(trace));
   }
 
   /**
