@@ -8,7 +8,11 @@ import type { AgentColumn } from "@devdigest/shared";
 import { FindingCard } from "@/components/findings/FindingCard";
 import { formatCost } from "@/components/run-cost/helpers";
 import { useFindingAction, useLearnFinding } from "@/lib/hooks/reviews";
-import { formatColumnTokens, formatSeconds } from "@/app/multi-agent-review/_components/MultiRunView/helpers";
+import {
+  formatColumnTokens,
+  formatSeconds,
+  learnStateFor,
+} from "@/app/multi-agent-review/_components/MultiRunView/helpers";
 import { s } from "./styles";
 
 interface TabsViewProps {
@@ -60,12 +64,7 @@ export function TabsView({ columns, prId, onViewTrace }: TabsViewProps) {
               <FindingCard
                 key={f.id}
                 f={f}
-                learn={{
-                  onLearn: () => learn.mutate(f.id),
-                  learned: !!f.learned_memory_id || (learn.isSuccess && learn.variables === f.id),
-                  pending: learn.isPending && learn.variables === f.id,
-                  error: learn.isError && learn.variables === f.id,
-                }}
+                learn={{ onLearn: () => learn.mutate(f.id), ...learnStateFor(f, learn) }}
                 pending={action.isPending}
                 onAction={(act, reply) => action.mutate({ findingId: f.id, action: act, reply, prId })}
               />
