@@ -2,7 +2,7 @@
 import { useTranslations } from "next-intl";
 import type { CiRunRow } from "@devdigest/shared";
 import { formatCost } from "@/components/run-cost";
-import { formatDuration, relativeTimeLabel, safeHttpUrl, verdictKey } from "./helpers";
+import { formatDuration, provenanceParts, relativeTimeLabel, safeHttpUrl, verdictKey } from "./helpers";
 import { s } from "./styles";
 
 const NONE = "—";
@@ -10,7 +10,18 @@ const SEVERITIES = ["critical", "warning", "suggestion"] as const;
 
 export function CiRunsTable({ runs, showAgent }: { runs: CiRunRow[]; showAgent: boolean }) {
   const t = useTranslations("ci.runs");
-  const columns = ["time", "repo", "pr", ...(showAgent ? ["agent"] : []), "verdict", "findings", "cost", "duration", "job"];
+  const columns = [
+    "time",
+    "repo",
+    "pr",
+    ...(showAgent ? ["agent"] : []),
+    "verdict",
+    "findings",
+    "cost",
+    "duration",
+    "runConfig",
+    "job",
+  ];
 
   return (
     <div style={s.scroll}>
@@ -49,6 +60,14 @@ export function CiRunsTable({ runs, showAgent }: { runs: CiRunRow[]; showAgent: 
                 </td>
                 <td style={s.td}>{formatCost(r.cost_usd)}</td>
                 <td style={s.td}>{seconds == null ? NONE : t("durationSeconds", { n: seconds })}</td>
+                <td style={s.td}>
+                  {r.model ?? NONE}
+                  <span style={s.provenance}>
+                    {provenanceParts(r)
+                      .map((p) => t(`provenance.${p.key}`, { value: p.value }))
+                      .join(" · ")}
+                  </span>
+                </td>
                 <td style={s.td}>
                   {jobUrl && (
                     <a href={jobUrl} target="_blank" rel="noopener noreferrer">

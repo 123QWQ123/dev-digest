@@ -14,10 +14,10 @@ Owning modules: **srv-ci** = new server `ci` module (export, install, ingest, ro
 | # | Requirement (source) | AC | Owner |
 |---|---|---|---|
 | R1 | "Add to CI" opens a 4-step wizard Target → Preview → Configure → Install (PDF p.29) | AC-1, AC-2, AC-4 | ui-ci-tab |
-| R2 | Target: GitHub Actions main; other targets only if generators exist (PDF p.29) → mentor: shown disabled, "soon" | AC-3 | ui-ci-tab |
+| R2 | Target: GitHub Actions main; other targets only if generators exist (PDF p.29) → no generators, so only GitHub Actions is shown (was: disabled "soon" cards; changed 2026-12-18 to follow the PDF) | AC-3 | ui-ci-tab |
 | R3 | Preview: manifest, skills, `memory.jsonl`, editable workflow (PDF p.29) | AC-5, AC-6, AC-8, AC-14, AC-55 | srv-ci, ui-ci-tab |
 | R4 | Studio and runner validate the manifest with the same Zod schema (PDF p.24) | AC-6, AC-7 | shared, srv-ci |
-| R5 | `memory.jsonl` empty for now (mentor) | AC-8 | srv-ci |
+| R5 | ~~`memory.jsonl` empty for now (mentor)~~ `memory.jsonl` carries the repo's memory records (PDF p.12/p.29, rev 4) | AC-8 | srv-ci |
 | R6 | Configure: `pull_request` opened / synchronize / optional reopened; publish mode review / PR comment / exit code (PDF p.30) | AC-9, AC-15, AC-56, AC-17 | srv-ci, ui-ci-tab |
 | R7 | Configure: `Fail CI on` (mentor; PDF p.30, p.32) | AC-16, AC-50 | ui-ci-tab |
 | R8 | Install: open a PR with the files or download a zip (PDF p.30) | AC-19, AC-53, AC-21, AC-22, AC-23, AC-57, AC-24, AC-25, AC-26 | srv-ci, ui-ci-tab |
@@ -36,6 +36,7 @@ Owning modules: **srv-ci** = new server `ci` module (export, install, ingest, ro
 | R21 | Demo: CRITICAL finding makes the required check red; CI Runs shows the run linked to repo, PR, SHA (PDF p.32–33) | AC-46, AC-52 | all |
 | R22 | Final check: "CI Runs receives an authenticated result" (PDF p.33) | AC-29, AC-34 | srv-ci |
 | R23 | Spec lists own dirs/files, shared contracts + owner, merge order, check commands (PDF p.16) | "Ownership & merge order", "Check commands" | — |
+| R24 | Trace keeps manifest version, model, dependencies and commit SHA of a CI run (PDF p.24) | AC-63, AC-30 | runner, srv-ci, ui-ci-runs |
 
 **Cut or changed vs PDF (flagged):**
 - C1. PDF p.17/p.32: "B reads A's finding attribution during ingest". The CI artifact carries severity counts only,
@@ -61,11 +62,11 @@ finished runs from GitHub so the user still sees every CI review, its cost and v
   and on the agent's CI tab.
 - Non-goal: **maximally simple implementation** — no new abstractions, no generic "CI target" framework, no
   background scheduler; iterations come later.
-- Non-goal: generators for CircleCI, Jenkins, Generic CLI (cards are visible but disabled, "soon").
+- Non-goal: generators for CircleCI, Jenkins, Generic CLI (so those targets are not shown, AC-3).
 - Non-goal: any inbound HTTP endpoint for CI results (the API stays 127.0.0.1-only).
 - Non-goal: a marketplace action (`devdigest/review-action`); a GitHub App; reading, writing or checking GitHub
   Secrets (names and instructions only).
-- Non-goal: persistent memory content — `memory.jsonl` is exported empty.
+- Non-goal: the runner reading `memory.jsonl` into the review prompt (the file is exported, not injected; rev 4).
 - Non-goal: per-finding storage of CI results (the artifact holds counts only); finding detail stays in the GitHub
   review / comment the runner posted.
 - Non-goal: CI Runs filters, search, pagination; drift detection between an installed workflow and a newly
@@ -91,9 +92,9 @@ finished runs from GitHub so the user still sees every CI review, its cost and v
 - **AC-1** (verify: test) The agent editor shall show a tab "CI" after "Stats", selectable with `?tab=ci`.
 - **AC-2** (verify: test) WHEN the user clicks "Add to CI" on the CI tab, the CI tab shall open the "Export to CI"
   modal with the stepper Target → Preview → Configure → Install, positioned on Target.
-- **AC-3** (verify: test) The Target step shall show four cards — GitHub Actions (badge "recommended", selected),
-  CircleCI, Jenkins, Generic CLI — where the last three are disabled (`aria-disabled="true"`, badge "soon") and
-  cannot be selected.
+- **AC-3** (verify: test) The Target step shall show one card, GitHub Actions (badge "recommended", selected), and no
+  other target: PDF p.29 allows CircleCI / Jenkins / Generic CLI only when their generators exist, and none does
+  (rev 2026-12-18; was: three disabled "soon" cards).
 - **AC-4** (verify: test) The Target step shall require a target repository picked from the repositories imported in
   DevDigest (D4), with "Continue" disabled until one is chosen.
 - **AC-5** (verify: test) WHEN the user opens Preview, the wizard shall list exactly these files:
@@ -104,7 +105,12 @@ finished runs from GitHub so the user still sees every CI review, its cost and v
 - **AC-7** (verify: test) IF the agent's provider is not `openrouter`, THEN the Preview step shall show
   "CI runs use OpenRouter. Switch this agent to an OpenRouter model in Config to export it." and disable
   "Continue" (D2).
-- **AC-8** (verify: test) The exported `.devdigest/memory.jsonl` shall be an empty file (0 bytes).
+- **AC-8** (verify: test) The exported `.devdigest/memory.jsonl` shall hold one JSON object per line for each memory
+  record of the target repo whose status is not `stale` or `revoked`, oldest first, with the fields `id`, `content`,
+  `scope`, `kind`, `status`, `origin`, `origin_ref`, `author`, `created_at`; with no such record it is an empty file
+  (0 bytes) (rev 4, 2026-12-18). `draft` records are exported: the user's "Learn" click on a finding is the human
+  confirmation, and there is no separate confirm step (rev 5). Their `content` has known credential formats
+  redacted (SPEC-08 AC-35).
 - **AC-9** (verify: test) The `on:` block of the generated workflow shall contain only `pull_request` with types
   `opened` and `synchronize` (plus `reopened` when selected in Configure) — no `pull_request_target`, no other event.
 - **AC-10** (verify: test) The generated workflow shall declare `permissions` exactly `contents: read` and
@@ -180,6 +186,10 @@ finished runs from GitHub so the user still sees every CI review, its cost and v
 - **AC-30** (verify: test) WHEN a run passes AC-29, ingest shall store one `agent_runs` row with `source='ci'`
   (agent, cost, duration, findings count) and one `ci_runs` row (installation, PR number, head SHA, GitHub run id,
   run URL, status), linked to the DevDigest PR when that PR is imported.
+- **AC-63** (verify: test) The runner shall write into `devdigest-result.json` the model it called, the sha256 of the
+  manifest file it used and the Node.js version; ingest shall store them with the runner version (`agent_runs.model`
+  takes the artifact model, else the agent's current model; older artifacts without these fields still validate), and
+  the CI Runs table shall show them in a "Run config" column with the commit (PDF p.24; rev 2026-12-18).
 - **AC-31** (verify: test) WHEN the same GitHub run is ingested again, ingest shall create no additional rows.
 - **AC-32** (verify: test) IF a completed run has no `devdigest-result` artifact (runner hard failure or expired
   artifact), THEN ingest shall store one CI run with verdict "Failed (no result)", no findings or cost, and the job
@@ -318,7 +328,7 @@ Merge order: `agent-runner` (PR #24, merged) → **A Multi-Agent Review** → **
 - Agent config (name, model, system prompt, strategy, `ci_fail_on`) — [reused: M2 agents + versions]
 - Effective skills of the agent — [reused: M2 skills]
 - Runner bundle — [reused: `agent-runner` build output, PR #24]
-- Workflow YAML, manifest YAML, empty memory file — [deterministic: generated from the above + wizard options]
+- Workflow YAML, manifest YAML, memory file — [deterministic: generated from the above + wizard options + the repo's memory records]
 - CI run list, run metadata (repository id, head SHA, PR, conclusion, URL) — [deterministic: GitHub Actions API]
 - `devdigest-result.json` — [deterministic in studio; produced in CI by 1 LLM call per PR event paid by the target
   repo's key]
@@ -368,7 +378,7 @@ User answers, 2026-12-16 (relayed by the main session). No open clarification re
 |---|---|---|---|
 | D1 | Data & loading | Ingest runs once when the CI Runs page or an agent CI tab opens, plus the "Refresh" button; no background scheduler; the design's "auto-refresh on" badge is dropped (was Q1) | AC-28, AC-41 |
 | D2 | Data & loading | Manifest uses the agent's own model; provider must be OpenRouter, otherwise export is blocked. For L07 the agents stay on `deepseek/deepseek-v4-flash` via OpenRouter, not Haiku 5.5 (was Q2) | AC-6, AC-7 |
-| D3 | Edge cases | Repository id, head SHA and PR come from workflow-run metadata via the authenticated GitHub API, cross-checked against the artifact `pr_number` and `agent`; `agent-runner` and `CiResultArtifact` unchanged (was Q3) | AC-29, AC-30 |
+| D3 | Edge cases | Repository id, head SHA and PR come from workflow-run metadata via the authenticated GitHub API, cross-checked against the artifact `pr_number` and `agent`. Rev 2026-12-18: "`agent-runner` and `CiResultArtifact` unchanged" dropped, because PDF p.24 needs run provenance — the artifact gains optional `model`, `manifest_sha`, `node_version` (AC-63) (was Q3) | AC-29, AC-30, AC-63 |
 | D4 | Interactions | Target repository is picked from repos imported in DevDigest (was Q4) | AC-4, AC-30 |
 | D5 | Edge cases | Completed run without artifact → stored as "Failed (no result)" with the job link (was L1) | AC-32, AC-37 |
 | D6 | Edge cases | Fork PRs: review job skipped via `if:` head repo = base repo (was L2) | AC-48 |
@@ -384,3 +394,9 @@ User answers, 2026-12-16 (relayed by the main session). No open clarification re
   AC-26, AC-28, AC-29, AC-32, AC-38, AC-43, AC-48, AC-49, AC-54. New: AC-61 (stats exclusion split out of AC-49),
   AC-62 (commented placeholder line). Status stays `draft` for the user / main session to set `approved`
   (spec-creator never writes `approved`).
+- rev 3 (2026-12-18, PDF re-check): AC-3 shows only GitHub Actions (PDF p.29: other targets only with a generator);
+  new AC-63 + R24 (CI run provenance, PDF p.24); D3 revised (runner artifact extended, backward compatible).
+- rev 4 (2026-12-18, PDF re-check): AC-8 / R5 — `memory.jsonl` carries the repo's non-stale, non-revoked memory
+  records (Learn, SPEC-08 AC-35); the non-goal "exported empty" replaced by "not injected by the runner".
+- rev 5 (2026-12-19, pr-self-review): AC-8 — `draft` records stay in the export; the Learn click counts as the human
+  confirmation (decided by the user); the content is redacted at Learn time.

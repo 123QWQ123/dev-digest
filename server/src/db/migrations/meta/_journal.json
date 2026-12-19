@@ -204,6 +204,34 @@
       "when": 1797458303036,
       "tag": "0028_dapper_shiva",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1797620490686,
+      "tag": "0029_cultured_veda",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1797620833374,
+      "tag": "0030_old_champions",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1797638826956,
+      "tag": "0031_lush_master_mold",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797672502692,
+      "tag": "0032_fair_prima",
+      "breakpoints": true
     }
   ]
 }

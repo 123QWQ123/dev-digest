@@ -35,8 +35,9 @@ artboards "Columns" and "Tabs + detail") and the app-shell nav (`chrome.jsx`); L
 | M7 | Mentor: Multi-Agent Review nav page shows the latest multi-run (or a recent list) + "Start new review"; from a PR you reach the multi-run view; A adds the nav item | AC-18, AC-19, AC-20 | client nav + page |
 | M8 | Mentor: maximally simple implementation | Non-goals, NFR | — |
 | M9 | Mentor: models Haiku 5.5 only | **overruled by the user (D10)**: agents keep their configured models; NFR "Cost" | — |
+| M10 | Mentor: after the run show each agent's actual tokens, duration and cost; before the run an estimate | AC-14, AC-21, AC-25, AC-27 | client results page |
 
-Cut / deferred (flagged): R11 (process deliverable, not a spec AC); "Learn" action (R7) — shown disabled only (D2);
+Cut / deferred (flagged): R11 (process deliverable, not a spec AC); "Learn" action (R7) — ~~shown disabled only (D2)~~ implemented in rev 4 (AC-35 – AC-38);
 per-agent "note" on `did not flag` takes in the design (needs a model call) — non-goal (D9); Compose Review drawer
 (mentor: out of scope); M9 Haiku-only — overruled (D10).
 
@@ -144,7 +145,7 @@ place without hiding who found what, and shows the price before and after the ru
 
 ### F. Results view (client)
 - **AC-21** (verify: demonstration) The Columns view shall show one column per agent run with agent name, `<duration>s ·
-  $<cost>` (`—` when unknown), score, a status badge with text (Running / Done / Failed / Cancelled), its findings
+  <tokens> tok · $<cost>` (tokens = input + output; each `—` when unknown), score, a status badge with text (Running / Done / Failed / Cancelled), its findings
   (severity, title, `file:line`), a "View trace" link and "N findings"; more than 5 columns scroll horizontally.
 - **AC-22** (verify: demonstration) WHILE an agent run of the shown multi-run is running, its column shall show
   "Running" with its live log, and shall switch to its terminal status and findings without a page reload.
@@ -154,9 +155,9 @@ place without hiding who found what, and shows the price before and after the ru
   same run trace drawer as the PR page for that run (configuration, stats with tokens and cost, grounding, prompt
   assembly, copy raw output, live log); Esc closes it and focus returns to the link.
 - **AC-25** (verify: demonstration) The Tabs + detail view shall show one tab per agent run (name + score); the selected
-  tab shows the agent's summary, `<duration>s · $<cost>`, "View trace" and its finding cards with confidence, suggested
-  fix, Accept, Dismiss and Turn into eval case, which behave as on the PR page, plus a disabled "Learn"
-  button with the hint "Available with Memory" (D2).
+  tab shows the agent's summary, `<duration>s · <tokens> tok · $<cost>`, "View trace" and its finding cards with confidence, suggested
+  fix, Accept, Dismiss and Turn into eval case, which behave as on the PR page, plus an enabled "Learn"
+  button (AC-35 – AC-38; D2 revised 2026-12-18).
 - **AC-26** (verify: demonstration) The "Where agents disagree" block shall list each group as `file:line` + title with
   one take per agent (severity text or "did not flag"), and WHEN "Show only conflicts" is on (off by default), shall list
   only groups whose takes are not all the same.
@@ -181,6 +182,21 @@ place without hiding who found what, and shows the price before and after the ru
   show the run with the agent name stored for that run (D7).
 - **AC-34** (verify: demonstration) WHEN a finding title or file path does not fit its column, card or group row, the
   results page shall truncate it with an ellipsis and show the full text on hover and on keyboard focus (D8).
+
+### I. Learn → memory (rev 4, 2026-12-18, PDF p.18 + p.12)
+- **AC-35** (verify: test) WHEN the user activates "Learn" on a finding, the system (`POST /findings/:id/learn`) shall
+  create one memory record with `content` = the finding title and rationale (trimmed, known credential formats and
+  values of credential-named keys, quoted or in `.env` / YAML form, replaced by `[REDACTED]`, as in run traces), `scope='repo'`, `repo_id` of the
+  finding's PR, `kind='learning'`, `status='draft'`, `author` = the workspace user's name, `origin='finding'`,
+  `origin_ref` = the finding id, and `sources` holding the run, agent, PR number and `file:start-end`; it responds 201
+  with the record.
+- **AC-36** (verify: test) WHEN Learn is requested again for a finding that already has a record, the system shall
+  create no second record and respond 200 with the existing one.
+- **AC-37** (verify: test) IF the finding does not exist or belongs to another workspace, THEN Learn shall respond 404
+  and create nothing.
+- **AC-38** (verify: test) The multi-run API shall return `learned_memory_id` for each finding (null when not learned);
+  the finding card shall show "Learned" (button disabled) for a learned finding, and after a successful Learn without
+  a page reload; IF Learn fails, THEN the card shall show an error message and keep the button enabled.
 
 ## Edge cases
 - The same agent id twice in `agentIds` → 400 (AC-2: "distinct").
@@ -302,7 +318,7 @@ None open (all closed in rev 2, see the decisions log).
 | # | Question | Decision | ACs |
 |---|---|---|---|
 | D1 (Q1) | How are "the same" findings grouped? | Same file + overlapping inclusive lines + deterministic title word-overlap similarity; threshold set in the plan; no LLM | AC-10 |
-| D2 (Q2) | "Learn" has no implementation | Shown as a disabled button with the hint "Available with Memory" | AC-25 |
+| D2 (Q2) | "Learn" has no implementation | ~~Shown as a disabled button with the hint "Available with Memory"~~ Revised 2026-12-18 (PDF re-check): Learn records the finding as a draft memory record (record + export, no prompt injection) | AC-25, AC-35 – AC-38 |
 | D3 (Q3) | Picker with one agent | Every picker run, even with 1 agent, creates a multi-run and opens its view | AC-15 |
 | D4 (Q4) | No design frame for Configure run / picker | Build from the AC-13 / AC-17 text; visuals adjusted in the screenshot fix round | AC-13, AC-17 |
 | D5 (Q5) | Landing page | Latest multi-run only; no list route | AC-18, Non-goals |
@@ -319,3 +335,5 @@ None open (all closed in rev 2, see the decisions log).
   did-not-flag note added.
 - rev 3 (2026-12-16): AC-11 — failed / cancelled runs take `run failed` (not `did not flag`) and never create a
   conflict (user decision D12).
+- rev 4 (2026-12-18, PDF re-check): D2 revised — Learn is enabled and stores a draft memory record (AC-25 changed,
+  AC-35 – AC-38 added); the records reach CI through SPEC-09 AC-8. Memory is not injected into review prompts.

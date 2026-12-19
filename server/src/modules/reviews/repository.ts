@@ -20,6 +20,9 @@ import * as reviewRepo from './repository/review.repo.js';
 import * as runRepo from './repository/run.repo.js';
 import * as pullRepo from './repository/pull.repo.js';
 import * as multiRunRepo from './repository/multi-run.repo.js';
+import * as memoryRepo from './repository/memory.repo.js';
+import type { LearnedMemoryInput, MemoryRow } from './repository/memory.repo.js';
+export type { MemoryRow };
 import type { MultiRunHeader, MultiRunRunRow } from './repository/multi-run.repo.js';
 export type { MultiRunHeader, MultiRunRunRow };
 
@@ -125,6 +128,24 @@ export class ReviewRepository {
 
   setFindingDismissed(findingId: string, at: Date | null): Promise<FindingRow | undefined> {
     return reviewRepo.setFindingDismissed(this.db, findingId, at);
+  }
+
+  // ---- Learn → memory -----------------------------------------------------
+
+  memoryForFinding(workspaceId: string, findingId: string): Promise<MemoryRow | undefined> {
+    return memoryRepo.memoryForFinding(this.db, workspaceId, findingId);
+  }
+
+  learnedFindings(workspaceId: string, findingIds: string[]): Promise<Map<string, string>> {
+    return memoryRepo.learnedFindings(this.db, workspaceId, findingIds);
+  }
+
+  insertLearned(values: LearnedMemoryInput): Promise<MemoryRow | undefined> {
+    return memoryRepo.insertLearned(this.db, values);
+  }
+
+  userName(userId: string): Promise<string | null> {
+    return memoryRepo.userName(this.db, userId);
   }
 
   // ---- observability: agent_runs + run_traces ----------------------------

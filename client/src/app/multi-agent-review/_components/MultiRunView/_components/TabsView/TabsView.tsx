@@ -7,8 +7,12 @@ import { Button, Tabs } from "@devdigest/ui";
 import type { AgentColumn } from "@devdigest/shared";
 import { FindingCard } from "@/components/findings/FindingCard";
 import { formatCost } from "@/components/run-cost/helpers";
-import { useFindingAction } from "@/lib/hooks/reviews";
-import { formatSeconds } from "@/app/multi-agent-review/_components/MultiRunView/helpers";
+import { useFindingAction, useLearnFinding } from "@/lib/hooks/reviews";
+import {
+  formatColumnTokens,
+  formatSeconds,
+  learnStateFor,
+} from "@/app/multi-agent-review/_components/MultiRunView/helpers";
 import { s } from "./styles";
 
 interface TabsViewProps {
@@ -21,6 +25,7 @@ export function TabsView({ columns, prId, onViewTrace }: TabsViewProps) {
   const t = useTranslations("multiAgent.tabs");
   const [selected, setSelected] = React.useState<string | null>(null);
   const action = useFindingAction();
+  const learn = useLearnFinding();
 
   const column = columns.find((c) => c.run_id === selected) ?? columns[0];
   if (!column) return null;
@@ -38,7 +43,13 @@ export function TabsView({ columns, prId, onViewTrace }: TabsViewProps) {
       />
       <div style={s.body}>
         <div style={s.meta}>
-          <span>{t("stats", { seconds: formatSeconds(column.duration_ms), cost: formatCost(column.cost_usd) })}</span>
+          <span>
+            {t("stats", {
+              seconds: formatSeconds(column.duration_ms),
+              tokens: formatColumnTokens(column.tokens_in, column.tokens_out),
+              cost: formatCost(column.cost_usd),
+            })}
+          </span>
           <Button kind="ghost" size="sm" icon="Eye" onClick={() => onViewTrace(column.run_id)}>
             {t("viewTrace")}
           </Button>
@@ -53,7 +64,7 @@ export function TabsView({ columns, prId, onViewTrace }: TabsViewProps) {
               <FindingCard
                 key={f.id}
                 f={f}
-                showLearn
+                learn={{ onLearn: () => learn.mutate(f.id), ...learnStateFor(f, learn) }}
                 pending={action.isPending}
                 onAction={(act, reply) => action.mutate({ findingId: f.id, action: act, reply, prId })}
               />

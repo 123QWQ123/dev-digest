@@ -510,8 +510,17 @@ export const CiResultArtifact = z.object({
   cost_usd: z.number().nullable(),
   duration_ms: z.number().int().nullish(),
   agent: z.string(),
+  /** Runner version. */
   version: z.string().nullish(),
   pr_number: z.number().int().nullish(),
+  // Run provenance (PDF L07 p.24: manifest version, model, dependencies). Optional, so artifacts from runners
+  // exported before these fields existed still validate.
+  /** Model the runner actually called (from the manifest). */
+  model: z.string().max(200).nullish(),
+  /** sha256 (hex) of the manifest file the run used — identifies the manifest version. */
+  manifest_sha: z.string().regex(/^[0-9a-f]{64}$/).nullish(),
+  /** Node.js version of the CI job (`process.version`). */
+  node_version: z.string().max(40).nullish(),
 });
 export type CiResultArtifact = z.infer<typeof CiResultArtifact>;
 
@@ -576,6 +585,11 @@ export const CiRunRow = z.object({
   duration_ms: z.number().int().nullable(),
   job_url: z.string().nullable(),
   head_sha: z.string().nullable(),
+  /** Run provenance from the artifact (PDF L07 p.24); null for runs stored before it or without a result. */
+  model: z.string().nullable(),
+  runner_version: z.string().nullable(),
+  node_version: z.string().nullable(),
+  manifest_sha: z.string().nullable(),
 });
 export type CiRunRow = z.infer<typeof CiRunRow>;
 
