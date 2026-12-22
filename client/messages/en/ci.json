@@ -19,7 +19,21 @@
       "source": "Source",
       "findings": "Findings",
       "cost": "Cost",
-      "status": "Status"
+      "status": "Status",
+      "time": "Time",
+      "repo": "Repository",
+      "pr": "Pull request",
+      "agent": "Agent",
+      "verdict": "Verdict",
+      "duration": "Duration",
+      "runConfig": "Run config",
+      "job": "Job"
+    },
+    "provenance": {
+      "runner": "runner v{value}",
+      "node": "node {value}",
+      "manifest": "manifest {value}",
+      "commit": "commit {value}"
     },
     "view": "View",
     "status": {
@@ -27,7 +41,26 @@
       "noFindings": "No findings",
       "failed": "Failed",
       "running": "Running"
-    }
+    },
+    "skipped": "{count} runs skipped (failed validation).",
+    "unreachable": "Couldn't reach GitHub for {repo}. Showing stored runs.",
+    "emptyCta": "Set up CI for an agent",
+    "loadError": "Couldn't load CI runs.",
+    "retry": "Retry",
+    "verdict": {
+      "no_findings": "No findings",
+      "passed": "Passed",
+      "blocked": "Blocked",
+      "no_result": "Failed (no result)"
+    },
+    "severity": {
+      "critical": "CRITICAL",
+      "warning": "WARNING",
+      "suggestion": "SUGGESTION"
+    },
+    "durationSeconds": "{n} s",
+    "jobLink": "Job",
+    "costUnknown": "—"
   },
   "exportWizard": {
     "title": "Export to CI",
@@ -45,13 +78,7 @@
     },
     "targets": {
       "gha": "GitHub Actions",
-      "circle": "CircleCI",
-      "jenkins": "Jenkins",
-      "cli": "Generic CLI",
-      "ghaDesc": "Runs on pull_request events",
-      "circleDesc": "config.yml job",
-      "jenkinsDesc": "Pipeline stage",
-      "cliDesc": "devdigest review --pr"
+      "ghaDesc": "Runs on pull_request events"
     },
     "recommended": "recommended",
     "repoLabel": "Target repository",
@@ -72,7 +99,37 @@
     "installCardTitle": "Open a PR with these files",
     "installCardBody": "DevDigest opens a PR in {repo} titled “Add DevDigest CI review” with the {count} generated files.",
     "ownerRepo": "owner/repo",
-    "secretNote": "Add {key} to the repo's Actions secrets before the workflow runs."
+    "secretNote": "Add {key} to the repo's Actions secrets before the workflow runs.",
+    "providerBlocked": "CI runs use OpenRouter. Switch this agent to an OpenRouter model in Config to export it.",
+    "runnerMissing": "The CI runner bundle is missing. Build agent-runner first.",
+    "repoPlaceholderPick": "Select a repository",
+    "runnerNotShown": "Bundled runner (generated at install, not shown)",
+    "emptyFile": "Empty file",
+    "failOnLabel": "Fail CI on",
+    "triggers": {
+      "opened": "pull_request:opened",
+      "synchronize": "pull_request:synchronize",
+      "reopened": "pull_request:reopened"
+    },
+    "secretsTitle": "Secrets expected",
+    "secretOpenRouter": "Add it in Settings → Secrets and variables → Actions",
+    "secretGithubToken": "Auto-provided by Actions",
+    "branchProtectionNote": "To block merges, make this check required in the repo's branch protection or ruleset.",
+    "zipCardTitle": "Download zip",
+    "prOpened": "Pull request opened",
+    "viewPr": "View pull request",
+    "installError": "GitHub rejected the install. The DevDigest token needs Contents: write, Pull requests: write and Workflows: write.",
+    "retry": "Retry",
+    "close": "Close",
+    "stepCurrent": "Step {n} of {total}: {label}",
+    "previewError": "Couldn't generate the preview.",
+    "installPr": "Open a PR with these files",
+    "zipCardBody": "Get the same files as a zip to add yourself. Nothing is sent to GitHub.",
+    "saveFailError": "Couldn't save the CI gate. Try again.",
+    "postResultsHint": "How the review is posted back to the pull request",
+    "workflowFile": "Workflow file",
+    "reposError": "Couldn't load repositories.",
+    "zipError": "Couldn't build the zip. Try again."
   },
   "ciTab": {
     "heading": "Continuous Integration",
@@ -82,7 +139,20 @@
     "update": "Update CI",
     "noRepo": "Connect a repository first",
     "empty": "Not deployed to CI yet. Use “Publish to CI” to open a PR that adds the workflow + agent config.",
-    "installed": "installed {date}"
+    "installed": "installed {date}",
+    "notExportedTitle": "Not exported to CI",
+    "notExportedBody": "Run this agent automatically on pull requests in CI.",
+    "addToCi": "Add to CI",
+    "updateCiConfig": "Update CI config",
+    "installationsTitle": "Installations",
+    "targetGha": "GitHub Actions",
+    "workflowVersion": "v{n}",
+    "installedAt": "installed {date}",
+    "latestVerdict": "Latest verdict",
+    "historyTitle": "CI run history",
+    "failOnNote": "Takes effect in CI after Update CI config.",
+    "loadError": "Couldn't load CI installations.",
+    "saveError": "Couldn't save the CI gate. Try again."
   },
   "publishDialog": {
     "title": "Publish to CI",

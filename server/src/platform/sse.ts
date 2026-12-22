@@ -16,6 +16,15 @@ function clockTime(): string {
   return new Date().toTimeString().slice(0, 8);
 }
 
+/**
+ * The `Last-Event-ID` request header a reconnecting EventSource sends (our SSE ids are event seqs).
+ * Anything but a plain non-negative integer means a first connection: replay from the start (0).
+ */
+export function parseLastEventId(header: string | string[] | undefined): number {
+  if (typeof header !== 'string' || !/^\d+$/.test(header)) return 0;
+  return Number(header);
+}
+
 export class RunBus {
   private emitters = new Map<string, EventEmitter>();
   private buffers = new Map<string, RunEvent[]>();
@@ -59,10 +68,13 @@ export class RunBus {
     return event;
   }
 
-  /** Subscribe to live events. Replays any buffered events first. */
-  subscribe(runId: string, listener: (e: RunEvent) => void): () => void {
+  /**
+   * Subscribe to live events. Replays the buffered events first — only those after `afterSeq`, so a
+   * client that reconnects with `Last-Event-ID` gets just the events it missed.
+   */
+  subscribe(runId: string, listener: (e: RunEvent) => void, afterSeq = 0): () => void {
     const e = this.emitterFor(runId);
-    for (const buffered of this.buffers.get(runId) ?? []) listener(buffered);
+    for (const buffered of this.buffers.get(runId) ?? []) if (buffered.seq > afterSeq) listener(buffered);
     e.on('event', listener);
     return () => e.off('event', listener);
   }

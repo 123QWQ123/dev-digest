@@ -111,6 +111,32 @@ export const MemoryItem = z.object({
 });
 export type MemoryItem = z.infer<typeof MemoryItem>;
 
+export const MemoryStatus = z.enum(['draft', 'confirmed', 'stale', 'revoked']);
+export type MemoryStatus = z.infer<typeof MemoryStatus>;
+
+export const MemoryOrigin = z.enum(['user_decision', 'finding', 'incident', 'adr', 'eval_case']);
+export type MemoryOrigin = z.infer<typeof MemoryOrigin>;
+
+/** A stored memory record (PDF L07 p.12), e.g. created by Learn on a finding. */
+export const MemoryRecord = z.object({
+  id: z.string(),
+  content: z.string(),
+  scope: MemoryScope,
+  kind: MemoryKind,
+  status: MemoryStatus,
+  repo_id: z.string().nullable(),
+  author: z.string().nullable(),
+  origin: MemoryOrigin.nullable(),
+  /** The origin's id (a finding id when `origin` is `finding`). */
+  origin_ref: z.string().nullable(),
+  created_at: z.string(),
+});
+export type MemoryRecord = z.infer<typeof MemoryRecord>;
+
+/** POST /findings/:id/learn — 201 when created, 200 when the finding was already learned. */
+export const LearnFindingResponse = z.object({ memory: MemoryRecord });
+export type LearnFindingResponse = z.infer<typeof LearnFindingResponse>;
+
 // ---- Skills ----
 export const SkillType = z.enum(['rubric', 'convention', 'security', 'custom']);
 export type SkillType = z.infer<typeof SkillType>;
@@ -382,6 +408,7 @@ export const Agent = z.object({
       runs: z.number().int(),
       accept_rate: z.number().nullable(),
       avg_cost_usd: z.number().nullable(),
+      avg_duration_ms: z.number().nullable(),
     })
     .optional(),
 });

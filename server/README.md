@@ -76,7 +76,7 @@ flowchart TB
     evals["evals<br/>/findings/:id/eval-case · /(agents|skills)/:id/(eval-cases|eval-runs|eval-dashboard)<br/>/eval-cases/:id(/check) · /eval-runs/:id · /evals/(overview|run-all)"]
   end
   subgraph Review["Review & runs"]
-    reviews["reviews<br/>/pulls/:id/review · /reviews · /findings/:id/(accept|dismiss)<br/>/runs/:id/(events|trace)"]
+    reviews["reviews<br/>/pulls/:id/review · /reviews · /findings/:id/(accept|dismiss|learn)<br/>/runs/:id/(events|trace)"]
   end
   subgraph Agents["Agents & skills"]
     agents["agents<br/>/agents · /agents/:id · /agents/:id/skills (GET · PUT ordered set)<br/>/agents/:id/stats"]
@@ -127,6 +127,15 @@ stored brief kept); `429` rate limit (10 requests per minute per client across a
 reach the response or the logs). The stored brief carries the head SHA of the persisted PR detail
 snapshot (`pull_requests.detail_head_sha`), not the list-sync head.
 
+### Learn → memory (SPEC-08 AC-35 – AC-38)
+
+`POST /findings/:id/learn` (no body, `modules/reviews/routes.ts`) stores the finding as a `memory` row: title +
+rationale, `scope='repo'`, `kind='learning'`, `status='draft'`, the workspace user as `author`, `origin='finding'` +
+`origin_ref` = finding id, run / agent / PR / `file:line` in `sources`. Response `{ memory: MemoryRecord }` — `201`
+new, `200` existing (one record per finding, unique index), `404` unknown finding. The multi-run API marks learned
+findings with `learned_memory_id`. Records are not injected into review prompts; Export to CI writes the repo's
+non-stale, non-revoked ones to `.devdigest/memory.jsonl` (SPEC-09 AC-8).
+
 ### Eval routes (SPEC-06)
 
 `modules/evals/routes.ts`; behaviour in [`specs/eval-pipeline.md`](../specs/eval-pipeline.md). A regression set per
@@ -151,6 +160,21 @@ Errors: `400` invalid Case Editor input (`details.fields`), `trials` outside 1�
 finding/agent/case/run; `409` finding undecided, PR diff not stored, "Run already in progress" (one running run per
 agent, enforced by a partial unique index), "Already the current config". Runs left `running` by a dead process are
 marked `failed` on boot.
+
+### Export to CI routes (SPEC-09)
+
+`modules/ci/routes.ts`; behaviour in [`specs/2026-12-16-export-to-ci.md`](../specs/2026-12-16-export-to-ci.md). Exports one
+agent to one imported repo as a PR on `devdigest/ci` (or a zip); finished runs are pulled back from GitHub on refresh
+(no inbound endpoint). Needs `GITHUB_TOKEN` scopes: Contents, Pull requests, Workflows: write + Actions: read.
+
+| Route | Body | Response |
+|-------|------|----------|
+| `POST /agents/:id/ci/preview` | `{ repo_id, post_as?, include_reopened? }` | `CiPreview` (files, `provider_ok`, `runner_ok`); no GitHub call |
+| `POST /agents/:id/ci/install` | preview body + `workflow` (edited text, committed verbatim) | `CiInstallResult`; `400` `ci_provider_not_openrouter` / `ci_runner_missing` · `404` agent / repo · `502` `ci_install_failed` (fixed message) |
+| `POST /agents/:id/ci/zip` | as install | `CiZip` (base64); no GitHub call, no installation row |
+| `GET /agents/:id/ci/installations` | — | `CiInstallationRow[]` |
+| `GET /ci/runs?agent_id=&limit=` | — | `CiRunRow[]` (newest first, max 100) |
+| `POST /ci/refresh` | — | `CiRefreshResult` (`ingested`, `skipped`, `unreachable` repos) |
 
 ### Smart Diff route (M3)
 
@@ -221,7 +245,7 @@ A `project_context_budget` key stored by an older version stays in the settings 
 | `DATABASE_URL` | `postgres://devdigest:devdigest@localhost:5432/devdigest` | required to migrate/serve |
 | `API_PORT` / `WEB_PORT` | `3001` / `3000` | API port; `WEB_PORT` also sets the allowed CORS origin |
 | `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` / `OPENROUTER_API_KEY` | — | optional, per-provider; also settable via Settings UI |
-| `GITHUB_TOKEN` | — | optional; PAT with repo scope (`GITHUB_PAT` accepted as a fallback) |
+| `GITHUB_TOKEN` | — | optional; fine-grained PAT with Contents, Pull requests and Workflows: write + Actions: read (or classic `repo` + `workflow`); `GITHUB_PAT` accepted as a fallback |
 | `EMBEDDINGS_ENABLED` | `false` | memory/RAG embeddings (OpenAI); off → **zero** OpenAI calls |
 | `REPO_INTEL_ENABLED` | `true` | repo skeleton + callers in the prompt; `false` → ripgrep-only |
 | `DEVDIGEST_CLONE_DIR` | `./clones` | imported-repo checkouts (git-ignored) |

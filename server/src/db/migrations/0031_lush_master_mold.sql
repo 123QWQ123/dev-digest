@@ -1,0 +1,3 @@
+CREATE INDEX "memory_repo_idx" ON "memory" USING btree ("repo_id");--> statement-breakpoint
+ALTER TABLE "memory" ADD CONSTRAINT "memory_status_check" CHECK ("memory"."status" IN ('draft', 'confirmed', 'stale', 'revoked'));--> statement-breakpoint
+ALTER TABLE "memory" ADD CONSTRAINT "memory_origin_check" CHECK ("memory"."origin" IS NULL OR "memory"."origin" IN ('user_decision', 'finding', 'incident', 'adr', 'eval_case'));
