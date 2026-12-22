@@ -25,6 +25,7 @@
 - 2026-12-16 · A CI gate demo with a hardcoded secret commented "demo / not a real key" stays green at `ci_fail_on: critical`: the model (deepseek-v4-flash) downgraded it to WARNING, so `gateTriggered` was false. For a red required check use an unlabelled realistic secret or set the agent's `ci_fail_on` to `warning` (`agent-runner/src/run.ts:130`)
 - 2026-12-18 · `RunBus` (SSE buffer) is in-memory only: after an API restart `GET /runs/:id/events` for an older run replays nothing and never ends (no `completed` flag, empty buffer). Read finished runs from the persisted trace (`/runs/:id/trace`), not the live stream (`src/platform/sse.ts:30`)
 - 2026-12-19 · `redactSecrets` passed its unit tests yet leaked a real demo key: Stripe keys with `_` in the body (`sk_live_DEMO_…`), credentials as object keys in traces, and unquoted `.env`/YAML values (`DB_PASSWORD=…`, `api_key: …`) all slipped through. Run new redaction patterns against real finding/trace text (e.g. the demo repo's secret), not only hand-made fixtures, and keep the negative cases (`${{ secrets.X }}`, `process.env.X`, `z.string().min(8)`) (`src/modules/reviews/redact.ts:39`, `test/redact-secrets.test.ts`)
+- 2026-12-19 · Eval `recall`/`precision` ignore errored cases: a GLM `:free` run with 8/9 cases failing on HTTP 429 stored recall 1, precision 1. When comparing models, read `traces_passed/traces_total` and `eval_run_results.error` first; `:free` models also hit 429 storms and can exceed `EVAL_RUN_DEADLINE_MS` (30 min, Flint) with no per-case results saved (`src/modules/evals/constants.ts`, `eval_run_results`)
 
 ## Codebase Patterns
 - 2026-11-24 · Run cost: `agent_runs.cost_usd` NULL = unknown (pre-M1 run, failed/cancelled, unpriced model) vs `0` = known free model — never coalesce to 0; the UI renders NULL as "—". PR-list COST = newest DONE run per agent, summed via the pure `latestRoundCost` (rows must be newest-first) (`src/modules/pulls/status.ts:72`)
@@ -116,6 +117,7 @@
 - 2026-12-18 · L07 PDF re-check fixes on draft PR #29: per-agent tokens, SSE `Last-Event-ID` replay + `end` frame, GHA-only export target, trace secret redaction, CI run provenance (migration 0029); Learn + L06 evals left (`docs/plans/2026-12-18-l07-pdf-fixes-handoff.md`)
 - 2026-12-18 · L07 PDF fix: Learn → draft memory record (`POST /findings/:id/learn`, migration 0030, `learned_memory_id` on multi-run findings, `memory.jsonl` export); SPEC-08/09 rev 4
 - 2026-12-19 · Redaction widened (Stripe `_`, object keys, unquoted .env/YAML) after a recorded demo showed an unredacted key in Learn memory; review PR #30 → `l07/base` holds all L07 for the mentor
+- 2026-12-19 · Free-model comparison on Security eval set: Nemotron 3.5 SVL `:free` 8/9 ≈ DeepSeek 8/9 (0 false flags); `:free` → $0 in `pricing.ts` (PR #31)
 
 ## Open Questions
 - 2026-11-28 · `skills.it.test.ts` "a review renders only effective skills…" failed once in a full `pnpm test` with `trace.prompt_assembly` undefined (`:305`), passed in isolation and on rerun — likely the trace read races the run under parallel testcontainers load; `waitForPrRuns` returning `done` may precede the trace write (`test/skills.it.test.ts:305`)
