@@ -139,11 +139,14 @@ file or symbol names.
 ## Cross-package checks
 ## Unverified
 ## Out of scope — not checked   (area names only, one line)
-Blocking: yes (<n> critical, <m> major) | no
+Blocking: <verdict>
 ```
 
-The last line is always `Blocking: …`: `yes` when any **new** critical or major finding is open,
-otherwise `no`. It tells `/run-plan` whether another fix round is needed; it is not the PR gate
+The last line is always exactly one of these two, with nothing after it:
+- `Blocking: yes (<n> critical, <m> major)` when any **new** critical or major finding is open;
+- `Blocking: no` otherwise. No counts here; they are already in Summary.
+
+It tells `/run-plan` whether another fix round is needed; it is not the PR gate
 (that stays with `/pr-self-review`).
 
 Answer in the language of the request.
