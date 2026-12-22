@@ -34,6 +34,13 @@ describe("TrendChart", () => {
     expect(within(table).getByText("90%")).toBeInTheDocument();
   });
 
+  it("names each line in a visible legend", () => {
+    renderWithProviders(<TrendChart trend={[point()]} warning={null} />, evalMessages);
+    const items = within(screen.getByRole("list", { name: "Chart legend" })).getAllByRole("listitem");
+    // One entry per line, in the order of the metrics.
+    expect(items.map((el) => el.textContent)).toEqual(["Recall", "Precision", "Citation"]);
+  });
+
   it("AC-34: focusing a run shows model, prompt version, dataset version, cost and trials", async () => {
     const user = userEvent.setup();
     renderWithProviders(<TrendChart trend={[point()]} warning={null} />, evalMessages);

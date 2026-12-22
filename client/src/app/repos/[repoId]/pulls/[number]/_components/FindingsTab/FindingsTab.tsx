@@ -74,6 +74,8 @@ export function FindingsTab({
     return m;
   }, [runs]);
 
+  const costByRun = React.useMemo(() => new Map((prRuns ?? []).map((r) => [r.run_id, r.cost_usd])), [prRuns]);
+
   // Timeline → Review-runs navigation: clicking an agent name in the timeline
   // opens + scrolls to that run's accordion below. The nonce re-triggers the
   // scroll even when the same run is clicked twice.
@@ -177,6 +179,7 @@ export function FindingsTab({
             defaultOpen={i === 0}
             repoFullName={repoFullName}
             headSha={headSha}
+            costUsd={review.run_id ? costByRun.get(review.run_id) : undefined}
             targetRunId={target?.runId ?? null}
             targetFindingId={target?.findingId ?? null}
             targetNonce={target?.n ?? 0}

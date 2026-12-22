@@ -5,13 +5,15 @@ import React from "react";
 export function AutoTriggerStatus({
   on = true,
   detail,
+  title = "Settings → Automatic Reviews",
 }: {
   on?: boolean;
   detail?: string;
+  title?: string;
 }) {
   return (
     <button
-      title="Settings → Automatic Reviews"
+      title={title}
       style={{
         display: "inline-flex",
         alignItems: "center",
