@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { scoreVerdict } from "./llm-judge.js";
+import { judgePrompt, scoreVerdict } from "./llm-judge.js";
 
 const PRACTICES = ["uses fake timers", "restores timers in afterEach", "no snapshots"];
 const pass = (practice: string) => ({ practice, passed: true, evidence: "q" });
@@ -44,5 +44,19 @@ describe("scoreVerdict", () => {
     const v = scoreVerdict(["only one"], [fail("only one"), pass("invented"), pass("invented 2")]);
     // One practice asked and it failed: invented extra PASS lines are ignored, so 0/1.
     expect(v.score).toBe(0);
+  });
+});
+
+describe("judgePrompt", () => {
+  it("keeps the output's last line last: no judge instruction runs on after it", () => {
+    const prompt = judgePrompt("# Review\nBlocking: no", ["ends with the line `Blocking: no`"]);
+    // The closing tag comes right after the output, so nothing of ours can pass for its last line.
+    expect(prompt.endsWith("<judged_output>\n# Review\nBlocking: no\n</judged_output>")).toBe(true);
+  });
+
+  it("lists the practices by number before the output", () => {
+    const prompt = judgePrompt("text", ["first", "second"]);
+    // scoreVerdict matches replies by these numbers, so they must be in the prompt as "1. ..." / "2. ...".
+    expect(prompt).toContain("## PRACTICES\n1. first\n2. second\n");
   });
 });
