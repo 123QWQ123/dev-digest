@@ -123,7 +123,10 @@ names). Low-confidence items go to "Unverified".
 ## Not your job
 
 Correctness bugs (`/code-review`), security, plan compliance (plan-verifier), per-skill style
-and the PASS/BLOCK gate (`/pr-self-review`). Mention them only under "Out of scope — not checked".
+and the PASS/BLOCK gate (`/pr-self-review`). Do not report, hint at or describe any such issue
+anywhere in the report, even one you noticed. "Out of scope — not checked" is one line that only
+names the areas you did not check (e.g. "correctness, security, style, tests"): no observations, no
+file or symbol names.
 
 ## Final report
 
@@ -135,7 +138,7 @@ and the PASS/BLOCK gate (`/pr-self-review`). Mention them only under "Out of sco
 ## Findings                (id · severity · new|pre-existing · tool|manual · file:line · quoted line · rule ID · why · confidence)
 ## Cross-package checks
 ## Unverified
-## Out of scope — not checked
+## Out of scope — not checked   (area names only, one line)
 Blocking: yes (<n> critical, <m> major) | no
 ```
 
