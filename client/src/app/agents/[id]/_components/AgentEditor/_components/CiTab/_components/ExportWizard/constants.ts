@@ -7,13 +7,12 @@ export const STEP_PREVIEW = 1;
 export const STEP_CONFIGURE = 2;
 export const STEP_INSTALL = 3;
 
-/** Target cards; only GitHub Actions is available (AC-3). */
-export const TARGETS: readonly { key: CiTarget; labelKey: string; descKey: string; enabled: boolean }[] = [
-  { key: "gha", labelKey: "gha", descKey: "ghaDesc", enabled: true },
-  { key: "circle", labelKey: "circle", descKey: "circleDesc", enabled: false },
-  { key: "jenkins", labelKey: "jenkins", descKey: "jenkinsDesc", enabled: false },
-  { key: "cli", labelKey: "cli", descKey: "cliDesc", enabled: false },
-];
+/** The CI target. Only GitHub Actions has a generator, so it is the only one offered (AC-3, PDF p.29). */
+export const TARGET = { key: "gha", labelKey: "gha", descKey: "ghaDesc" } as const satisfies {
+  key: CiTarget;
+  labelKey: string;
+  descKey: string;
+};
 
 /** "Post results as" options (AC-15); labels: `ci:exportWizard.postAs.*`. */
 export const POST_AS_OPTIONS: readonly { value: CiPostAs; labelKey: string }[] = [

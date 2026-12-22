@@ -301,6 +301,85 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
     await app.close();
   });
 
+  it('Learn: records a draft memory once per finding, shows it on the multi-run and in the CI memory (SPEC-08 AC-35–38, SPEC-09 AC-8)', async () => {
+    const app = await appWith(REVIEW_FIXTURE);
+    const { repo, pr } = await setupRepoAndPr(pg.handle.db, workspaceId);
+    const agent = (
+      await app.inject({
+        method: 'POST',
+        url: '/agents',
+        payload: { name: 'LearnAgent', provider: 'openai', model: 'gpt-4.1', system_prompt: 's' },
+      })
+    ).json();
+    const started = (
+      await app.inject({ method: 'POST', url: `/pulls/${pr.id}/review`, payload: { agentIds: [agent.id] } })
+    ).json();
+    await waitForPrRuns(pg.handle.db, pr.id, { expected: 1 });
+    const multiUrl = `/multi-agent-runs/${started.multi_run_id}`;
+    const before = (await app.inject({ method: 'GET', url: multiUrl })).json();
+    const finding = before.columns[0].findings[0];
+    // Expected: a finding nobody learned yet carries no memory id.
+    expect(finding.learned_memory_id ?? null).toBeNull();
+
+    const first = await app.inject({ method: 'POST', url: `/findings/${finding.id}/learn` });
+    const [user] = await pg.handle.db.select().from(t.users);
+    // Expected (AC-35): 201 with a draft repo-scoped learning that points back at the finding.
+    expect(first.statusCode).toBe(201);
+    const mem = first.json().memory;
+    expect(mem).toMatchObject({
+      content: 'Hardcoded Stripe secret key\n\nA live Stripe key is committed in source.',
+      scope: 'repo',
+      repo_id: repo.id,
+      kind: 'learning',
+      status: 'draft',
+      author: user!.name,
+      origin: 'finding',
+      origin_ref: finding.id,
+    });
+    const [row] = await pg.handle.db.select().from(t.memory).where(eq(t.memory.id, mem.id));
+    // Expected: sources keep the run, agent, PR number and file:line.
+    expect(row!.sources).toMatchObject({
+      run_id: finding.run_id,
+      agent_id: agent.id,
+      pr_number: 482,
+      location: 'src/config.ts:11',
+    });
+
+    const again = await app.inject({ method: 'POST', url: `/findings/${finding.id}/learn` });
+    // Expected (AC-36): the same record with 200, no second row.
+    expect(again.statusCode).toBe(200);
+    expect(again.json().memory.id).toBe(mem.id);
+    const rows = await pg.handle.db.select().from(t.memory).where(eq(t.memory.originRef, finding.id));
+    expect(rows).toHaveLength(1);
+
+    const missing = await app.inject({
+      method: 'POST',
+      url: '/findings/00000000-0000-0000-0000-000000000000/learn',
+    });
+    // Expected (AC-37): unknown finding → 404.
+    expect(missing.statusCode).toBe(404);
+
+    const after = (await app.inject({ method: 'GET', url: multiUrl })).json();
+    // Expected (AC-38): the multi-run now reports the record on that finding.
+    expect(after.columns[0].findings[0].learned_memory_id).toBe(mem.id);
+
+    const { CiRepository } = await import('../src/modules/ci/repository.js');
+    const ciRepo = new CiRepository(pg.handle.db);
+    // Expected (SPEC-09 AC-8): the repo's draft record is exported; a revoked one is not.
+    await pg.handle.db.insert(t.memory).values({
+      workspaceId,
+      repoId: repo.id,
+      scope: 'repo',
+      kind: 'learning',
+      content: 'old',
+      status: 'revoked',
+    });
+    const exported = await ciRepo.memoryForExport(workspaceId, repo.id);
+    expect(exported.map((r) => r.id)).toEqual([mem.id]);
+
+    await app.close();
+  });
+
   it('SSE: /runs/:id/events streams events and completes', async () => {
     const app = await appWith(REVIEW_FIXTURE);
     const { pr } = await setupRepoAndPr(pg.handle.db, workspaceId);
@@ -324,6 +403,19 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
     // The replay buffer should contain our log lines as SSE `data:` frames.
     expect(sse.payload).toContain('Starting review');
     expect(sse.payload).toContain('Citation grounding');
+    // A finished run ends with an `end` frame, so the browser closes instead of reconnecting.
+    expect(sse.payload).toContain('event: end');
+
+    // Reconnect with the id of the 2nd event: the replay starts at seq 3 (missed events only).
+    const resumed = await app.inject({
+      method: 'GET',
+      url: `/runs/${runId}/events`,
+      headers: { 'last-event-id': '2' },
+    });
+    const ids = [...resumed.payload.matchAll(/^id: ?(\d+)$/gm)].map((m) => Number(m[1]));
+    expect(ids.length).toBeGreaterThan(0);
+    expect(Math.min(...ids)).toBe(3);
+    expect(resumed.payload).toContain('event: end');
     await app.close();
   });
 

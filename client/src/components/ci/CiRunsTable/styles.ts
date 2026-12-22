@@ -15,5 +15,6 @@ export const s = {
   th: { textAlign: "left", padding: "6px 10px", color: "var(--text-muted)", fontWeight: 500, whiteSpace: "nowrap", borderBottom: "1px solid var(--border)" } satisfies CSSProperties,
   td: { padding: "8px 10px", whiteSpace: "nowrap", borderBottom: "1px solid var(--border)" } satisfies CSSProperties,
   muted: { color: "var(--text-muted)" } satisfies CSSProperties,
+  provenance: { display: "block", fontSize: 11, color: "var(--text-muted)", fontFamily: "var(--font-mono, monospace)" } satisfies CSSProperties,
   verdict: (v: CiVerdict) => ({ fontWeight: 600, color: VERDICT_COLOR[v] }) satisfies CSSProperties,
 } as const;

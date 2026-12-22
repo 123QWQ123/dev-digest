@@ -7,7 +7,7 @@ import { Badge, Button, CircularScore, SeverityBadge, type Severity } from "@dev
 import type { AgentColumn } from "@devdigest/shared";
 import { formatCost } from "@/components/run-cost/helpers";
 import { TruncatedText } from "@/app/multi-agent-review/_components/TruncatedText";
-import { STATUS_KEY, formatSeconds } from "@/app/multi-agent-review/_components/MultiRunView/helpers";
+import { STATUS_KEY, formatColumnTokens, formatSeconds } from "@/app/multi-agent-review/_components/MultiRunView/helpers";
 import { ColumnLiveLog } from "../ColumnLiveLog";
 import { s } from "./styles";
 
@@ -25,7 +25,11 @@ export function ColumnCard({ column, onViewTrace }: ColumnCardProps) {
         <div style={s.headText}>
           <span style={s.name}>{column.agent_name}</span>
           <span style={s.stats}>
-            {t("seconds", { seconds: formatSeconds(column.duration_ms), cost: formatCost(column.cost_usd) })}
+            {t("seconds", {
+              seconds: formatSeconds(column.duration_ms),
+              tokens: formatColumnTokens(column.tokens_in, column.tokens_out),
+              cost: formatCost(column.cost_usd),
+            })}
           </span>
         </div>
         {column.score != null ? <CircularScore score={column.score} size={36} /> : <span style={s.noScore}>—</span>}

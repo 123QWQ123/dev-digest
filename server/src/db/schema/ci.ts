@@ -53,6 +53,10 @@ export const ciRuns = pgTable(
     critical: integer('critical'),
     warning: integer('warning'),
     suggestion: integer('suggestion'),
+    // Run provenance from the artifact (PDF L07 p.24); the model goes to agent_runs.model.
+    manifestSha: text('manifest_sha'),
+    runnerVersion: text('runner_version'),
+    nodeVersion: text('node_version'),
   },
   (t) => [
     uniqueIndex('ci_runs_installation_run_uq').on(t.ciInstallationId, t.githubRunId),

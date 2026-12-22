@@ -1,4 +1,4 @@
-import type { CiVerdict } from "@devdigest/shared";
+import type { CiRunRow, CiVerdict } from "@devdigest/shared";
 
 /** Message key suffix of a verdict (`runs.verdict.<key>`); an unknown value from a newer server reads as no result. */
 export function verdictKey(v: string | null | undefined): CiVerdict {
@@ -37,4 +37,19 @@ export function safeHttpUrl(url: string | null | undefined): string | null {
   } catch {
     return null;
   }
+}
+
+export type ProvenanceKey = "runner" | "node" | "manifest" | "commit";
+
+/** What a CI run used besides its model (`runs.provenance.<key>`), skipping unknowns; hashes shortened to 7. */
+export function provenanceParts(
+  r: Pick<CiRunRow, "runner_version" | "node_version" | "manifest_sha" | "head_sha">,
+): { key: ProvenanceKey; value: string }[] {
+  const parts: [ProvenanceKey, string | null][] = [
+    ["runner", r.runner_version],
+    ["node", r.node_version],
+    ["manifest", r.manifest_sha?.slice(0, 7) ?? null],
+    ["commit", r.head_sha?.slice(0, 7) ?? null],
+  ];
+  return parts.flatMap(([key, value]) => (value ? [{ key, value }] : []));
 }

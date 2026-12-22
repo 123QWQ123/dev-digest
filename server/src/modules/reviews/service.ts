@@ -2,6 +2,7 @@ import type { Container } from '../../platform/container.js';
 import type {
   AgentColumn,
   FindingActionKind,
+  MemoryRecord,
   MultiAgentRun,
   RunEventKind,
   RunTrace,
@@ -14,7 +15,7 @@ import { buildMultiRun } from './multi-run.js';
 import { ReviewRunExecutor, type Logger } from './run-executor.js';
 import type { IntentService } from '../intent/index.js';
 import type { ProjectContextResolver } from '../context/index.js';
-import { actOnFinding as actOnFindingImpl } from './findings.js';
+import { actOnFinding as actOnFindingImpl, learnFinding } from './findings.js';
 import { reviewToDto } from './helpers.js';
 
 /** The container members this code actually uses (explicit deps, not a service locator). */
@@ -202,6 +203,15 @@ export class ReviewService {
     return actOnFindingImpl(this.repo, workspaceId, findingId, action);
   }
 
+  /** Learn: the finding becomes a draft memory record (idempotent per finding). */
+  async learnFinding(
+    workspaceId: string,
+    userId: string,
+    findingId: string,
+  ): Promise<{ memory: MemoryRecord; created: boolean }> {
+    return learnFinding(this.repo, workspaceId, userId, findingId);
+  }
+
   // ===========================================================================
   // Reads
   // ===========================================================================
@@ -229,6 +239,10 @@ export class ReviewService {
     const runs = await this.repo.runsOfMultiRun(id);
     const reviews = await this.repo.reviewsOfRuns(runs.map((r) => r.runId));
     const reviewByRun = new Map(reviews.map((r) => [r.review.runId, r]));
+    const learned = await this.repo.learnedFindings(
+      workspaceId,
+      reviews.flatMap((r) => r.findings.map((f) => f.id)),
+    );
 
     const columns = runs.map((run): AgentColumn => {
       const found = reviewByRun.get(run.runId);
@@ -252,6 +266,7 @@ export class ReviewService {
           run_id: run.runId,
           agent_id: run.agentId,
           agent_name: run.agentName,
+          learned_memory_id: learned.get(f.id) ?? null,
         })),
       };
     });

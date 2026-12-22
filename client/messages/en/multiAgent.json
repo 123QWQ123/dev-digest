@@ -54,7 +54,7 @@
     "noSeconds": "—"
   },
   "columns": {
-    "seconds": "{seconds}s · {cost}",
+    "seconds": "{seconds}s · {tokens} tok · {cost}",
     "statusRunning": "Running",
     "statusDone": "Done",
     "statusFailed": "Failed",
@@ -69,7 +69,7 @@
     "viewTrace": "View trace",
     "noFindings": "This agent reported no findings.",
     "noSummary": "No summary.",
-    "stats": "{seconds}s · {cost}"
+    "stats": "{seconds}s · {tokens} tok · {cost}"
   },
   "disagree": {
     "title": "Where agents disagree",

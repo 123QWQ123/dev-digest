@@ -25,6 +25,16 @@ import { TurnIntoEvalCase } from "./_components/TurnIntoEvalCase";
 import { githubBlobUrl } from "@/lib/github-urls";
 import { s } from "./styles";
 
+/** Learn on a finding (finding → draft memory record); passed only where Learn is offered. */
+export interface FindingLearn {
+  onLearn: () => void;
+  /** A memory record already exists for this finding: "Learned", disabled. */
+  learned: boolean;
+  pending: boolean;
+  /** The last Learn failed: show the error, keep the button enabled. */
+  error: boolean;
+}
+
 export function FindingCard({
   f,
   focused,
@@ -34,7 +44,7 @@ export function FindingCard({
   repoFullName,
   headSha,
   revealNonce,
-  showLearn,
+  learn,
 }: {
   f: FindingRecord;
   /** Set (and bumped on each request) when navigation targets this card:
@@ -46,8 +56,8 @@ export function FindingCard({
   pending?: boolean;
   repoFullName?: string | null;
   headSha?: string | null;
-  /** Show a disabled "Learn" button (needs Memory) next to the actions. */
-  showLearn?: boolean;
+  /** Shows the "Learn" button; omitted = no Learn. */
+  learn?: FindingLearn;
 }) {
   const t = useTranslations("prReview");
   const [expanded, setExpanded] = React.useState(defaultExpanded ?? false);
@@ -130,15 +140,22 @@ export function FindingCard({
               {t("finding.dismiss")}
             </Button>
             {muted && <TurnIntoEvalCase findingId={f.id} />}
-            {showLearn && (
-              <>
-                <Button kind="ghost" size="sm" disabled aria-describedby={`${f.id}-learn-hint`}>
-                  {t("finding.learn")}
-                </Button>
-                <span id={`${f.id}-learn-hint`} style={s.learnHint}>
-                  {t("finding.learnHint")}
-                </span>
-              </>
+            {learn && (
+              <Button
+                kind="ghost"
+                size="sm"
+                icon={learn.learned ? "Check" : undefined}
+                disabled={learn.learned || learn.pending}
+                active={learn.learned}
+                onClick={learn.onLearn}
+              >
+                {learn.learned ? t("finding.learned") : t("finding.learn")}
+              </Button>
+            )}
+            {learn?.error && !learn.learned && (
+              <span role="alert" style={s.learnError}>
+                {t("finding.learnError")}
+              </span>
             )}
           </div>
         </div>

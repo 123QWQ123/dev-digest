@@ -3,7 +3,7 @@ import { CiResultArtifact } from '@devdigest/shared';
 import { RunnerError } from './errors.js';
 
 /** Runner version string embedded in every artifact (informational only). */
-export const RUNNER_VERSION = '1';
+export const RUNNER_VERSION = '2';
 
 export interface BuildResultArtifactInput {
   findings: Finding[];
@@ -11,6 +11,10 @@ export interface BuildResultArtifactInput {
   durationMs: number;
   agent: string;
   prNumber: number;
+  /** Run provenance (PDF L07 p.24): the model called, the manifest file's sha256, the Node.js version. */
+  model: string;
+  manifestSha: string;
+  nodeVersion: string;
 }
 
 function severityCounts(findings: Finding[]): { critical: number; warning: number; suggestion: number } {
@@ -41,6 +45,9 @@ export function buildResultArtifact(input: BuildResultArtifactInput): CiResultAr
     agent: input.agent,
     version: RUNNER_VERSION,
     pr_number: input.prNumber,
+    model: input.model,
+    manifest_sha: input.manifestSha,
+    node_version: input.nodeVersion,
   };
   const result = CiResultArtifact.safeParse(candidate);
   if (!result.success) {

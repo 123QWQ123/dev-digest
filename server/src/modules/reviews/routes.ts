@@ -1,11 +1,12 @@
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { MultiAgentRun, ReviewRunResponse, RunRequest } from '@devdigest/shared';
+import { LearnFindingResponse, MultiAgentRun, ReviewRunResponse, RunRequest } from '@devdigest/shared';
 import type { RunEvent } from '@devdigest/shared';
 import { getContext } from '../_shared/context.js';
 import { IdParams } from '../_shared/schemas.js';
 import { NotFoundError } from '../../platform/errors.js';
+import { parseLastEventId } from '../../platform/sse.js';
 import { createReviewService } from './compose.js';
 
 /**
@@ -18,6 +19,7 @@ import { createReviewService } from './compose.js';
  *   GET    /runs/:id/trace                             → the single-document RunTrace
  *   GET    /pulls/:id/reviews                          → persisted reviews + findings for a PR
  *   POST   /findings/:id/(accept|dismiss)              → finding actions
+ *   POST   /findings/:id/learn                         → draft memory record (201 new, 200 existing)
  */
 const FINDING_ACTIONS = ['accept', 'dismiss'] as const;
 /** RunRequest where a missing body (Fastify hands the validator null/undefined) means `{}`. */
@@ -89,12 +91,16 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
 
   // ---- SSE: live run events (replay buffer first, then live; ends on done) -
   // No rate limit: SSE is one long-lived connection, not burst traffic.
+  // A reconnecting EventSource sends `Last-Event-ID` (our ids are event seqs): only the missed events
+  // are replayed. When the run is done the stream sends a final `end` frame, so the client closes
+  // instead of reconnecting to a finished run.
   app.get(
     '/runs/:id/events',
     { schema: { params: IdParams }, config: { rateLimit: false } },
     async (req, reply) => {
     await getContext(container, req);
     const runId = req.params.id;
+    const afterSeq = parseLastEventId(req.headers['last-event-id']);
 
     reply.sse(
       (async function* () {
@@ -103,10 +109,14 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
         let resolve: (() => void) | null = null;
         let done = false;
 
-        const unsubscribe = container.runBus.subscribe(runId, (e) => {
-          queue.push(e);
-          resolve?.();
-        });
+        const unsubscribe = container.runBus.subscribe(
+          runId,
+          (e) => {
+            queue.push(e);
+            resolve?.();
+          },
+          afterSeq,
+        );
         const offDone = container.runBus.onDone(runId, () => {
           done = true;
           resolve?.();
@@ -115,7 +125,10 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
         try {
           while (true) {
             if (queue.length === 0) {
-              if (done) break;
+              if (done) {
+                yield { event: 'end', data: '{}' };
+                break;
+              }
               await new Promise<void>((r) => (resolve = r));
               resolve = null;
               continue;
@@ -191,4 +204,15 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
       return result;
     });
   }
+
+  // ---- Learn → memory (SPEC-08 AC-35 – AC-37) -----------------------------
+  app.post(
+    '/findings/:id/learn',
+    { schema: { params: IdParams, response: { 200: LearnFindingResponse, 201: LearnFindingResponse } } },
+    async (req, reply) => {
+      const { workspaceId, userId } = await getContext(container, req);
+      const { memory, created } = await service.learnFinding(workspaceId, userId, req.params.id);
+      return reply.code(created ? 201 : 200).send({ memory });
+    },
+  );
 }

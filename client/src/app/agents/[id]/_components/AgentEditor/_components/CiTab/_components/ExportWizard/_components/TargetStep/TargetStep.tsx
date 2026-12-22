@@ -1,8 +1,8 @@
-/* Wizard step 1 — pick the CI target (GitHub Actions only) and the repository (AC-3, AC-4). */
+/* Wizard step 1 — the CI target (GitHub Actions, the only one with a generator) and the repository (AC-3, AC-4). */
 import { useTranslations } from "next-intl";
 import { Badge, ErrorState, FormField, SelectInput, Skeleton } from "@devdigest/ui";
 import { useRepos } from "@/lib/hooks/core";
-import { TARGETS } from "../../constants";
+import { TARGET } from "../../constants";
 import { s } from "./styles";
 
 export function TargetStep({ repoId, onRepo }: { repoId: string; onRepo: (id: string) => void }) {
@@ -16,24 +16,11 @@ export function TargetStep({ repoId, onRepo }: { repoId: string; onRepo: (id: st
   return (
     <div>
       <div style={s.cards}>
-        {TARGETS.map((target) => {
-          const content = (
-            <>
-              <strong>{t(`targets.${target.labelKey}`)}</strong>
-              <Badge>{target.enabled ? t("recommended") : t("soon")}</Badge>
-              <span style={s.desc}>{t(`targets.${target.descKey}`)}</span>
-            </>
-          );
-          return target.enabled ? (
-            <button key={target.key} type="button" aria-pressed="true" style={s.card(true)}>
-              {content}
-            </button>
-          ) : (
-            <div key={target.key} aria-disabled="true" tabIndex={0} style={s.card(false)}>
-              {content}
-            </div>
-          );
-        })}
+        <button type="button" aria-pressed="true" style={s.card}>
+          <strong>{t(`targets.${TARGET.labelKey}`)}</strong>
+          <Badge>{t("recommended")}</Badge>
+          <span style={s.desc}>{t(`targets.${TARGET.descKey}`)}</span>
+        </button>
       </div>
       {repos.isLoading && <Skeleton height={40} />}
       {repos.isError && <ErrorState title={t("reposError")} onRetry={() => void repos.refetch()} />}
