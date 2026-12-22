@@ -77,7 +77,7 @@ export default function PullsPage() {
           </p>
         </div>
         <div style={s.headerActions}>
-          <AutoTriggerStatus on={false} />
+          <AutoTriggerStatus on={false} title={t("list.autoReviewOff")} />
         </div>
       </div>
 

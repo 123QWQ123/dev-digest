@@ -7,10 +7,11 @@
 
 import React from "react";
 import { useTranslations } from "next-intl";
-import { Icon, Badge } from "@devdigest/ui";
+import { Icon, Badge, Button } from "@devdigest/ui";
 import type { ReviewRecord, Verdict } from "@devdigest/shared";
 import { FindingsPanel } from "../FindingsPanel";
 import { VerdictBanner, countBlockers } from "../VerdictBanner";
+import { RunCostBadge } from "@/components/run-cost";
 import { useDeleteReview } from "@/lib/hooks/reviews";
 
 const VERDICT_COLOR: Record<string, string> = {
@@ -33,6 +34,7 @@ export function ReviewRunAccordion({
   targetRunId = null,
   targetFindingId = null,
   targetNonce = 0,
+  costUsd,
   onOpenTrace,
 }: {
   review: ReviewRecord;
@@ -46,7 +48,9 @@ export function ReviewRunAccordion({
   /** With targetRunId: the finding to expand + scroll to (instead of the run header). */
   targetFindingId?: string | null;
   targetNonce?: number;
-  /** Open the run's trace drawer (used by the "out-of-scope hidden" line). */
+  /** Cost of the run: null = unknown ("—"), undefined = the run itself is gone (no badge). */
+  costUsd?: number | null;
+  /** Open the run's trace drawer (header "trace" button and the "out-of-scope hidden" line). */
   onOpenTrace?: (runId: string) => void;
 }) {
   const t = useTranslations("prReview");
@@ -118,9 +122,25 @@ export function ReviewRunAccordion({
             {review.score}
           </Badge>
         )}
+        {costUsd !== undefined && <RunCostBadge costUsd={costUsd} />}
         <span className="mono" style={{ fontSize: 12, color: "var(--text-muted)" }}>
           {formatWhen(review.created_at)}
         </span>
+        {review.run_id && onOpenTrace && (
+          <Button
+            kind="ghost"
+            size="sm"
+            icon="FileText"
+            title={t("timeline.openTrace")}
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenTrace(review.run_id!);
+            }}
+            onKeyDown={(e) => e.stopPropagation()}
+          >
+            {t("runAccordion.trace")}
+          </Button>
+        )}
         <button
           onClick={(e) => {
             e.stopPropagation();

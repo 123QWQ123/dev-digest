@@ -83,6 +83,7 @@
     "expandFiles": "Expand all files"
   },
   "list": {
+    "autoReviewOff": "Automatic reviews are not available yet. Run reviews manually.",
     "breadcrumb": "Pull Requests",
     "title": "Pull Requests",
     "summary": "{open} open · {needsReview} need review",
@@ -171,6 +172,7 @@
   },
   "runAccordion": {
     "outOfScopeHidden": "{count, plural, one {# out-of-scope finding hidden} other {# out-of-scope findings hidden}}",
-    "viewTrace": "View in trace"
+    "viewTrace": "View in trace",
+    "trace": "trace"
   }
 }

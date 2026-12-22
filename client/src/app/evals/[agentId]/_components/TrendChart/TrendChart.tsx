@@ -26,6 +26,29 @@ function PointDetails({ point }: { point: EvalTrendPoint }) {
   );
 }
 
+/** One source for the lines and the legend, so their colours and dashes can't drift apart. */
+const SERIES = [
+  { key: "recall", color: "var(--accent, #6e56cf)", dash: undefined },
+  { key: "precision", color: "var(--ok, #30a46c)", dash: "5 3" },
+  { key: "citation", color: "var(--warn, #f5a524)", dash: "2 3" },
+] as const;
+
+function Legend() {
+  const t = useTranslations("eval.trend");
+  return (
+    <ul style={s.legend} aria-label={t("legendLabel")}>
+      {SERIES.map(({ key, color, dash }) => (
+        <li key={key} style={s.legendItem}>
+          <svg width={22} height={8} aria-hidden="true">
+            <line x1={0} y1={4} x2={22} y2={4} stroke={color} strokeWidth={2} strokeDasharray={dash} />
+          </svg>
+          {t(key)}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function TrendChart({
   trend,
   warning,
@@ -42,6 +65,7 @@ export function TrendChart({
   return (
     <div style={s.wrap}>
       <DatasetWarning warning={warning} />
+      <Legend />
       <div style={s.chart} role="img" aria-label={t("chartLabel")}>
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={rows} margin={{ top: 10, right: 14, bottom: 4, left: -10 }}>
@@ -54,9 +78,9 @@ export function TrendChart({
                 return idx == null || !points[idx] ? null : <PointDetails point={points[idx]} />;
               }}
             />
-            <Line type="monotone" dataKey="recall" name={t("recall")} stroke="var(--accent, #6e56cf)" dot isAnimationActive={false} />
-            <Line type="monotone" dataKey="precision" name={t("precision")} stroke="var(--ok, #30a46c)" strokeDasharray="5 3" dot isAnimationActive={false} />
-            <Line type="monotone" dataKey="citation" name={t("citation")} stroke="var(--warn, #f5a524)" strokeDasharray="2 3" dot isAnimationActive={false} />
+            {SERIES.map(({ key, color, dash }) => (
+              <Line key={key} type="monotone" dataKey={key} name={t(key)} stroke={color} strokeDasharray={dash} dot isAnimationActive={false} />
+            ))}
           </LineChart>
         </ResponsiveContainer>
       </div>

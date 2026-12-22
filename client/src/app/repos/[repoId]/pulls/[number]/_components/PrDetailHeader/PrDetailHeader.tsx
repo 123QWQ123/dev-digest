@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Icon, Avatar, Badge, Button, Tabs } from "@devdigest/ui";
 import { useLatestMultiRun } from "@/lib/hooks/multi-agent";
+import { STATUS_META } from "@/app/repos/[repoId]/pulls/constants";
 import { AgentPicker } from "../AgentPicker";
 import { s } from "./styles";
 import type { PrDetail } from "@/lib/types";
@@ -28,14 +29,11 @@ export function PrDetailHeader({
   onSetTab,
 }: PrDetailHeaderProps) {
   const t = useTranslations("multiAgent.picker");
+  const tStatus = useTranslations("prReview.list.status");
   const { data: latestRun } = useLatestMultiRun(prId);
 
-  const statusColor =
-    pr.status === "merged"
-      ? "var(--ok)"
-      : pr.status === "closed"
-        ? "var(--stale)"
-        : "var(--warn)";
+  // Same label and colour as the PR list row.
+  const status = STATUS_META[pr.status] ?? STATUS_META.needs_review!;
 
   return (
     <div style={s.root}>
@@ -66,8 +64,8 @@ export function PrDetailHeader({
               <span style={{ color: "var(--code-add-text)" }}>+{pr.additions}</span>{" "}
               <span style={{ color: "var(--code-del-text)" }}>−{pr.deletions}</span>
             </span>
-            <Badge dot bg="transparent" color={statusColor}>
-              {pr.status}
+            <Badge dot bg="transparent" color={status.c}>
+              {tStatus(status.labelKey)}
             </Badge>
           </div>
         </div>

@@ -3,6 +3,14 @@ import type { CSSProperties } from "react";
 export const s = {
   wrap: { display: "flex", flexDirection: "column", gap: 12 } satisfies CSSProperties,
   chart: { width: "100%", height: 220 } satisfies CSSProperties,
+  legend: { display: "flex", gap: 16, flexWrap: "wrap", listStyle: "none", padding: 0, margin: 0 } satisfies CSSProperties,
+  legendItem: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 6,
+    fontSize: 12,
+    color: "var(--text-secondary)",
+  } satisfies CSSProperties,
   points: { display: "flex", gap: 6, flexWrap: "wrap", listStyle: "none", padding: 0, margin: 0 } satisfies CSSProperties,
   point: (active: boolean): CSSProperties => ({
     fontSize: 12,
