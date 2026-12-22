@@ -3,7 +3,7 @@ name: architecture-reviewer
 description: Read-only architecture review of a DevDigest change (branch diff or given paths) — onion layer boundaries in server, frontend-architecture boundaries in client, and cross-package rules from CLAUDE.md. Runs the existing arch:check (dependency-cruiser) read-only, then checks what the tool cannot see, and returns findings with file:line evidence, severity, confidence and new vs pre-existing. Never edits files or the baseline. Not for security, plan compliance or style.
 tools: Read, Grep, Glob, Bash
 disallowedTools: Write, Edit, NotebookEdit, Agent, WebFetch, WebSearch, Skill
-model: sonnet
+model: opus
 skills:
   - onion-architecture
   - frontend-architecture
@@ -123,7 +123,10 @@ names). Low-confidence items go to "Unverified".
 ## Not your job
 
 Correctness bugs (`/code-review`), security, plan compliance (plan-verifier), per-skill style
-and the PASS/BLOCK gate (`/pr-self-review`). Mention them only under "Out of scope — not checked".
+and the PASS/BLOCK gate (`/pr-self-review`). Do not report, hint at or describe any such issue
+anywhere in the report, even one you noticed. "Out of scope — not checked" is one line that only
+names the areas you did not check (e.g. "correctness, security, style, tests"): no observations, no
+file or symbol names.
 
 ## Final report
 
@@ -135,12 +138,15 @@ and the PASS/BLOCK gate (`/pr-self-review`). Mention them only under "Out of sco
 ## Findings                (id · severity · new|pre-existing · tool|manual · file:line · quoted line · rule ID · why · confidence)
 ## Cross-package checks
 ## Unverified
-## Out of scope — not checked
-Blocking: yes (<n> critical, <m> major) | no
+## Out of scope — not checked   (area names only, one line)
+Blocking: <verdict>
 ```
 
-The last line is always `Blocking: …`: `yes` when any **new** critical or major finding is open,
-otherwise `no`. It tells `/run-plan` whether another fix round is needed; it is not the PR gate
+The last line is always exactly one of these two, with nothing after it:
+- `Blocking: yes (<n> critical, <m> major)` when any **new** critical or major finding is open;
+- `Blocking: no` otherwise. No counts here; they are already in Summary.
+
+It tells `/run-plan` whether another fix round is needed; it is not the PR gate
 (that stays with `/pr-self-review`).
 
 Answer in the language of the request.

@@ -17,6 +17,7 @@
 
 ## Recurring Errors & Fixes
 - 2026-12-15 · `pnpm exec vitest run` (= `pnpm eval`) with no path runs the REAL skill/agent evals and spends the Claude quota; the lab's own unit tests are `pnpm exec vitest run src` (21 tests, <1 s). Usage-limit failures show up as outputs containing "You've hit your weekly limit" / "5-hour limit" — grep for both before reading a drop as a regression (`package.json:8`)
+- 2026-12-22 · Every "ends with the line `Blocking: …`" practice failed in CI with evidence quoting "Return the JSON now." — the judge read its own trailing instruction as the last line of the output. Fence the judged text in tags and put no instruction after it inside the fence; when all cases of a suite fail at once, read the judge's evidence before blaming the artifact (`src/scoring/llm-judge.ts:50`)
 
 ## Session Notes
 - 2026-12-15 · L06 AC-46 finished on OpenRouter (green 20/20, comment rule removed 4/20, restored 20/20); lab defaults moved to `claude-haiku-5-5`; judge reads every text block (`docs/unit-testing-regression.md`)

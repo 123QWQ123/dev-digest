@@ -43,6 +43,20 @@ function parseVerdict(text: string): Verdict["results"] | null {
 }
 
 /**
+ * The judge prompt. The output is fenced in tags and nothing of ours follows it inside them: an
+ * instruction placed right after the output was read as its last line, which failed every
+ * "ends with the line ..." practice.
+ */
+export function judgePrompt(output: string, practices: string[]): string {
+  const listed = practices.map((p, i) => `${i + 1}. ${p}`).join("\n");
+  return (
+    `${JUDGE_RUBRIC}\n\n## PRACTICES\n${listed}\n\n## OUTPUT\n` +
+    "The OUTPUT is exactly the text between the <judged_output> tags; the tags are not part of it.\n" +
+    `<judged_output>\n${output}\n</judged_output>`
+  );
+}
+
+/**
  * Judge an output against a list of practices. Model defaults to the stronger judge family.
  *
  * The judge runs on whatever model EVAL_JUDGE_MODEL selects — including cheap ones that
@@ -51,8 +65,7 @@ function parseVerdict(text: string): Verdict["results"] | null {
  * temperature 0); only if that also fails do we surface the error.
  */
 export async function llmJudge(output: string, practices: string[], model = EVAL_JUDGE_MODEL): Promise<Verdict> {
-  const listed = practices.map((p, i) => `${i + 1}. ${p}`).join("\n");
-  const prompt = `${JUDGE_RUBRIC}\n\n## PRACTICES\n${listed}\n\n## OUTPUT\n${output}\n\nReturn the JSON now.`;
+  const prompt = judgePrompt(output, practices);
 
   let res = await runContent(prompt, { allowedTools: [], maxTurns: 1, model });
   let results = parseVerdict(res.text);

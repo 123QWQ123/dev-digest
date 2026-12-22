@@ -13,7 +13,7 @@ an agent's behaviour; this page does not repeat it.
 | `implementation-planner` | Turns an approved spec into a Development Plan, every task mapped to AC-IDs (traceability AC → task → test → commit); never changes code or requirements | opus | Only `docs/plans/*.md` | Yes | spec (+ research) → plan file + plan text | [implementation-planner.md](implementation-planner.md) |
 | `implementer` | Executes an approved plan with tests and checks | sonnet | Code and tests (not `.claude/`, CI, lockfiles, `.env`) | Yes | plan file → code, tests, plan log, report | [implementer.md](implementer.md) |
 | `test-writer` | (parked — not in `/run-plan`) Writes behaviour tests for client UI and server / reviewer-core, derived from the spec's ACs before reading the code | sonnet | Test files only | Yes | target + source of behaviour → tests, Test Report | [test-writer.md](test-writer.md) |
-| `architecture-reviewer` | Checks architectural boundaries of a change, findings with evidence | sonnet | No | Yes | diff base or paths → Architecture Review (message) | [architecture-reviewer.md](architecture-reviewer.md) |
+| `architecture-reviewer` | Checks architectural boundaries of a change, findings with evidence | opus | No | Yes | diff base or paths → Architecture Review (message) | [architecture-reviewer.md](architecture-reviewer.md) |
 | `plan-verifier` | Checks finished code against every plan item and every spec AC (implementation + test) | sonnet | No | Yes | plan path → Plan Verification (message) | [plan-verifier.md](plan-verifier.md) |
 | `doc-writer` | Documents implemented features with Mermaid diagrams in the right docs section | sonnet | Markdown in the section map only | Yes | plan / report / materials → docs, Documentation Report | [doc-writer.md](doc-writer.md) |
 | `brainstorm` | Validates ideas against the codebase, roadmap and INSIGHTS; verdict per idea and a spec-creator brief | opus | No | Yes | ideas or a problem → Brainstorm report (message) | [brainstorm.md](brainstorm.md) |
@@ -59,7 +59,7 @@ request (+ designs) ──► spec-creator ──► specs/<YYYY-MM-DD>-<feature
                           ▼
      ┌────────────────────┴─────────────────────────┐   in parallel, neither edits code
      ▼                                              ▼
- architecture-reviewer (sonnet, skip: --no-arch)   /code-review medium
+ architecture-reviewer (opus, skip: --no-arch)     /code-review medium
  boundary findings (no bug hunting)                correctness bugs
      └────────────────────┬─────────────────────────┘
                           ▼
@@ -279,7 +279,8 @@ later by `/pr-self-review`, so a plan, its implementation and the review all fol
 - **Responsibility:** read-only review of a change's architectural boundaries: onion rings in server,
   `frontend-architecture` rules in client, cross-package rules from `CLAUDE.md`. Runs `arch:check`
   first, then a manual pass for what the tool cannot see. Not security, plan compliance or style.
-- **Model:** sonnet (was opus; the tool output and the skill rules carry most of the judgement).
+- **Model:** opus (a stronger model than the implementer checks its code; about $0.33 instead of
+  $0.16 per run, estimated from the L07 retro tokens).
 - **Permissions:**
   - tools: Read, Grep, Glob, Bash; disallowed: Write, Edit, NotebookEdit, Agent, WebFetch, WebSearch,
     Skill;
@@ -465,8 +466,8 @@ Claude Code rows above (tool allowlists, hooks as the real limit, fresh context,
 - spec-driven flow: the six clarification categories, EARS acceptance criteria with stable AC-IDs,
   `[NEEDS CLARIFICATION]` instead of guesses, spec Status `draft → approved → implemented`, every plan
   task mapped to AC-IDs, tests named after AC-IDs, "met" for an AC = implementation + verification;
-- the model choice (opus for specs, planning, brainstorming and insight curation; sonnet for
-  implementation, tests, architecture review, plan verification, docs and research);
+- the model choice (opus for specs, planning, architecture review, brainstorming and insight
+  curation; sonnet for implementation, tests, plan verification, docs and research);
 - brainstorm: the verdict scale `GO | ADAPT | PARK | DROP`, the "already planned" checklist, a
   mandatory pre-mortem and variants for every idea;
 - insight-curator: read-only proposals only, "no evidence → keep", the promotion table
