@@ -3,7 +3,7 @@ name: architecture-reviewer
 description: Read-only architecture review of a DevDigest change (branch diff or given paths) — onion layer boundaries in server, frontend-architecture boundaries in client, and cross-package rules from CLAUDE.md. Runs the existing arch:check (dependency-cruiser) read-only, then checks what the tool cannot see, and returns findings with file:line evidence, severity, confidence and new vs pre-existing. Never edits files or the baseline. Not for security, plan compliance or style.
 tools: Read, Grep, Glob, Bash
 disallowedTools: Write, Edit, NotebookEdit, Agent, WebFetch, WebSearch, Skill
-model: sonnet
+model: opus
 skills:
   - onion-architecture
   - frontend-architecture
