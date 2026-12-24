@@ -1,4 +1,4 @@
-# Spec: Agent Performance and usage stats   |   Spec ID: SPEC-10   |   Status: approved (rev 3)
+# Spec: Agent Performance and usage stats   |   Spec ID: SPEC-10   |   Status: approved (rev 4)
 Supersedes: [SPEC-09 AC-61](./2026-12-16-export-to-ci.md) and its D10, agent Stats tab part only: CI runs now count there
 (AC-4). Skill stats and the PR page (SPEC-09 AC-49) still leave CI runs out.
 Related: L08 bonus demo video by the mentor (three places: agent Stats, skill Stats, Agent Performance page);
@@ -31,6 +31,9 @@ explains why.
 | Video frames, all three views: "based on 1 local finding" under the accept rate | AC-32 |
 | Video frames: 24-hour time in the range and the run history | AC-28, AC-34 |
 | Video frames and design N11: icon of each agent in the table and on the most active card | AC-33 |
+| Video frames, both Stats tabs: count and share in the category legend, "security 1 · 50%" | AC-35 |
+| Video frames, both Stats tabs: all five categories in the legend, "perf 0 · 0%" | AC-36 |
+| Video frames: grey line under "Most-used skills"; caption under "Used by 2 agents" | **cut**: see Non-goals |
 
 ## Goals / Non-goals
 - Goal: compare all agents of the workspace by accept rate, cost, duration and activity on one page.
@@ -45,6 +48,10 @@ explains why.
 - Non-goal (cut, first named in rev 3): the small line in the "Total runs" tile and the average cost difference to the previous
   period on the agent Stats tab. The page has a line (AC-27) and a total cost difference (AC-9).
 - Non-goal (rev 3): changing the agent icons outside the page, that is on agent cards, in the editor header and on the skill Stats tab.
+- Non-goal (cut, rev 4): the grey explanation line under "Most-used skills" on the agent Stats tab and the small caption under
+  "Used by 2 agents" on the skill Stats tab. Their text is not legible in the video frames (D12).
+- Non-goal (cut, rev 4): the four other small grey texts of the video (under the skill list, under the severity legend, beside
+  "billed" and under "Pull frequency"). They cannot be read reliably (D15).
 
 ## Terms
 - **Period:** the last 24 hours (`1`), 7 days (`7`) or 30 days (`30`), counted back from the moment of the request.
@@ -108,6 +115,10 @@ Times of day (AC-34):
 ### Both Stats tabs
 - **AC-30** (verify: test) WHERE a Stats tab has the "Findings by category" ring, the centre of the ring shall show the total number of
   findings in it. *(new in rev 3)*
+- **AC-35** (verify: test) WHERE a Stats tab has the "Findings by category" ring, its legend shall show for each category the count
+  and the share of the ring's total as a whole percent, for example "security 1 · 50%". *(new in rev 4)*
+- **AC-36** (verify: test) WHERE a Stats tab has the "Findings by category" ring, its legend shall list all five categories in the
+  order security, bug, perf, style, test, those without findings as "perf 0 · 0%". *(new in rev 4; D13)*
 
 ### Agent Stats tab
 - **AC-15** (verify: test) The tab shall list up to 5 skills with the share of the agent's local counted runs that had the skill in the
@@ -159,6 +170,14 @@ Added in rev 3:
 - Icon of an agent without a part in the ring (no known cost, or all costs 0): the neutral text colour.
 - More agents than ring colours (7): colours repeat, in the icons as in the ring. The row "Deleted agents" has no icon.
 
+Added in rev 4, "Findings by category" on both Stats tabs:
+- No findings at all: the current text stays ("No local findings in this period." on the agent tab, "No findings from runs that used
+  this skill yet." on the skill tab), without a ring and without five zero rows (D14).
+- Rounding: each share is rounded on its own, so the shares can add up to 99% or 101%. They are not adjusted. A category with
+  findings but under 0.5% shows its count and "0%", for example "style 1 · 0%".
+- A category with 0 has a legend row but no part in the ring. One category with all findings fills the whole ring and shows "100%".
+- A stored category outside the five: its row follows the five, so that the counts still add up to the centre total.
+
 ## Module interaction
 ```mermaid
 flowchart LR
@@ -176,6 +195,7 @@ flowchart LR
 
 - `AgentPerf`, `AgentStats` and `SkillStats` are served. New fields are additions, no field is removed. Without `period` the agent and
   skill stats endpoints use 30 days. Rev 3 adds no endpoint and no stored data.
+  Rev 4 adds none either, and no field.
 - Skill stats keep counting local runs only: a CI run does not record its skills.
 - GitHub slow or down: only "Sync CI" is affected (AC-23). Stats never wait for it.
 
@@ -187,6 +207,7 @@ flowchart LR
   and all links work from the keyboard; the result of "Sync CI" is announced politely, its failure as an alert.
   Rev 3: the range, the centre totals and the caption are text that a screen reader reads once. Agent icons, ring drawings and the
   number inside an accept rate ring are decorative and hidden from it, in all three views: the text beside them says the same.
+  Rev 4: a screen reader reads every legend row, also those with 0, as text: category, count, share. The ring stays hidden from it.
 - Texts: message keys in `client/messages/en/`. Counts, dollars and seconds always carry their unit.
 
 ## Inputs (provenance)
@@ -227,18 +248,28 @@ Rev 3, details found by the final verification of rev 2:
   tab, and the sort arrow in the "Accept" column header.
 - The run trace drawer is shared with other pages → its times stay as they are.
 
+Rev 4, details found by the final verification of rev 3:
+- Video: the legend has the same five rows in the same order on both Stats tabs → AC-35, AC-36. The agent tab already shows the share
+  (AC-17); the skill tab showed only the count.
+- Video: the ring draws thin parts for categories with 0 → rejected: a part that stands for nothing is misleading.
+- Video, not included (cuts): the line under "Most-used skills" and the caption under "Used by 2 agents".
+- Video, four more small grey texts, hardly legible: a line under the skill list ("… Oct 11"), a line under the severity legend (it
+  starts with the number of findings), a text beside "billed" on the average cost card, a caption under "Pull frequency".
+  Not included: cuts (D15).
+
 ## Verified facts
 | Fact | Evidence |
 |---|---|
 | Agents have no icon or colour in the data; cards, editor header and skill Stats tab draw the same processor icon | `server/src/db/schema/agents.ts:8`; `AgentCard.tsx:35`, `client/src/app/agents/[id]/page.tsx:112`, skill `StatsTab.tsx:82` |
 | Ring colours go by position, 7 in turn; an agent without known cost has no part | `CostPanel.tsx:28`; `costSplit` in `server/src/modules/agents/domain/stats.ts:296` |
 | Both Stats tabs already have a ring at the accept rate; it prints the percentage a second time | agent `StatsTiles.tsx`, skill `StatsTab.tsx`; `client/src/vendor/ui/primitives/CircularScore.tsx:43` |
-| Interval labels and the run history use 12-hour time; the last run tooltip follows the browser language | `client/src/components/stats/helpers.ts:35`, `HistoryRow/helpers.ts:3`, `AgentRow.tsx:34` |
+| There are five finding categories: bug, security, perf, style, test; the stored column is free text | `server/src/vendor/shared/contracts/findings.ts:14`, `server/src/db/schema/reviews.ts:40` |
+| Both tabs share one legend. The agent tab passes a "count · share" format, the skill tab uses the default, the count only. Categories without findings are missing, because the queries group existing findings | `client/src/components/stats/CategoryDonut.tsx`; `StatsPanels.tsx:20`, skill `StatsTab.tsx:97`; `server/src/modules/agents/repository/stats.repo.ts:182`, `server/src/modules/skills/repository.ts:326` |
 | A CI import stores a run with cost, duration and severity counts, but no findings, tokens or skills; every run records an empty memory list | `insertCiRun` in `server/src/modules/ci/repository.ts`, `server/src/db/schema/ci.ts`; `server/src/modules/reviews/run-executor.ts:310`, `:433` |
 | Cost NULL means unknown, 0 means free | `server/src/db/schema/runs.ts`, `cost_usd` |
 | SPEC-08 estimates read the card numbers | `client/src/components/multi-agent/AgentChecklist/helpers.ts:15` |
 
-Facts about the state before the feature are in rev 2 (git).
+Facts about the state before the feature are in rev 2 (git), about the 12-hour time before AC-34 in rev 3 (git).
 
 ## Decisions (user, 2026-12-24)
 | # | Category | Decision | ACs |
@@ -254,10 +285,17 @@ Facts about the state before the feature are in rev 2 (git).
 | D9 | Display & sorting | The caption is always shown, as in the video, also with 0 and with 1 to 4 decided findings | AC-32 |
 | D10 | Display & sorting | The caption is on the page and on both Stats tabs | AC-32 |
 | D11 | Display & sorting | Times of day are in 24-hour format everywhere on the three views, not only in the range | AC-28, AC-34 |
+| D12 | Display & sorting | Share and all five categories are added to the category legend of both Stats tabs; the line under "Most-used skills" and the caption under "Used by" are cut | AC-35, AC-36 |
+| D13 (C1) | Display & sorting | The legend has a fixed order, as in the video | AC-36 |
+| D14 (C2) | Edge cases | Without findings the current text stays, with no zero rows | Edge cases |
+| D15 (C3) | Display & sorting | The four other grey texts of the video are cut: they cannot be read reliably | Non-goals |
 
 No open clarification remains.
 
 ## Revisions
+- rev 4 (2026-12-24): two details of the category legend that rev 3 neither had nor listed as cuts (D12). New: AC-35, AC-36. No earlier
+  AC changed: AC-17 and AC-30 stay as they are. Two more cuts are named under Non-goals. Approved by the user
+  2026-12-24 with the answers D13 – D15.
 - rev 3 (2026-12-24): details of the video and design that rev 2 neither had nor listed as cuts (D7), with the user's answers
   (D8 – D11). New: AC-28 – AC-34. No earlier AC changed; the time of AC-16, AC-18 and AC-27 is now shown in 24-hour format (AC-34).
   Cuts are now named under Non-goals and Design review. Approved by the user 2026-12-24.
