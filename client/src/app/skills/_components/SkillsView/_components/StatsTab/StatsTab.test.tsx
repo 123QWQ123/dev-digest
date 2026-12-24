@@ -111,7 +111,7 @@ const tile = (label: string) => screen.getByText(label).parentElement!.parentEle
 const openLinks = () => screen.getAllByRole("link", { name: "Open" });
 
 describe("Skill StatsTab", () => {
-  it("shows usage tiles, agents with Open links and findings by category as counts", async () => {
+  it("shows usage tiles, agents with Open links and findings by category with their share", async () => {
     renderTab();
 
     // pull frequency: 5 of 7 runs
@@ -122,8 +122,8 @@ describe("Skill StatsTab", () => {
     expect(tile("Findings (30d)")).toHaveTextContent("12");
     // an agent whose link is switched off is marked
     expect(screen.getByText("unticked")).toBeInTheDocument();
-    // categories are listed with their counts
-    expect(screen.getByText("test 9")).toBeInTheDocument();
+    // categories are listed with their counts and shares
+    expect(screen.getByText("test 9 · 75%")).toBeInTheDocument();
     // skill stats leave CI runs out, and the tab says so
     expect(screen.getByText(/CI runs are not counted, because they do not record skills/)).toBeInTheDocument();
     // Sync CI cannot change these numbers, so it is not offered
@@ -141,6 +141,21 @@ describe("Skill StatsTab", () => {
     icons.forEach((icon) => expect(icon).toHaveAttribute("aria-hidden", "true"));
     // R7-1: only the icon is hidden, the agent's name is still read
     names.forEach((name) => expect(name.closest('[aria-hidden="true"]')).toBeNull());
+  });
+
+  it("AC-35/AC-36: five rows with count and share", async () => {
+    renderTab();
+    await screen.findByText("Findings (30d)");
+    const panel = screen.getByText("Findings by category").closest("section")!;
+
+    // AC-35: 3 and 9 of 12; AC-36: all five in the fixed order, although "test" is served first
+    expect(within(panel).getAllByRole("listitem").map((row) => row.textContent)).toEqual([
+      "security 0 · 0%",
+      "bug 3 · 25%",
+      "perf 0 · 0%",
+      "style 0 · 0%",
+      "test 9 · 75%",
+    ]);
   });
 
   it("AC-30: 12 in the category ring", async () => {

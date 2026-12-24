@@ -32,6 +32,11 @@ describe("stats helpers", () => {
     expect(categoryColor("security")).toBe("var(--crit)");
     expect(categoryColor("docs")).toBe("var(--text-muted)");
   });
+
+  it.each(["constructor", "toString"])("AC-36: a stored category named %s gets the neutral colour", (name) => {
+    // the stored category is free text, so a member of every object is as unknown as any other word
+    expect(categoryColor(name)).toBe("var(--text-muted)");
+  });
 });
 
 /** An instant given in local parts, so the expected text does not depend on the machine's time zone. */

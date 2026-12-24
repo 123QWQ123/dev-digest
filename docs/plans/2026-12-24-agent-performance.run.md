@@ -6,7 +6,8 @@ Plan: docs/plans/2026-12-24-agent-performance.md · Spec: specs/2026-12-24-agent
 - Session model: Sonnet 5.6 (rev 3 part; rounds 1–3 ran on Opus by the user's choice)
 - Base: 534b16727aa7aee1c4a266a5c79a33c333b3a47d
 - Run start: e3afa77e581a9dda063a8d6666b68233d10d0118
-- Phase: paused for SPEC-10 rev 4 (R14, R15): spec-creator → plan revision 4 → implement; browser check (allowed by the user) after it
+- Phase: implement (rev 4, T18, single-agent)
+- Rev 4 run start: 0fbba83 (review scope of rev 4 = 0fbba83..HEAD; arch review skipped by the user; review rounds continue at 8; fix rounds: max 2)
 - Round 5 start: 0fe1ff4
 - Rev 3 run start: e2532c8 (review scope of rev 3 = e2532c8..HEAD; review rounds continue at 5; fix rounds: max 2)
 - Round: 3 (max 2 + 1 allowed by the user)
@@ -197,3 +198,6 @@ R5-1, written before the fix:
 
 ## Implementation log — fix round 7
 - F1 (R7-1) ✅ 2026-12-24 13:00 — files: client skill StatsTab.tsx (the row icon of "Agents using this skill": `aria-hidden="true"`, `data-testid="agent-icon"`, as AgentIcon on the page), StatsTab.test.tsx; red before fix: "R7-1: the agent icons of Agents using this skill are hidden from screen readers" (`expect(icon).toHaveAttribute("aria-hidden", "true")`, received null); verify: client test related → pass (15), agent-check client → pass (typecheck, lint, 574 tests, arch); no visual change; not checked in a browser or with a screen reader
+
+## Implementation log — rev 4 (T18)
+- T18 ✅ 2026-12-24 13:40 — files: client components/stats/{CategoryDonut.tsx, CategoryDonut.test.tsx (new), helpers.ts, helpers.test.ts}, messages/en/{stats,agents}.json, agent StatsPanels.tsx, agent + skill StatsTab.test.tsx; red before the code: 13 failed, 42 passed; verify: agent-check client → pass (typecheck, lint, 587 tests, arch); after a two-line tidy of helpers.ts: test related (134), typecheck, lint, arch → pass; no change in server, vendor/shared or vendor/ui; not checked in a browser

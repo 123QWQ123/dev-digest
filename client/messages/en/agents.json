@@ -132,7 +132,6 @@
     },
     "byCategory": "Findings by category",
     "noFindings": "No local findings in this period.",
-    "countShare": "{count} · {percent}%",
     "perRun": "{value} local findings per run",
     "scoreTrend": "Review score — last {count} runs",
     "noTrend": "At least two runs in this period are needed for a trend.",

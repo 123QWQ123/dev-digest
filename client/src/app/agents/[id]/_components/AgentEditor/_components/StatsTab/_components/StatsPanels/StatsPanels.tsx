@@ -2,23 +2,18 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Sparkline } from "@devdigest/ui";
 import type { AgentStats, StatsPeriod } from "@devdigest/shared";
-import { CategoryDonut, StatPanel, statStyles, toPercent } from "@/components/stats";
+import { CategoryDonut, StatPanel, statStyles } from "@/components/stats";
 import { s } from "../../styles";
 import { SeverityOverTime } from "../SeverityOverTime";
 import { TopSkills } from "../TopSkills";
 
 export function StatsPanels({ data, period }: { data: AgentStats; period: StatsPeriod }) {
   const t = useTranslations("agents.stats");
-  const findings = data.findings_by_category.reduce((sum, c) => sum + c.count, 0);
   return (
     <div style={statStyles.panels}>
       <SeverityOverTime buckets={data.severity_buckets} period={period} />
       <StatPanel title={t("byCategory")} icon="Tag">
-        <CategoryDonut
-          data={data.findings_by_category}
-          empty={t("noFindings")}
-          formatValue={(count) => t("countShare", { count, percent: toPercent(count / findings) ?? 0 })}
-        />
+        <CategoryDonut data={data.findings_by_category} empty={t("noFindings")} />
         <div style={s.sub}>
           {t("perRun", { value: data.avg_findings_per_run == null ? "—" : data.avg_findings_per_run.toFixed(1) })}
         </div>

@@ -8,6 +8,7 @@
   },
   "rateWithCounts": "{percent}% ({accepted}/{total})",
   "smallSample": "small sample",
+  "categoryShare": "{count} · {percent}%",
   "basedOn": "based on {count, plural, one {# decided local finding} other {# decided local findings}}",
   "runsWithoutCost": "{count, plural, one {# run without cost} other {# runs without cost}}",
   "sync": {

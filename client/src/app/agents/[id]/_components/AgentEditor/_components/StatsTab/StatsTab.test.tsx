@@ -288,6 +288,21 @@ describe("Agent StatsTab", () => {
     expect(screen.getByText("bug 5 · 42%")).toBeInTheDocument();
   });
 
+  it("AC-35/AC-36: five rows with count and share", async () => {
+    renderTab();
+    await loaded();
+    const panel = screen.getByText("Findings by category").closest("section")!;
+
+    // AC-35: 7 and 5 of 12; AC-36: the three categories without findings are listed too
+    expect(within(panel).getAllByRole("listitem").map((row) => row.textContent)).toEqual([
+      "security 7 · 58%",
+      "bug 5 · 42%",
+      "perf 0 · 0%",
+      "style 0 · 0%",
+      "test 0 · 0%",
+    ]);
+  });
+
   it("AC-30: 12 in the category ring", async () => {
     renderTab();
     await loaded();

@@ -1,5 +1,5 @@
 /** Usage-stats formatting shared by the Skills and Agents Stats tabs and cards. */
-import type { StatsPeriod } from "@devdigest/shared";
+import type { CategoryCount, FindingCategory, StatsPeriod } from "@devdigest/shared";
 
 /** Rate 0..1 → whole percent; null (nothing to divide by) → null. */
 export function toPercent(rate: number | null | undefined): number | null {
@@ -22,7 +22,22 @@ export const CATEGORY_COLOR: Record<string, string> = {
 };
 
 export function categoryColor(category: string): string {
-  return CATEGORY_COLOR[category] ?? "var(--text-muted)";
+  // The stored category is free text: "constructor" must not reach the object's prototype.
+  const color = Object.hasOwn(CATEGORY_COLOR, category) ? CATEGORY_COLOR[category] : undefined;
+  return color ?? "var(--text-muted)";
+}
+
+/** Legend order of the five finding categories (SPEC-10 AC-36). */
+const CATEGORY_ORDER: readonly FindingCategory[] = ["security", "bug", "perf", "style", "test"];
+
+/** Legend rows: the five in order, 0 where nothing was served, then every other stored category as served. */
+export function toCategoryRows(data: CategoryCount[]): CategoryCount[] {
+  const counts = new Map(data.map((d) => [d.category, d.count]));
+  const five = new Set<string>(CATEGORY_ORDER);
+  return [
+    ...CATEGORY_ORDER.map((category) => ({ category, count: counts.get(category) ?? 0 })),
+    ...data.filter((d) => !five.has(d.category)),
+  ];
 }
 
 /** Average latency: "—" unknown, "850 ms" under a second, else "12.4 s". */
