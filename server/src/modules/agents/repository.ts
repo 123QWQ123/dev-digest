@@ -380,7 +380,7 @@ export class AgentsRepository {
   // ---- usage stats ---------------------------------------------------------
 
   /** Run aggregates per agent over the window (done runs; failed counted apart). */
-  async runAggregates(workspaceId: string, windowDays: number, agentId?: string): Promise<AgentRunAggregate[]> {
+  async runAggregates(workspaceId: string, windowDays: number): Promise<AgentRunAggregate[]> {
     const rows = await this.db.execute<{
       agent_id: string;
       runs: number;
@@ -400,7 +400,6 @@ export class AgentsRepository {
         AND r.agent_id IS NOT NULL
         AND r.source = 'local'
         AND r.ran_at >= now() - make_interval(days => ${windowDays})
-        ${agentId ? sql`AND r.agent_id = ${agentId}` : sql``}
       GROUP BY r.agent_id
     `);
     return rows.map((r) => ({
@@ -417,7 +416,6 @@ export class AgentsRepository {
   async findingAggregates(
     workspaceId: string,
     windowDays: number,
-    agentId?: string,
   ): Promise<AgentFindingAggregate[]> {
     const rows = await this.db.execute<{
       agent_id: string;
@@ -437,7 +435,6 @@ export class AgentsRepository {
         AND r.agent_id IS NOT NULL
         AND r.status = 'done'
         AND r.ran_at >= now() - make_interval(days => ${windowDays})
-        ${agentId ? sql`AND r.agent_id = ${agentId}` : sql``}
       GROUP BY r.agent_id, f.severity
     `);
     return rows.map((r) => ({
@@ -447,28 +444,5 @@ export class AgentsRepository {
       accepted: Number(r.accepted),
       dismissed: Number(r.dismissed),
     }));
-  }
-
-  /** The agent's latest done runs (newest first) — the Stats trend line. */
-  async recentRuns(
-    agentId: string,
-    limit: number,
-  ): Promise<{ ranAt: Date; score: number | null; findings: number | null }[]> {
-    return this.db
-      .select({
-        ranAt: t.agentRuns.ranAt,
-        score: t.agentRuns.score,
-        findings: t.agentRuns.findingsCount,
-      })
-      .from(t.agentRuns)
-      .where(
-        and(
-          eq(t.agentRuns.agentId, agentId),
-          eq(t.agentRuns.status, 'done'),
-          eq(t.agentRuns.source, 'local'),
-        ),
-      )
-      .orderBy(desc(t.agentRuns.ranAt))
-      .limit(limit);
   }
 }

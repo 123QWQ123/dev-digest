@@ -79,7 +79,7 @@ flowchart TB
     reviews["reviews<br/>/pulls/:id/review · /reviews · /findings/:id/(accept|dismiss|learn)<br/>/runs/:id/(events|trace)"]
   end
   subgraph Agents["Agents & skills"]
-    agents["agents<br/>/agents · /agents/:id · /agents/:id/skills (GET · PUT ordered set)<br/>/agents/:id/stats"]
+    agents["agents<br/>/agents · /agents/:id · /agents/:id/skills (GET · PUT ordered set)<br/>/agents/performance · /agents/:id/stats(/runs)"]
     skills["skills (M2)<br/>/skills · /skills/:id · /skills/:id/(stats|versions(/:v/restore))<br/>/skills/import/preview"]
     tokens["tokens<br/>POST /tokens/count"]
     conventions["conventions (M2)<br/>/repos/:id/conventions (GET · POST extract · POST skill)<br/>PATCH /conventions/:id"]
@@ -94,6 +94,22 @@ flowchart TB
   end
   HEALTH["/health (liveness) · /health/ready (DB ping → 200/503)"]
 ```
+
+### Usage stats routes (SPEC-10)
+
+`modules/agents/routes.ts` and `modules/skills/routes.ts`; behaviour in
+[`specs/2026-12-24-agent-performance.md`](../specs/2026-12-24-agent-performance.md). `period` is `1`, `7` or `30` days
+(default `30`), counted back from the request. The `stats` on `GET /agents` and `GET /skills` cards stay 30-day, local runs.
+
+| Route | Response |
+|-------|----------|
+| `GET /agents/performance?period=` | `AgentPerf`: summary, one row per agent, `deleted_agents`, cost by agent and model; local and CI runs |
+| `GET /agents/:id/stats?period=` | `AgentStats`: totals, top skills, severity over time, categories; findings are local |
+| `GET /agents/:id/stats/runs?period=&cursor=` | `AgentRunHistoryPage`: counted runs, newest first, 20 per page; `cursor` = last `run_id` |
+| `GET /skills/:id/stats?period=` | `SkillStats`; local runs only (CI runs record no skills) |
+
+Errors: `404` unknown agent / skill or one of another workspace; `422` `validation_error` for another `period` or a
+non-uuid `cursor`.
 
 ### Intent routes (M3)
 

@@ -1,0 +1,27 @@
+# Run: Agent Performance and usage stats
+Plan: docs/plans/2026-12-24-agent-performance.md · Spec: specs/2026-12-24-agent-performance.md
+
+## Run state
+- Commit policy: per group and fix round (never push)
+- Session model: Opus (user's choice at R0)
+- Base: 534b16727aa7aee1c4a266a5c79a33c333b3a47d
+- Run start: e3afa77e581a9dda063a8d6666b68233d10d0118
+- Phase: implement
+- Round: 0 (max 2)
+- Groups: G1 ⏳ · G2 · G3
+- Not part of this run: .claude/launch.json (untracked, never commit)
+
+## Implementation log
+<!-- group implementers append T<n> lines here -->
+- T1 ✅ 2026-12-24 09:24 — files: server/src/vendor/shared/contracts/{knowledge,observability,productionize}.ts, client/src/vendor/shared (synced), server/test/contracts.test.ts, client skill StatsTab.test.tsx (fixtures); verify: agent-check shared → pass, server test test/contracts.test.ts → pass (24), client typecheck → pass
+- T2 ✅ 2026-12-24 09:27 — files: server/src/modules/agents/{domain/stats.ts,constants.ts,helpers.ts}, server/test/agent-stats-domain.test.ts; verify: server test test/agent-stats-domain.test.ts → pass (18)
+- T3 ✅ 2026-12-24 09:28 — files: server/src/modules/agents/repository/stats.repo.ts, server/test/agent-performance.it.test.ts; verify: server test test/agent-performance.it.test.ts → pass (1)
+- T5 ✅ 2026-12-24 09:27 — files: server/src/modules/skills/{routes,service,helpers}.ts, server/test/skills.it.test.ts; verify: server test test/skills.it.test.ts → pass (10)
+- T4 ✅ 2026-12-24 09:29 — files: server/src/modules/agents/{stats-service,compose,routes,service,repository}.ts, server/README.md, server/test/agent-performance.it.test.ts; verify: agent-check server → pass (typecheck, 668 unit, arch), skills.it → pass (10), agent-performance.it → pass (18). T5 was coded before T4's final verify (typecheck needs both)
+- T6 ⚠️ 2026-12-24 09:30 — files: server/scripts/agent-performance-bench.ts; verify: NOT RUN. The plan's verify command (tsx through pnpm) is blocked for the implementer by the agent-guard hook; no other route was tried. Median / maximum: not measured. The script type-checks. To be run by the main session from `server/`: the Verify line of T6 in the plan
+- T6b ⛔ 2026-12-24 09:30 — not decided: depends on the T6 numbers (only if the maximum is over 500 ms); no schema or migration change made
+- G1 final checks 2026-12-24 09:30 — agent-check server → pass (typecheck, 668 unit, arch); agent-performance.it + skills.it → pass (28); shared → in sync; client typecheck → pass
+
+## Follow-ups
+
+## Run summary

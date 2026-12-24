@@ -175,6 +175,13 @@ export type Skill = z.infer<typeof Skill>;
 /** Window every usage stat is computed over. */
 export const STATS_WINDOW_DAYS = 30;
 
+/** Period of the stats views, in days, as it is written in the URL. */
+export const StatsPeriod = z.enum(['1', '7', '30']);
+export type StatsPeriod = z.infer<typeof StatsPeriod>;
+
+export const StatsPeriodQuery = z.object({ period: StatsPeriod.default('30') });
+export type StatsPeriodQuery = z.infer<typeof StatsPeriodQuery>;
+
 export const CategoryCount = z.object({ category: z.string(), count: z.number().int() });
 export type CategoryCount = z.infer<typeof CategoryCount>;
 
@@ -193,6 +200,8 @@ export const SkillStats = z.object({
   runs_with_skill: z.number().int(),
   pull_rate: z.number().nullable(),
   accept_rate: z.number().nullable(),
+  accepted: z.number().int(),
+  dismissed: z.number().int(),
   findings: z.number().int(),
   findings_by_category: z.array(CategoryCount),
 });

@@ -2,16 +2,20 @@ import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import {
+  AgentPerf,
+  AgentRunHistoryPage,
+  AgentRunHistoryQuery,
   AgentStats,
   CiFailOn,
   Provider,
   ReviewStrategy,
   SetAgentSkillsInput,
+  StatsPeriodQuery,
 } from '@devdigest/shared';
 import { getContext } from '../_shared/context.js';
 import { IdParams } from '../_shared/schemas.js';
 import { NotFoundError } from '../../platform/errors.js';
-import { createAgentsService } from './compose.js';
+import { createAgentsService, createAgentStatsService } from './compose.js';
 
 /** `/providers/:id` addresses a provider by name, not a uuid. */
 const ProviderParams = z.object({ id: Provider });
@@ -25,9 +29,12 @@ const VersionParams = z.object({
 /**
  * A2 — agents module (owner A2).
  *   GET    /agents                  → list (workspace-scoped)
+ *   GET    /agents/performance      → all agents compared over `?period=` (SPEC-10)
  *   GET    /agents/:id              → one agent
  *   POST   /agents                  → create
  *   PUT    /agents/:id              → update / toggle enabled (versions config)
+ *   GET    /agents/:id/stats        → one agent's usage over `?period=` (1 | 7 | 30, default 30)
+ *   GET    /agents/:id/stats/runs   → its run history, paged by `cursor`
  *   GET    /agents/:id/versions     → config history (newest first)
  *   GET    /agents/:id/versions/:version → one config snapshot
  *   GET    /agents/:id/skills       → linked skills (ordered, with per-agent enabled)
@@ -65,11 +72,21 @@ const UpdateAgentBody = z.object({
 export default async function agentsRoutes(appBase: FastifyInstance) {
   const app = appBase.withTypeProvider<ZodTypeProvider>();
   const service = createAgentsService(app.container);
+  const statsService = createAgentStatsService(app.container);
 
   app.get('/agents', async (req) => {
     const { workspaceId } = await getContext(app.container, req);
     return service.list(workspaceId);
   });
+
+  app.get(
+    '/agents/performance',
+    { schema: { querystring: StatsPeriodQuery, response: { 200: AgentPerf } } },
+    async (req) => {
+      const { workspaceId } = await getContext(app.container, req);
+      return statsService.performance(workspaceId, req.query.period);
+    },
+  );
 
   app.get('/agents/:id', { schema: { params: IdParams } }, async (req) => {
     const { workspaceId } = await getContext(app.container, req);
@@ -139,12 +156,30 @@ export default async function agentsRoutes(appBase: FastifyInstance) {
 
   app.get(
     '/agents/:id/stats',
-    { schema: { params: IdParams, response: { 200: AgentStats } } },
+    { schema: { params: IdParams, querystring: StatsPeriodQuery, response: { 200: AgentStats } } },
     async (req) => {
       const { workspaceId } = await getContext(app.container, req);
-      const stats = await service.stats(workspaceId, req.params.id);
+      const stats = await statsService.stats(workspaceId, req.params.id, req.query.period);
       if (!stats) throw new NotFoundError('Agent not found');
       return stats;
+    },
+  );
+
+  app.get(
+    '/agents/:id/stats/runs',
+    {
+      schema: {
+        params: IdParams,
+        querystring: AgentRunHistoryQuery,
+        response: { 200: AgentRunHistoryPage },
+      },
+    },
+    async (req) => {
+      const { workspaceId } = await getContext(app.container, req);
+      const { period, cursor } = req.query;
+      const page = await statsService.runHistory(workspaceId, req.params.id, period, cursor);
+      if (!page) throw new NotFoundError('Agent not found');
+      return page;
     },
   );
 

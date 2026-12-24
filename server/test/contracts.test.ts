@@ -18,6 +18,7 @@ import {
   RunTrace,
   Settings,
   SettingsUpdate,
+  StatsPeriodQuery,
   SaveContextFileInput,
   PromptAssembly,
   SpecFile,
@@ -357,5 +358,20 @@ describe('eval contracts (SPEC-06)', () => {
     expect(EvalCaseCreate.safeParse({ ...ok, name: ' ' }).success).toBe(false);
     expect(EvalCaseCreate.safeParse({ ...ok, diff: 'x'.repeat(500_001) }).success).toBe(false);
     expect(EvalCaseCreate.safeParse({ ...ok, start_line: 0 }).success).toBe(false);
+  });
+});
+
+describe('stats period (SPEC-10)', () => {
+  it('AC-3: period is one of 1, 7 or 30 and defaults to 30', () => {
+    // AC-2/AC-3: a request without `period` covers 30 days
+    expect(StatsPeriodQuery.parse({})).toEqual({ period: '30' });
+    // the three periods of the spec pass unchanged
+    for (const period of ['1', '7', '30']) {
+      expect(StatsPeriodQuery.parse({ period })).toEqual({ period });
+    }
+    // AC-3: any other value is rejected, an empty and a repeated parameter (an array) included
+    for (const period of ['2', '', '07', ['7', '30']]) {
+      expect(StatsPeriodQuery.safeParse({ period }).success).toBe(false);
+    }
   });
 });

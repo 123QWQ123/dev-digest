@@ -46,15 +46,15 @@ export class SkillsService {
     return rows.map((r) => ({ ...toSkillDto(r), stats: stats.get(r.id) ?? empty }));
   }
 
-  /** Stats tab: usage over the last STATS_WINDOW_DAYS. undefined → 404. */
-  async stats(workspaceId: string, id: string): Promise<SkillStats | undefined> {
+  /** Stats tab: usage over the last `windowDays`. undefined → 404. */
+  async stats(workspaceId: string, id: string, windowDays: number): Promise<SkillStats | undefined> {
     if (!(await this.repo.getById(workspaceId, id))) return undefined;
     const [usedBy, runs, findings] = await Promise.all([
       this.repo.linkedAgents(id),
-      this.repo.runUsage(workspaceId, STATS_WINDOW_DAYS, id),
-      this.repo.findingUsage(workspaceId, STATS_WINDOW_DAYS, id),
+      this.repo.runUsage(workspaceId, windowDays, id),
+      this.repo.findingUsage(workspaceId, windowDays, id),
     ]);
-    return toSkillStats(id, STATS_WINDOW_DAYS, usedBy, runs[0], findings);
+    return toSkillStats(id, windowDays, usedBy, runs[0], findings);
   }
 
   async get(workspaceId: string, id: string): Promise<Skill | undefined> {

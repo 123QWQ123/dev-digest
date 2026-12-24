@@ -44,6 +44,8 @@ describe("Skill StatsTab", () => {
       runs_with_skill: 5,
       pull_rate: 5 / 7,
       accept_rate: 0.74,
+      accepted: 14,
+      dismissed: 5,
       findings: 12,
       findings_by_category: [
         { category: "test", count: 9 },
@@ -69,6 +71,8 @@ describe("Skill StatsTab", () => {
       runs_with_skill: 0,
       pull_rate: null,
       accept_rate: null,
+      accepted: 0,
+      dismissed: 0,
       findings: 0,
       findings_by_category: [],
     };

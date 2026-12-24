@@ -125,6 +125,8 @@ export function toSkillStats(
     runs_with_skill: runs?.usedRuns ?? 0,
     pull_rate: ratio(runs?.usedRuns ?? 0, runs?.runs ?? 0),
     accept_rate: ratio(f.accepted, f.accepted + f.dismissed),
+    accepted: f.accepted,
+    dismissed: f.dismissed,
     findings: f.findings,
     findings_by_category: f.byCategory,
   };
