@@ -6,7 +6,7 @@ Plan: docs/plans/2026-12-24-agent-performance.md · Spec: specs/2026-12-24-agent
 - Session model: Sonnet 5.6 (rev 3 part; rounds 1–3 ran on Opus by the user's choice)
 - Base: 534b16727aa7aee1c4a266a5c79a33c333b3a47d
 - Run start: e3afa77e581a9dda063a8d6666b68233d10d0118
-- Phase: review, round 6 (check of fix round 5)
+- Phase: paused for SPEC-10 rev 4 (R14, R15): spec-creator → plan revision 4 → implement; browser check (allowed by the user) after it
 - Round 5 start: 0fe1ff4
 - Rev 3 run start: e2532c8 (review scope of rev 3 = e2532c8..HEAD; review rounds continue at 5; fix rounds: max 2)
 - Round: 3 (max 2 + 1 allowed by the user)
@@ -144,10 +144,33 @@ architecture-reviewer: 0 findings. /code-review medium: 5 nits, no correctness b
 | R5-4 | /code-review | minor | client/src/vendor/ui/charts/Donut.tsx:17 | new | the centre font size has no lower bound | fix (user) | closed (fix round 5) |
 | R5-5 | /code-review | minor | …/CostSplit/_components/CostPanel/CostPanel.tsx:7 | new | alias import next to relative ones; refuted: lint forbids `../../../` (`client/eslint.config.mjs:32`) | rejected | closed |
 
+## Review round 6 (check of fix round 5, 0fe1ff4..95bd8f2)
+architecture-reviewer: 0 findings. /code-review medium: 4 items.
+
+| ID | Source | Severity | Location | New? | Finding (short) | Decision | Status |
+|---|---|---|---|---|---|---|---|
+| R6-1 | /code-review | minor | server/src/modules/skills/routes.ts:90 | – | unvalidated `period` gives 500; refuted: the route has `querystring: StatsPeriodQuery` (1 / 7 / 30, else 422, test `skills.it` AC-3) | rejected | closed |
+| R6-2 | /code-review | minor | client/src/components/stats/period.ts:13 | new | an unknown day count would be labelled 30 days; unreachable, the server serves only 1 / 7 / 30 (R6-1) | rejected | closed |
+| R6-3 | /code-review | minor | client/src/vendor/ui/charts/Donut.tsx:74 | new | a centre text of about 17 characters or more spills past the ring | defer (user) | follow-up |
+| R6-4 | /code-review | minor | client/src/lib/hooks/agents.ts:39 | new | the placeholder function is new on every render | defer (user) | follow-up |
+
+## Plan verification 2 (95bd8f2)
+AC: 29 met, 0 not met; AC-1, 3, 4, 15, 18 "cannot verify" only because the verifier runs no Docker tests — the main session ran agent-performance.it + skills.it at 95bd8f2: 29 passed, so 34/34. server unit 681, client 573, shared in sync.
+
+| ID | Source | Severity | Location | New? | Finding (short) | Decision | Status |
+|---|---|---|---|---|---|---|---|
+| R7-1 | plan-verifier (S35) | minor | skill StatsTab.tsx:86 | new | the agent icons of the skill tab are not hidden from screen readers (spec, Accessibility rev 3) | fix | closed (fix round 7); re-checked with the rev 4 verification |
+| R7-2 | plan-verifier (R14–R17) | spec | skill and agent tabs | – | video details in neither spec nor code: share in the skill tab category legend, zero-count categories, explanation line under "Most-used skills", caption under "Used by" | spec (user): add R14 + R15 as SPEC-10 rev 4; R16, R17 cut | open |
+
+Not an issue: T8.F / T10.F / T17.F (files listed as "edit" that needed no change), S3 (AC-14 forbids the link of "Deleted agents"; the skill tab has no run list by spec), R1–R13 (cut by the spec).
+
 ## Follow-ups
 - R2-1 pre-existing: deleting the open agent leaves its page with an error; it should go to another agent or the list
 - R1-4 minor: the bench's `.env` guard depends on import order (deferred by the user)
 - R1-7 pre-existing: the app shell is not usable at 320 px (fixed sidebar)
+
+- R6-3 minor: the ring centre text is not cut when longer than about 16 characters (deferred by the user)
+- R6-4 minor: the stats placeholder function is rebuilt on every render (deferred by the user)
 
 ## Run summary
 
@@ -171,3 +194,6 @@ R5-1, written before the fix:
 - F4 (R5-4) ✅ 2026-12-24 — files: client vendor/ui/charts/Donut.tsx(+test); red before fix: 4 cases (`expected '7px' to be '8px'`, `'3px'`, `''`); current sizes unchanged; verify: client test Donut.test → pass (10)
 - Changed expectation: none. One fixture of AC-34 (page, 1 day) now carries `period_days: 1`, as the server does; it had kept the 30 of the default fixture.
 - Final checks 2026-12-24 — agent-check server → pass (typecheck, 681 unit, arch), client → pass (typecheck, lint, 573 tests, arch), agent-performance.it + skills.it → pass (29), shared in sync; not checked in a browser
+
+## Implementation log — fix round 7
+- F1 (R7-1) ✅ 2026-12-24 13:00 — files: client skill StatsTab.tsx (the row icon of "Agents using this skill": `aria-hidden="true"`, `data-testid="agent-icon"`, as AgentIcon on the page), StatsTab.test.tsx; red before fix: "R7-1: the agent icons of Agents using this skill are hidden from screen readers" (`expect(icon).toHaveAttribute("aria-hidden", "true")`, received null); verify: client test related → pass (15), agent-check client → pass (typecheck, lint, 574 tests, arch); no visual change; not checked in a browser or with a screen reader

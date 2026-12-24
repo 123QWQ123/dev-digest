@@ -130,6 +130,19 @@ describe("Skill StatsTab", () => {
     expect(screen.queryByRole("button", { name: "Sync CI" })).not.toBeInTheDocument();
   });
 
+  it("R7-1: the agent icons of Agents using this skill are hidden from screen readers", async () => {
+    renderTab();
+    await screen.findByText("Findings (30d)");
+    // one row per agent; the icon has no role or name, so it is found by test id in the agent's own row
+    const names = ["Test Quality Reviewer", "Security Reviewer"].map((name) => screen.getByText(name));
+    const icons = names.map((name) => within(name.parentElement!).getByTestId("agent-icon"));
+
+    // R7-1: decorative, the name beside it says who it is, switched-off links included
+    icons.forEach((icon) => expect(icon).toHaveAttribute("aria-hidden", "true"));
+    // R7-1: only the icon is hidden, the agent's name is still read
+    names.forEach((name) => expect(name.closest('[aria-hidden="true"]')).toBeNull());
+  });
+
   it("AC-30: 12 in the category ring", async () => {
     renderTab();
     await screen.findByText("Findings (30d)");

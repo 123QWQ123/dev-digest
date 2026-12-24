@@ -83,7 +83,7 @@ function SkillUsage({ data, period }: { data: SkillStats; period: StatsPeriod })
           ) : (
             data.used_by.map((a) => (
               <div key={a.id} style={s.agentRow(a.enabled)}>
-                <Icon.Cpu size={14} style={{ color: "var(--accent)" }} />
+                <Icon.Cpu size={14} style={{ color: "var(--accent)" }} aria-hidden="true" data-testid="agent-icon" />
                 <span style={s.agentName}>{a.name}</span>
                 {!a.enabled && <span style={s.off}>{t("linkOff")}</span>}
                 <Link href={`/agents/${a.id}?tab=stats&period=${period}`} style={s.open}>
