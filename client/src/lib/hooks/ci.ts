@@ -62,7 +62,7 @@ export function useCiZip(agentId: string) {
   });
 }
 
-/** Pulls finished runs from GitHub; refreshes the runs lists and installations (latest verdict). */
+/** Pulls finished runs from GitHub; refreshes the runs lists, installations (latest verdict) and stats. */
 export function useCiRefresh() {
   const qc = useQueryClient();
   return useMutation({
@@ -70,6 +70,8 @@ export function useCiRefresh() {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: queryKeys.ciRuns() });
       void qc.invalidateQueries({ queryKey: ["ci-installations"] });
+      void qc.invalidateQueries({ queryKey: queryKeys.agentStatsAll() });
+      void qc.invalidateQueries({ queryKey: queryKeys.agentPerfAll() });
     },
   });
 }

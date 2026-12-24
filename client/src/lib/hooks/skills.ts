@@ -12,9 +12,10 @@ import type {
   SkillImportPreview,
   SkillStats,
   SkillVersion,
+  StatsPeriod,
   UpdateSkillInput,
 } from "@devdigest/shared";
-import { queryKeys } from "./keys";
+import { previousPeriodOf, queryKeys } from "./keys";
 
 export function useSkills() {
   return useQuery({ queryKey: queryKeys.skills(), queryFn: () => api.get<Skill[]>("/skills") });
@@ -36,12 +37,13 @@ export function useSkillVersions(id: string | null | undefined) {
   });
 }
 
-/** Stats tab: 30-day pull rate, accept rate and findings of runs that used the skill. */
-export function useSkillStats(id: string | null | undefined) {
+/** Stats tab: pull rate, accept rate and findings of the period's runs that used the skill. */
+export function useSkillStats(id: string | null | undefined, period: StatsPeriod) {
   return useQuery({
-    queryKey: queryKeys.skillStats(id),
-    queryFn: () => api.get<SkillStats>(`/skills/${id}/stats`),
+    queryKey: queryKeys.skillStats(id, period),
+    queryFn: () => api.get<SkillStats>(`/skills/${id}/stats?period=${period}`),
     enabled: !!id,
+    placeholderData: previousPeriodOf<SkillStats>(id),
   });
 }
 

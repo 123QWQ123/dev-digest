@@ -140,6 +140,6 @@
     "open": "Open",
     "byCategory": "Findings by category",
     "noFindings": "No findings from runs that used this skill yet.",
-    "footnote": "Last {days} days, completed runs only. A finding counts for every skill that was in its run's prompt — the model does not tag findings per skill."
+    "footnote": "Completed runs of the {days, plural, =1 {last 24 hours} other {last # days}}. CI runs are not counted, because they do not record skills. A finding counts for every skill that was in its run's prompt — the model does not tag findings per skill."
   }
 }

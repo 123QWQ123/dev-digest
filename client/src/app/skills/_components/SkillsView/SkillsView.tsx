@@ -38,7 +38,10 @@ export function SkillsView({ selectedId }: { selectedId?: string }) {
   const tab = DETAIL_TAB_KEYS.includes(tabParam) ? tabParam : "config";
   const open = (id: string, nextTab = tab) => {
     setCreating(false);
-    router.push(`/skills/${id}?tab=${nextTab}`);
+    const sp = new URLSearchParams({ tab: nextTab });
+    const period = search.get("period");
+    if (period) sp.set("period", period);
+    router.push(`/skills/${id}?${sp.toString()}`);
   };
 
   const submitCreate = (v: SkillFormValues) =>

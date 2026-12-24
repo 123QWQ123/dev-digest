@@ -30,6 +30,14 @@ export default function AgentEditorPage() {
     router.replace(`/agents/${id}?${sp.toString()}`);
   };
 
+  // Another agent from the list opens on the same tab and stats period.
+  const openAgent = (agentId: string) => {
+    const sp = new URLSearchParams({ tab });
+    const period = search.get("period");
+    if (period) sp.set("period", period);
+    router.push(`/agents/${agentId}?${sp.toString()}`);
+  };
+
   const crumb = [
     { label: "Skills Lab" },
     { label: "Agents", href: "/agents" },
@@ -85,7 +93,7 @@ export default function AgentEditorPage() {
                 ag={a}
                 skillCount={a.skill_count}
                 active={a.id === id}
-                onClick={() => router.push(`/agents/${a.id}?tab=${tab}`)}
+                onClick={() => openAgent(a.id)}
                 onToggle={(enabled) => update.mutate({ id: a.id, patch: { enabled } })}
               />
             ))}

@@ -8,6 +8,8 @@ import { loadConfig } from '../src/platform/config.js';
 import { seed } from '../src/db/seed.js';
 import * as t from '../src/db/schema.js';
 import { MockGitClient, MockGitHubClient, MockLLMProvider } from '../src/adapters/mocks.js';
+import { SkillsRepository } from '../src/modules/skills/repository.js';
+import { SkillsService } from '../src/modules/skills/service.js';
 import type { Review } from '@devdigest/shared';
 
 const hasDocker = await dockerAvailable();
@@ -414,6 +416,9 @@ d('M2 skills (Testcontainers pg)', () => {
       runs_with_skill: 1,
       pull_rate: 1,
       accept_rate: 0.5,
+      // AC-6: the fraction the small-sample label needs
+      accepted: 1,
+      dismissed: 1,
       findings: 3,
       used_by: [{ id: agent.id, name: 'Skilled', enabled: true }],
     });
@@ -448,6 +453,106 @@ d('M2 skills (Testcontainers pg)', () => {
       runs: 1,
       accept_rate: 0.5,
     });
+    await app.close();
+  });
+
+  /** A skill linked to its own agent, with no runs yet. */
+  async function linkedSkill(app: Awaited<ReturnType<typeof makeApp>>, name: string) {
+    const skill = (await app.inject({ method: 'POST', url: '/skills', payload: body(name) })).json();
+    const [agent] = await pg.handle.db
+      .insert(t.agents)
+      .values({ workspaceId, name: `${name}-agent`, provider: 'openai', model: 'm', systemPrompt: 'p' })
+      .returning();
+    await pg.handle.db.insert(t.agentSkills).values({ agentId: agent!.id, skillId: skill.id, order: 0 });
+    return { skillId: skill.id as string, agentId: agent!.id };
+  }
+
+  const DAY = 24 * 60 * 60 * 1000;
+
+  async function addRun(agentId: string, ageMs: number, source: 'local' | 'ci' = 'local') {
+    const [run] = await pg.handle.db
+      .insert(t.agentRuns)
+      .values({ workspaceId, agentId, status: 'done', source, ranAt: new Date(Date.now() - ageMs) })
+      .returning();
+    return run!.id;
+  }
+
+  /** The run rendered the skill and its review holds one finding. */
+  async function addFinding(runId: string, skillId: string) {
+    const [pr] = await pg.handle.db.select().from(t.pullRequests).limit(1);
+    const [review] = await pg.handle.db
+      .insert(t.reviews)
+      .values({ workspaceId, prId: pr!.id, runId, kind: 'review' })
+      .returning();
+    await pg.handle.db.insert(t.findings).values({
+      reviewId: review!.id,
+      file: 'src/a.ts',
+      startLine: 1,
+      endLine: 1,
+      severity: 'WARNING',
+      category: 'bug',
+      title: 'title',
+      rationale: 'why',
+      confidence: 0.9,
+    });
+    await pg.handle.db.insert(t.runSkills).values({ runId, skillId, skillVersion: 1 });
+  }
+
+  it('AC-1: a run 2 days old counts for 7 days and not for 1, an older one only for 30', async () => {
+    const app = await makeApp();
+    const { skillId, agentId } = await linkedSkill(app, 'period-skill');
+    await addRun(agentId, 2 * DAY);
+    await addRun(agentId, 10 * DAY);
+    const stats = async (query: string) =>
+      (await app.inject({ method: 'GET', url: `/skills/${skillId}/stats${query}` })).json();
+
+    // the last 24 hours hold neither run
+    expect(await stats('?period=1')).toMatchObject({ window_days: 1, agent_runs: 0 });
+    // 2 days old is inside 7 days, 10 days old is not
+    expect(await stats('?period=7')).toMatchObject({ window_days: 7, agent_runs: 1 });
+    // both are inside 30 days
+    expect(await stats('?period=30')).toMatchObject({ window_days: 30, agent_runs: 2 });
+    // without `period` the endpoint keeps 30 days
+    expect(await stats('')).toMatchObject({ window_days: 30, agent_runs: 2 });
+    await app.close();
+  });
+
+  it('AC-3: period=2, empty and repeated are rejected with 422 validation_error', async () => {
+    const app = await makeApp();
+    const { skillId } = await linkedSkill(app, 'bad-period-skill');
+    for (const query of ['period=2', 'period=', 'period=7&period=30']) {
+      const res = await app.inject({ method: 'GET', url: `/skills/${skillId}/stats?${query}` });
+      // AC-3: only 1, 7 or 30
+      expect(res.statusCode).toBe(422);
+      // the code the client can rely on
+      expect(res.json().error.code).toBe('validation_error');
+    }
+    await app.close();
+  });
+
+  it('CI runs stay out of skill stats', async () => {
+    const app = await makeApp();
+    const { skillId, agentId } = await linkedSkill(app, 'ci-skill');
+    await addRun(agentId, 60_000);
+    await addRun(agentId, 60_000, 'ci');
+    const res = await app.inject({ method: 'GET', url: `/skills/${skillId}/stats` });
+    // a CI run records no skills, so it is not in the denominator
+    expect(res.json()).toMatchObject({ agent_runs: 1 });
+    await app.close();
+  });
+
+  it('R5-3: runs and findings are counted from period_start, not from the database clock', async () => {
+    const app = await makeApp();
+    const { skillId, agentId } = await linkedSkill(app, 'clock-skill');
+    await addFinding(await addRun(agentId, 2 * DAY), skillId);
+    await addFinding(await addRun(agentId, 5 * DAY), skillId);
+    // An app clock 3 days ahead of the database one: its 7-day period starts 4 days ago.
+    const service = new SkillsService(new SkillsRepository(pg.handle.db), () => new Date(Date.now() + 3 * DAY));
+
+    const stats = await service.stats(workspaceId, skillId, 7);
+
+    // the run of 5 days ago is before the start the range names, so neither it nor its finding counts
+    expect(stats).toMatchObject({ agent_runs: 1, runs_with_skill: 1, findings: 1 });
     await app.close();
   });
 });

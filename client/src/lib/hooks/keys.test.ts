@@ -49,6 +49,26 @@ describe("queryKeys", () => {
     expect(queryKeys.providerModels("anthropic").slice(0, prefix.length)).toEqual([...prefix]);
   });
 
+  it("AC-1: stats keys carry the period and their prefixes match every period", () => {
+    // AC-1: one cache entry per period, so switching the period never shows another period's numbers
+    expect(queryKeys.agentStats("a1", "7")).toEqual(["agent-stats", "a1", "7"]);
+    // AC-1: the history sits under the same entry, so it is per period too
+    expect(queryKeys.agentStatsRuns("a1", "7")).toEqual(["agent-stats", "a1", "7", "runs"]);
+    // AC-1: the page has its own entry per period
+    expect(queryKeys.agentPerf("1")).toEqual(["agent-perf", "1"]);
+    // AC-1: the skill tab too
+    expect(queryKeys.skillStats("s1", "30")).toEqual(["skill-stats", "s1", "30"]);
+    for (const [all, one] of [
+      [queryKeys.agentStatsAll(), queryKeys.agentStats("a1", "1")],
+      [queryKeys.agentStatsAll(), queryKeys.agentStatsRuns("a1", "30")],
+      [queryKeys.agentPerfAll(), queryKeys.agentPerf("7")],
+      [queryKeys.skillStatsAll(), queryKeys.skillStats("s1", "7")],
+    ] as const) {
+      // an invalidation by prefix must reach the entry of any period
+      expect(one.slice(0, all.length)).toEqual([...all]);
+    }
+  });
+
   it("pins the eval keys; the prefixes match every agent's entry", () => {
     expect(queryKeys.evalCases("a1")).toEqual(["eval-cases", "a1"]);
     expect(queryKeys.evalRuns("a1")).toEqual(["eval-runs", "a1"]);

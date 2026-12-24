@@ -16,6 +16,7 @@ import {
   toSkillStats,
   toSkillVersionDto,
 } from './helpers.js';
+import { daysBefore } from '../_shared/domain/period.js';
 import { previewSkillImport, SkillImportError } from './domain/import.js';
 
 /** Input of `createExtracted` (the Conventions Extractor's skill). */
@@ -33,28 +34,34 @@ export interface ExtractedSkillInput {
  * anything. Returns `undefined` for "not in this workspace" (route → 404).
  */
 export class SkillsService {
-  constructor(private repo: SkillsRepository) {}
+  constructor(
+    private repo: SkillsRepository,
+    private now: () => Date = () => new Date(),
+  ) {}
 
   async list(workspaceId: string): Promise<Skill[]> {
+    const from = daysBefore(this.now(), STATS_WINDOW_DAYS);
     const [rows, runs, findings] = await Promise.all([
       this.repo.list(workspaceId),
-      this.repo.runUsage(workspaceId, STATS_WINDOW_DAYS),
-      this.repo.findingUsage(workspaceId, STATS_WINDOW_DAYS),
+      this.repo.runUsage(workspaceId, from),
+      this.repo.findingUsage(workspaceId, from),
     ]);
     const stats = cardStats(runs, findings);
     const empty = { pull_rate: null, accept_rate: null };
     return rows.map((r) => ({ ...toSkillDto(r), stats: stats.get(r.id) ?? empty }));
   }
 
-  /** Stats tab: usage over the last STATS_WINDOW_DAYS. undefined → 404. */
-  async stats(workspaceId: string, id: string): Promise<SkillStats | undefined> {
+  /** Stats tab: usage over the last `windowDays`. undefined → 404. */
+  async stats(workspaceId: string, id: string, windowDays: number): Promise<SkillStats | undefined> {
     if (!(await this.repo.getById(workspaceId, id))) return undefined;
+    // One instant for the answer and for both counts: the range names exactly what is counted.
+    const periodStart = daysBefore(this.now(), windowDays);
     const [usedBy, runs, findings] = await Promise.all([
       this.repo.linkedAgents(id),
-      this.repo.runUsage(workspaceId, STATS_WINDOW_DAYS, id),
-      this.repo.findingUsage(workspaceId, STATS_WINDOW_DAYS, id),
+      this.repo.runUsage(workspaceId, periodStart, id),
+      this.repo.findingUsage(workspaceId, periodStart, id),
     ]);
-    return toSkillStats(id, STATS_WINDOW_DAYS, usedBy, runs[0], findings);
+    return toSkillStats(id, windowDays, periodStart, usedBy, runs[0], findings);
   }
 
   async get(workspaceId: string, id: string): Promise<Skill | undefined> {

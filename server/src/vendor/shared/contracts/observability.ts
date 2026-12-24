@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { Severity } from './findings.js';
 import { FindingRecord } from './review-api.js';
+import { CategoryCount, StatsPeriodQuery } from './knowledge.js';
 
 /**
  * A5 — Observability / Multi-agent contracts (L07).
@@ -113,8 +114,58 @@ export const AgentStats = z.object({
   }),
   /** recent runs for a small trend chart (oldest→newest). */
   trend: z.array(StatPoint),
+  period_days: z.number().int(),
+  /** ISO start of the period the numbers cover. */
+  period_start: z.string(),
+  /** Counted runs whose cost is unknown; the cost figures leave them out. */
+  runs_without_cost: z.number().int(),
+  /** At most 5; `share` is 0..1 of the agent's local counted runs. */
+  top_skills: z.array(
+    z.object({ skill_id: z.string(), name: z.string(), runs: z.number().int(), share: z.number() }),
+  ),
+  /** Equal intervals counted back from now, oldest → newest. */
+  severity_buckets: z.array(
+    z.object({
+      from: z.string(),
+      to: z.string(),
+      CRITICAL: z.number().int(),
+      WARNING: z.number().int(),
+      SUGGESTION: z.number().int(),
+    }),
+  ),
+  /** Local findings, high → low. */
+  findings_by_category: z.array(CategoryCount),
 });
 export type AgentStats = z.infer<typeof AgentStats>;
+
+// ---------------------------------------------------------------------------
+// Run history of one agent (GET /agents/:id/stats/runs)
+// ---------------------------------------------------------------------------
+
+export const AgentRunHistoryQuery = StatsPeriodQuery.extend({
+  /** Id of the last run of the previous page. */
+  cursor: z.string().uuid().optional(),
+});
+export type AgentRunHistoryQuery = z.infer<typeof AgentRunHistoryQuery>;
+
+export const AgentRunHistoryItem = z.object({
+  run_id: z.string(),
+  ran_at: z.string(),
+  source: z.enum(['local', 'ci']),
+  pr_id: z.string().nullable(),
+  pr_number: z.number().int().nullable(),
+  tokens: z.number().int().nullable(),
+  cost_usd: z.number().nullable(),
+  findings: z.number().int().nullable(),
+  github_url: z.string().nullable(),
+});
+export type AgentRunHistoryItem = z.infer<typeof AgentRunHistoryItem>;
+
+export const AgentRunHistoryPage = z.object({
+  items: z.array(AgentRunHistoryItem),
+  next_cursor: z.string().nullable(),
+});
+export type AgentRunHistoryPage = z.infer<typeof AgentRunHistoryPage>;
 
 // ---------------------------------------------------------------------------
 // Cross-session memory curator

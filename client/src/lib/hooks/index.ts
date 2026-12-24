@@ -3,7 +3,7 @@
    this entry lists names explicitly (no `export *`) so it can't silently grow. */
 export { useSettings, useUpdateSettings, useTestConnection, useSecretsStatus, useRepos, useAddRepo, useRefreshRepo, useDeleteRepo, usePulls, usePullDetail } from "./core";
 export { useContextFiles, useContextFile, useContextAttachments, useSetContextAttachments, useContextSyncState, useReindexContext, useContextResync } from "./context";
-export { useAgents, useAgent, useCreateAgent, useUpdateAgent, useDeleteAgent, useProviderModels, useAgentStats } from "./agents";
+export { useAgents, useAgent, useCreateAgent, useUpdateAgent, useDeleteAgent, useProviderModels, useAgentStats, useAgentRunHistory, useAgentPerformance } from "./agents";
 export type { CreateAgentInput, UpdateAgentInput } from "./agents";
 export { usePrActiveRuns, usePrRuns, usePrReviews, useDeleteRun, useCancelRun, useDeleteReview, usePrComments, useCreatePrComment, useFindingAction, useLearnFinding, useRunEvents, useRunStateInvalidation } from "./reviews";
 export type { ActiveRun, CreateCommentInput } from "./reviews";
