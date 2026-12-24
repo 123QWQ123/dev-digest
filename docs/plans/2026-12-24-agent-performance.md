@@ -1,15 +1,22 @@
 # Development Plan: Agent Performance and usage stats
 
-- Status: IN PROGRESS        <!-- DRAFT → APPROVED (by user) → IN PROGRESS → DONE / BLOCKED --> <!-- rev 3 approved by the user 2026-12-24; rev 2 (T1–T12) is DONE -->
-- Revision: 3         <!-- rev 2: user answers recorded; AC-27 and the sidebar highlight added to T1–T4, T9 · rev 3: T13–T17 added for AC-28 – AC-34 of spec rev 3; T1–T12 unchanged and done -->
+- Status: IN PROGRESS        <!-- DRAFT → APPROVED (by user) → IN PROGRESS → DONE / BLOCKED --> <!-- rev 4 (T18) approved by the user 2026-12-24; T1–T17 are DONE -->
+- Revision: 4         <!-- rev 2: user answers recorded; AC-27 and the sidebar highlight added to T1–T4, T9 · rev 3: T13–T17 added for AC-28 – AC-34 of spec rev 3; T1–T12 unchanged and done · rev 4: T18 added for AC-35, AC-36 of spec rev 4; T1–T17 unchanged and done -->
 - Date: 2026-12-24
 - Modules: server | client (+ shared contracts)
-- Spec: `specs/2026-12-24-agent-performance.md` (SPEC-10 rev 3, Status approved)
+- Spec: `specs/2026-12-24-agent-performance.md` (SPEC-10 rev 4, Status approved)
 - Source assignment (for plan-verifier): `~/Projects/dev-digest-ai-marketplace/.git/info/l08/bonus.txt` + `bonus-design/`. Where they differ from the spec, the spec wins.
 - Branch / delivery: `feat/agent-performance`, one PR to `main`, no stacked PRs. The changes in `specs/` belong to this PR; `.claude/launch.json` does not.
-- Execution mode: T1–T12 multi-agent (chosen by the user, 2026-12-24, done) · T13–T17 single-agent (chosen by the user, 2026-12-24)
+- Execution mode: T1–T12 multi-agent (chosen by the user, 2026-12-24, done) · T13–T17 single-agent (chosen by the user, 2026-12-24, done) · T18 single-agent (chosen by the user, 2026-12-24)
 
 ## 0. Execution mode
+
+### Revision 4 (T18)
+- Recommended: single-agent. One small task in one package; there is nothing to split.
+- Single-agent pass: T18 in one implementer run (writes the tests) → /code-review (scope from a66f7e4) → fix round if needed → plan-verifier (AC-35, AC-36, the ACs that touch the same ring: AC-17, AC-30, and the open re-check of R7-1) → browser check by the main session.
+- architecture-reviewer may be skipped: one package, no new import direction; `arch:check` is part of the Verify line.
+- Multi-agent grouping: not useful, G6 = T18 would be the only group.
+- T1–T17 are done and committed: `/run-plan --resume` runs only T18.
 
 ### Revision 3 (T13–T17)
 - Recommended: single-agent. Five small tasks in one chain; only T13 touches the server, and T14–T17 edit the same view files (`AgentPerformanceView.tsx`, `SummaryCards.tsx`, the three view tests), so nothing can run in parallel.
@@ -36,6 +43,9 @@ local-only numbers as before.
 Revision 3 adds the details of the video and design: the range next to the period choice, totals in the rings, the accept rate
 ring and caption, coloured agent icons and 24-hour time. Done = AC-28 – AC-34 are met too, and AC-1 – AC-27 still are.
 
+Revision 4 completes the legend of "Findings by category" on both Stats tabs: count and share, and always all five categories.
+Done = AC-35 and AC-36 are met too, and AC-1 – AC-34 still are.
+
 ## 1a. Traceability (AC → task → test → commit)
 Test files: **S-dom** `server/test/agent-stats-domain.test.ts` · **S-it** `server/test/agent-performance.it.test.ts` ·
 **Sk-it** `server/test/skills.it.test.ts` · **C-blocks** `client/src/components/stats/*.test.tsx` ·
@@ -45,6 +55,8 @@ Test files: **S-dom** `server/test/agent-stats-domain.test.ts` · **S-it** `serv
 Added in rev 3: **S-skill** `server/test/skills-stats.test.ts` (new) · **C-help** `client/src/components/stats/helpers.test.ts` ·
 **C-donut** `client/src/vendor/ui/charts/Donut.test.tsx` (new) · **C-ring** `client/src/vendor/ui/primitives/CircularScore.test.tsx` (new) ·
 **C-phelp** `client/src/app/agent-performance/_components/AgentPerformanceView/helpers.test.ts`
+
+Added in rev 4: **C-cat** `client/src/components/stats/CategoryDonut.test.tsx` (new)
 
 | AC-ID | Tasks | Test(s) that verify it | Commit |
 |---|---|---|---|
@@ -82,6 +94,8 @@ Added in rev 3: **S-skill** `server/test/skills-stats.test.ts` (new) · **C-help
 | AC-32 | T16 | C-blocks (`AcceptRateTile.test.tsx`) "AC-32: caption for 0, 1 and 6 decided"; C-page, C-agent, C-skill one case each | |
 | AC-33 | T13, T17 | S-dom "AC-33: id of the most active agent"; C-phelp "AC-33: colour by ring position, repeats after 7, none for an all-zero split"; C-page "AC-33: icon colours equal the ring parts; neutral without a part; no icon for Deleted agents" | |
 | AC-34 | T14 | C-help "AC-34: 00:00, 14:20 and 23:59 in clock, day and time, full time"; C-page (runs line for 1 day, tooltip); C-agent (severity intervals for 1 day, history time, names of View trace and Open in GitHub) | |
+| AC-35 | T18 | C-cat "AC-35: security 1 · 50%, bug 1 · 50%"; C-agent, C-skill "AC-35/AC-36: five rows with count and share" | |
+| AC-36 | T18 | C-cat "AC-36: five rows in the order security, bug, perf, style, test, whatever order is served; 0 · 0% without findings"; C-agent, C-skill as above | |
 
 Edge cases:
 
@@ -118,13 +132,26 @@ Edge cases added in spec rev 3:
 | More than 7 agents: colours repeat; "Deleted agents" has no icon | T17 C-phelp, C-page |
 | Accessibility: range, totals, caption read once; icons, ring drawings and the number in the accept rate ring hidden | T14 – T17 (each hides its drawing; C-donut, C-blocks, C-page check `aria-hidden`) |
 
+Edge cases added in spec rev 4:
+
+| Edge case | Task → test |
+|---|---|
+| No findings at all: the current text of each tab, no ring, no zero rows | T18 C-cat; existing empty cases of C-agent and C-skill stay green |
+| Rounding: shares are not adjusted to 100%; under 0.5% shows "1 · 0%" | T18 C-cat (1 / 1 / 1 → three times 33%; 1 of 201 → "1 · 0%") |
+| A category with 0 has a row but no part in the ring | T18 C-cat (real `Donut`: only parts with findings draw a sector path) |
+| One category with all findings: one full ring, "100%" | T18 C-cat |
+| Stored category outside the five: row after the five, counts add up to the centre | T18 C-cat (also with the name "constructor": neutral colour) |
+| Accessibility: every row, also with 0, is text; the ring stays hidden | T18 C-cat |
+
 ## 2. Scope
 - In scope: `GET /agents/performance`, period and new fields on agent and skill stats, a paged run history endpoint, the page, both Stats tabs, Sync CI there, a measuring script.
 - In scope of rev 3: AC-28 – AC-34 on the three views, and two additive contract fields.
+- In scope of rev 4: AC-35, AC-36 in the category legend of both Stats tabs. Client only.
 - Out of scope: everything in the spec's Non-goals; the PR page; the CI Runs page UI; MCP server (it reads `GET /agents`, not the stats routes); e2e flows.
 - Out of scope of rev 3: the run trace drawer and its times; icons on agent cards, in the editor header and on the skill tab; documentation (doc-writer runs after plan-verifier, by the user's decision in the run file).
+- Out of scope of rev 4: server, contracts, SQL, `Donut`, the cost rings, the deferred follow-ups R6-3 and R6-4.
 - Added by the user outside the spec (2026-12-24): the sidebar highlight of CI Runs and Eval Dashboard (T9).
-- No new dependency. No migration unless T6 misses its target (T6b). Rev 3: no dependency, no migration, no SQL change.
+- No new dependency. No migration unless T6 misses its target (T6b). Rev 3: no dependency, no migration, no SQL change. Rev 4: the same.
 - **Never touch the dev database**: no `db:migrate`, `db:seed`, scripts or SQL against `DATABASE_URL`. Tests and the measuring script start their own testcontainer.
 
 ## 3. Context read
@@ -174,6 +201,20 @@ Read for rev 3 (code at 7794cb3):
 | `client/src/components/run-cost/helpers.ts:9` | `formatCost`: 4, 3 or 2 decimals by size; the total cost card uses it |
 | `client/src/components/evals/MetricCards/MetricCards.tsx` | `StatTile` is also used by evals: do not change its markup |
 
+Read for rev 4 (code at a66f7e4):
+
+| Source | Key constraint / fact |
+|---|---|
+| `client/src/components/stats/CategoryDonut.tsx:10,17,24` | Used only by the two Stats tabs. The empty text depends on `data.length === 0`; the centre is the sum of the counts |
+| agent `…/StatsPanels/StatsPanels.tsx:12,20`, `client/messages/en/agents.json:135` | The agent tab passes "{count} · {percent}%" and adds up the findings itself |
+| skill `StatsTab.tsx:97` | The skill tab passes no format, so it shows the count only |
+| `client/src/components/stats/helpers.ts:16-26` | `categoryColor` reads a plain object with a category from data: "constructor" would give a function, not a colour |
+| `server/src/vendor/shared/contracts/findings.ts:14`, `server/src/db/schema/reviews.ts:40` | Five categories in the enum (in another order than the legend); the stored column is free text |
+| `server/src/modules/agents/domain/stats.ts:414`, `server/src/modules/skills/helpers.ts:133` | Two modules build `findings_by_category`, each high to low, only categories with findings |
+| `client/node_modules/recharts/es6/shape/Sector.js:179`, `polar/Pie.js:483-520` | A value of 0 gets equal start and end angles and draws nothing, so `Donut` needs no change |
+| `client/src/vendor/ui/charts/Donut.test.tsx:43-53` | The real `Donut` renders its sectors in jsdom, so C-cat needs no stub |
+| `client/src/lib/hooks/{agents,skills}.ts` (R5-1), `server/src/modules/_shared/domain/period.ts` (R5-2, R5-3) | Later than the rev 3 text of this plan: old numbers stay while a new period loads. The legend uses only `data`, so nothing changes for it |
+
 ## 4. Affected modules & contracts
 Edit `server/src/vendor/shared` only, then `./scripts/check-shared.sh --fix`. All additions; nothing removed or renamed.
 
@@ -216,6 +257,8 @@ period_start: z.string()                          // ISO, start of the period th
 most_active_agent_id: z.string().nullable()       // null together with most_active_agent (AC-33)
 ```
 
+Rev 4 (T18): no contract change. `findings_by_category` keeps its meaning: categories with findings, high to low.
+
 - Routes: `GET /agents/performance?period=` → `AgentPerf` · `GET /agents/:id/stats?period=` → `AgentStats` ·
   `GET /agents/:id/stats/runs?period=&cursor=` → `AgentRunHistoryPage` · `GET /skills/:id/stats?period=` → `SkillStats`.
   Unknown agent / skill or one of another workspace → 404.
@@ -243,6 +286,14 @@ Fixed decisions of rev 3:
 15. **One accept rate tile** (`AcceptRateTile`: rate, ring, caption) for the three views. The table rows of the page keep the plain `AcceptRate` without ring and caption: the spec names the card.
 16. **Icon colour**: agent id → colour of its part in `cost_by_agent`, same function as the ring. A split with only zeros has no ring, so no agent has a colour. An agent with a known cost of 0 next to others that cost money has a part in the legend and takes its colour. Neutral = `var(--text-secondary)`, because `--text-muted` is the 7th ring colour.
 17. **Texts**: "based on …" and the range are ICU messages in `client/messages/en/stats.json`.
+
+Fix rounds 5 changed decisions 6 (R5-1: old numbers stay while a new period loads) and 11 (R5-2, R5-3: shared period code, one clock) by the user's choice; the run file has the details and the code is the reference.
+
+Fixed decisions of rev 4:
+
+18. **The five rows are filled in the client**, inside `CategoryDonut`. The API keeps serving counted facts; which rows a legend shows, and in which order, is display. On the server the same rule would be needed in two modules, would change three existing tests and would break the empty state.
+19. **`CategoryDonut` owns the whole legend**: order, zero rows, share and centre. Its `formatValue` property goes away, because both tabs now show the same text. The format is one message in `stats.json`; `agents.stats.countShare` is removed.
+20. **Empty means a total of 0**, not a list of length 0. The text still comes from the tab.
 
 ## 5. Tasks
 
@@ -472,10 +523,29 @@ Fixed decisions of rev 3:
 - Tests by: implementer (C-phelp for the rule; C-page compares the icon colour with the segment colour given to the `Donut` stub)
 - Verify: `./scripts/agent-check.sh client`
 
+<!-- Revision 4: new task T18. T1–T17 above are done. -->
+
+### T18 [client] Category legend: all five categories with count and share (rev 4)
+- Files: `client/src/components/stats/{CategoryDonut.tsx,helpers.ts,helpers.test.ts}` (edit), `CategoryDonut.test.tsx` (new); `client/messages/en/{stats,agents}.json` (edit); agent `…/StatsTab/_components/StatsPanels/StatsPanels.tsx` (edit); C-agent, C-skill (edit). The skill `StatsTab.tsx` needs no edit: it already passes only `data` and `empty`.
+- Change:
+  - `helpers.ts`: the legend order security, bug, perf, style, test as one constant, typed with `FindingCategory` (`import type` only), and a pure function that turns the served counts into legend rows: the five in this order with 0 where nothing was served, then every other stored category in the served order.
+  - `helpers.ts`: `categoryColor` looks up with `Object.hasOwn`, so a stored category such as "constructor" gets the neutral colour.
+  - `CategoryDonut` (decisions 18 – 20): rows from that function; legend value "{count} · {percent}%" from a new key in `stats.json`, percent = `toPercent(count / total)`; centre = total as today; `empty` when the total is 0. The `formatValue` property is removed.
+  - `StatsPanels`: drops its own sum and formatter; `agents.stats.countShare` is removed from `agents.json`.
+- **Existing tests to change:** C-skill `StatsTab.test.tsx:114,125-126` expects "test 9" → "test 9 · 75%" (and the words "as counts"). The AC-17 and AC-30 cases of both tabs and both empty cases must pass unchanged.
+- AC: AC-35, AC-36
+- Skills: frontend-architecture, next-best-practices, react-best-practices, security, react-testing-library, unit-testing
+- Depends on: T15
+- Acceptance: both tabs show the same five rows in the same order; a row with 0 draws nothing in the ring; the counts of all rows add up to the centre; no findings → the text of the tab, no ring, no rows; no change in `server/`, `vendor/shared` or `vendor/ui`.
+- Tests by: implementer (C-cat with the real `Donut`, for AC-35, AC-36 and the rev 4 edge cases; C-help for the unknown category "constructor"; one case each in C-agent and C-skill)
+- Verify: `./scripts/agent-check.sh client`
+
 ## 6. Order & dependencies
 T1 → T2 → T3 → T4 → T6 → (T6b if needed) · T5 after T1 (same group) · G1 → T7 → T8 → T9 → T10 → T11 → T12
 
 Rev 3: T13 → T14 → T15 → T16 → T17 (T14–T17 share view files, so they run one after another)
+
+Rev 4: T18 alone
 
 ## 7. Test plan
 - Tests per AC: section 1a, written by the implementer from the spec before the code of the task, named with the AC-ID.
@@ -489,6 +559,9 @@ Rev 3: T13 → T14 → T15 → T16 → T17 (T14–T17 share view files, so they 
   - Expected edits to existing tests: only those named in T13–T17 (new fixture fields, 24-hour expectations, the `Donut` stubs). Any other test that turns red is a finding, not an expectation to update.
   - The implementer uses only `scripts/agent-check.sh`: its hook blocks `pnpm exec`. T13–T17 need no step of that kind.
   - Browser check by the main session (ask the user again first; reading only, no Sync CI): the three views for 1, 7 and 30 days in both themes; centre totals inside the rings; empty ring at 0%; icon colours equal the ring; nothing focusable in a ring; 24-hour times in the tooltip and history.
+- Rev 4:
+  - Expected edits to existing tests: only the lines of C-skill named in T18. No server test runs again, because no server file changes.
+  - The browser check of rev 3 is still open (allowed by the user) and also covers the legend: five rows on both tabs, nothing cut in the narrow panel, no thin sectors for 0.
 
 ## 8. Risks, assumptions, open questions
 Risks:
@@ -498,6 +571,7 @@ Risks:
 - **Review size.** One PR with two packages; commits per group keep it readable.
 - **Design kit (rev 3).** `Donut` and `CircularScore` are shared. `Donut` changes only for a given `center`, plus the hidden drawing; `CircularScore` changes only for a score of 0, also in the PR list, run history, verdict banner and multi-agent columns.
 - **Text width in the ring (rev 3)** cannot be measured in jsdom: the test checks the size rule, the browser check the result.
+- **Second list of categories (rev 4).** The client mirrors the five values, because it may import only types from shared. The type catches a renamed or removed category; a new one still shows up, after the five.
 
 Assumptions:
 - Counted runs with `agent_id` NULL are runs of deleted agents: deletion sets it to NULL, and the review service always passes an agent id (`server/src/modules/reviews/service.ts:170`).
@@ -508,6 +582,7 @@ Assumptions:
 - Rev 3: the database session runs in UTC, so 30 days in the skill SQL are 30 × 24 h, as in `period_start`.
 - Rev 3: "under its accept rate" (AC-32) means the accept rate of the view: the card on the page, not every table row.
 - Rev 3: the dates of the review score trend are dates without a time of day, so AC-34 does not touch them.
+- Rev 4: several stored categories outside the five keep the served order (high to low); the spec only says that they follow the five.
 
 Decided by the user (2026-12-24) for rev 2:
 - Q1 Execution mode: multi-agent.
@@ -521,6 +596,10 @@ Decided by the user (2026-12-24) for rev 3 — every recommended option (Q4: sin
 - Q6 How the most active card finds its colour: **a new field `most_active_agent_id` (recommended)**; or match by name and run count in the client — no contract change, but wrong when two agents share a name, which the database allows.
 - Q7 Tooltip of the last run: **English like all other times, "Dec 24, 2026, 14:20" (recommended)**; or the browser's language with 24-hour time, as today with seconds.
 - Q8 Empty ring at 0%: **`CircularScore` draws no arc for 0 (recommended)**, which also applies to scores of 0 on other pages; or handle it only in the new tile, which needs a second ring component.
+
+Open questions for the user (rev 4; the plan follows the recommended option):
+- Q9 (decided by the user, 2026-12-24): single-agent, without architecture-reviewer.
+- Q10 (decided by the user, 2026-12-24: in the client) Where the zero rows are added: **in the client, in the shared legend (recommended)** — one place, API and server tests unchanged; or on the server — other API users would also get five rows, but two modules, three server tests and the empty state change.
 
 Recommendations not yet accepted: none beyond the recommended options above.
 
@@ -536,6 +615,7 @@ Recommendations not yet accepted: none beyond the recommended options above.
 - Rev 3 layers: the skills module keeps its own day constant instead of importing from agents. `AgentIcon` and the colours stay in the route (one route uses them); `AcceptRateTile` is shared (three views).
 - Rev 3 `vendor/ui` changes: `Donut` (`center`, hidden drawing) and `CircularScore` (no arc for 0).
 - Rev 3: the colour map is a `Map` keyed by agent id, not a plain object with keys from data.
+- Rev 4: client only, no new input or data. A stored category is free text: it is rendered as plain text and never used as a key without `Object.hasOwn`.
 
 ## Implementation log
 <!-- filled by implementer -->
