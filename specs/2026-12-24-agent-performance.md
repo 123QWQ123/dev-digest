@@ -1,4 +1,4 @@
-# Spec: Agent Performance and usage stats   |   Spec ID: SPEC-10   |   Status: approved (rev 2)
+# Spec: Agent Performance and usage stats   |   Spec ID: SPEC-10   |   Status: approved (rev 3)
 Supersedes: [SPEC-09 AC-61](./2026-12-16-export-to-ci.md) and its D10, agent Stats tab part only: CI runs now count there
 (AC-4). Skill stats and the PR page (SPEC-09 AC-49) still leave CI runs out.
 Related: L08 bonus demo video by the mentor (three places: agent Stats, skill Stats, Agent Performance page);
@@ -25,6 +25,12 @@ explains why.
 | Video 2:11: run history with tokens, cost, findings, source, trace | AC-18 – AC-20 |
 | Video 2:39: skill stats: agents, findings, categories, link to the agent's stats | exists; AC-1, AC-21 |
 | Video frames: "Sync CI" button | AC-22, AC-23 |
+| Video frames, all three views: date range next to the period choice, "30 days · Sep 11 – now" | AC-28 |
+| Video frames: total in the centre of the rings, "$0.21", "44" | AC-29, AC-30 |
+| Video frames and design N11: ring on the accept rate card of the page | AC-31 |
+| Video frames, all three views: "based on 1 local finding" under the accept rate | AC-32 |
+| Video frames: 24-hour time in the range and the run history | AC-28, AC-34 |
+| Video frames and design N11: icon of each agent in the table and on the most active card | AC-33 |
 
 ## Goals / Non-goals
 - Goal: compare all agents of the workspace by accept rate, cost, duration and activity on one page.
@@ -36,6 +42,9 @@ explains why.
   read them.
 - Non-goal: storing the text of CI findings.
 - Non-goal: sorting by a column the user picks, and the expandable table row of the design. The Stats tab has the details.
+- Non-goal (cut, first named in rev 3): the small line in the "Total runs" tile and the average cost difference to the previous
+  period on the agent Stats tab. The page has a line (AC-27) and a total cost difference (AC-9).
+- Non-goal (rev 3): changing the agent icons outside the page, that is on agent cards, in the editor header and on the skill Stats tab.
 
 ## Terms
 - **Period:** the last 24 hours (`1`), 7 days (`7`) or 30 days (`30`), counted back from the moment of the request.
@@ -56,6 +65,21 @@ explains why.
   "{n} runs without cost" next to the total.
 - **AC-6** (verify: test) IF an accept rate is based on 1 to 4 decided findings, THEN the view shall show the label "small sample"
   and the fraction, for example "0% (0/1)".
+- **AC-28** (verify: test) WHILE a view shows loaded stats, it shall show next to the period choice the period and its real start in
+  the browser's time zone: "30 days · Nov 24 – now", "7 days · Dec 17 – now", and with the 24-hour time for one day,
+  "1 day · Dec 23 14:20 – now". *(new in rev 3)*
+- **AC-32** (verify: test) The view shall show under its accept rate, also when the rate is "—", the caption
+  "based on {n} decided local findings", with "finding" for 1: "based on 0 decided local findings",
+  "based on 1 decided local finding", "based on 6 decided local findings" (D9, D10). *(new in rev 3)*
+- **AC-34** (verify: test) The view shall show every time of day in 24-hour format, from "00:00" to "23:59", in the places listed under
+  "Times of day" (D11). *(new in rev 3)*
+
+Times of day (AC-34):
+- Page: the start of the range for 1 day; the intervals of the runs line for 1 day (text for screen readers); the full time of the
+  last run in the tooltip.
+- Agent Stats tab: the start of the range for 1 day; the intervals of findings by severity for 1 day; the time column of the run
+  history and the same time in the accessible names of "View trace" and "Open in GitHub".
+- Skill Stats tab: the start of the range for 1 day.
 
 ### Agent Performance page
 - **AC-7** (verify: test) The sidebar section GLOBAL shall contain "Agent Performance", which opens `/agent-performance`.
@@ -74,6 +98,16 @@ explains why.
   without a link, so that the rows add up to the total.
 - **AC-27** (verify: test) The total runs card shall show a line of counted runs over time, in equal intervals counted back from now:
   4 hours for 1 day, 1 day for 7 and for 30 days.
+- **AC-29** (verify: test) WHERE a cost split has a ring, the centre of the ring shall show the known total cost of the period, in the
+  same format as the total cost card. *(new in rev 3)*
+- **AC-31** (verify: test) WHERE the page has an accept rate, the accept rate card shall show a ring filled to that rate.
+  *(new in rev 3)*
+- **AC-33** (verify: test) The page shall show the processor icon before each agent's name in the table and on the most active card, in
+  the colour that agent has in the "Cost by agent" ring (D8). *(new in rev 3)*
+
+### Both Stats tabs
+- **AC-30** (verify: test) WHERE a Stats tab has the "Findings by category" ring, the centre of the ring shall show the total number of
+  findings in it. *(new in rev 3)*
 
 ### Agent Stats tab
 - **AC-15** (verify: test) The tab shall list up to 5 skills with the share of the agent's local counted runs that had the skill in the
@@ -112,6 +146,19 @@ explains why.
 - "Sync CI" pressed twice: the button is disabled while a sync runs.
 - Long agent name: cut with an ellipsis, full text in the tooltip.
 
+Added in rev 3:
+- Range: it belongs to the numbers on screen. It moves on when they are reloaded, stays when a reload fails, and is absent while
+  the first load runs or has failed. A period without runs still shows its range.
+- Runs without a known cost: the centre shows the known total only; the total cost card already names the runs left out (AC-5).
+- All known costs are 0, no known cost, or no findings: no ring, so no centre total.
+- Rounding: the parts of the legend may differ from the centre total in the last digit.
+- Long total, for example "$1234.56": it stays inside the ring.
+- Accept rate 0%: an empty ring. No decided findings: "—" without a ring, with the caption for 0.
+- 1 to 4 decided findings: the fraction and "small sample" of AC-6 stay, and the caption repeats the count (D9).
+- Midnight is "00:00", never "24:00", also when the browser language uses 12-hour time.
+- Icon of an agent without a part in the ring (no known cost, or all costs 0): the neutral text colour.
+- More agents than ring colours (7): colours repeat, in the icons as in the ring. The row "Deleted agents" has no icon.
+
 ## Module interaction
 ```mermaid
 flowchart LR
@@ -127,8 +174,8 @@ flowchart LR
   C --> D
 ```
 
-- `AgentPerf` for `GET /agents/performance` is declared but not served yet. `AgentStats` and `SkillStats` are in use. New fields are
-  additions, no field is removed. Without `period` the two existing endpoints use 30 days.
+- `AgentPerf`, `AgentStats` and `SkillStats` are served. New fields are additions, no field is removed. Without `period` the agent and
+  skill stats endpoints use 30 days. Rev 3 adds no endpoint and no stored data.
 - Skill stats keep counting local runs only: a CI run does not record its skills.
 - GitHub slow or down: only "Sync CI" is affected (AC-23). Stats never wait for it.
 
@@ -138,6 +185,8 @@ flowchart LR
 - Cost: no model calls.
 - Accessibility: every chart has the same numbers as text; severity and category are never shown by colour alone; the period choice
   and all links work from the keyboard; the result of "Sync CI" is announced politely, its failure as an alert.
+  Rev 3: the range, the centre totals and the caption are text that a screen reader reads once. Agent icons, ring drawings and the
+  number inside an accept rate ring are decorative and hidden from it, in all three views: the text beside them says the same.
 - Texts: message keys in `client/messages/en/`. Counts, dollars and seconds always carry their unit.
 
 ## Inputs (provenance)
@@ -159,16 +208,37 @@ flowchart LR
 - Neither shows empty, error, deleted-agent or unknown-cost states → AC-5, AC-14, AC-24 – AC-26.
 - The current review-score trend of the agent Stats tab is in neither → keep it.
 
+Rev 3, details found by the final verification of rev 2:
+
+| Detail | Page | Agent Stats tab | Skill Stats tab |
+|---|---|---|---|
+| Date range | AC-28 | AC-28 | AC-28 |
+| Total in the ring | AC-29 | AC-30 | AC-30 |
+| Ring at the accept rate | AC-31 | exists | exists |
+| "based on" caption | AC-32 | AC-32 | AC-32 |
+| Agent icons | AC-33 | no agent list | unchanged |
+| 24-hour time | AC-34 | AC-34 | AC-34 |
+
+- Video: "1 day" starts at midnight → the range shows our real start, 24 hours ago (D2).
+- Video: "based on 1 local finding" → ours says "decided", because findings without a decision are left out of the rate.
+- Video: one icon shape in different colours; design: a different shape and colour per agent. Neither says where they come from → the colour of the cost ring (D8).
+- Design: line and cost difference on the agent Stats tab → non-goal.
+- Video, not included (cuts): the "small sample" label under the category ring of the skill Stats tab, coloured agent icons on that
+  tab, and the sort arrow in the "Accept" column header.
+- The run trace drawer is shared with other pages → its times stay as they are.
+
 ## Verified facts
 | Fact | Evidence |
 |---|---|
-| Agent and skill stats endpoints and tabs exist with a fixed 30-day window | `server/src/modules/agents/routes.ts:141`, `server/src/modules/skills/routes.ts:88`, `STATS_WINDOW_DAYS` in `contracts/knowledge.ts:176` |
-| Agent run totals count only local `done` runs today | `runAggregates` in `server/src/modules/agents/repository.ts` |
-| A CI import stores a run with cost, duration and severity counts, but no findings, tokens or skills | `insertCiRun` in `server/src/modules/ci/repository.ts`; `server/src/db/schema/ci.ts` |
-| Every run records an empty memory list | `server/src/modules/reviews/run-executor.ts:310`, `:433` |
+| Agents have no icon or colour in the data; cards, editor header and skill Stats tab draw the same processor icon | `server/src/db/schema/agents.ts:8`; `AgentCard.tsx:35`, `client/src/app/agents/[id]/page.tsx:112`, skill `StatsTab.tsx:82` |
+| Ring colours go by position, 7 in turn; an agent without known cost has no part | `CostPanel.tsx:28`; `costSplit` in `server/src/modules/agents/domain/stats.ts:296` |
+| Both Stats tabs already have a ring at the accept rate; it prints the percentage a second time | agent `StatsTiles.tsx`, skill `StatsTab.tsx`; `client/src/vendor/ui/primitives/CircularScore.tsx:43` |
+| Interval labels and the run history use 12-hour time; the last run tooltip follows the browser language | `client/src/components/stats/helpers.ts:35`, `HistoryRow/helpers.ts:3`, `AgentRow.tsx:34` |
+| A CI import stores a run with cost, duration and severity counts, but no findings, tokens or skills; every run records an empty memory list | `insertCiRun` in `server/src/modules/ci/repository.ts`, `server/src/db/schema/ci.ts`; `server/src/modules/reviews/run-executor.ts:310`, `:433` |
 | Cost NULL means unknown, 0 means free | `server/src/db/schema/runs.ts`, `cost_usd` |
 | SPEC-08 estimates read the card numbers | `client/src/components/multi-agent/AgentChecklist/helpers.ts:15` |
-| The local database has 36 completed runs, 2 of deleted agents, no CI runs, and 6 decided findings of 39 | read-only query, 2026-12-24 |
+
+Facts about the state before the feature are in rev 2 (git).
 
 ## Decisions (user, 2026-12-24)
 | # | Category | Decision | ACs |
@@ -179,9 +249,17 @@ flowchart LR
 | D4 (Q4) | Size | One spec and one feature with all criteria (26, and AC-27 since rev 2), because AC-1 – AC-6 are shared | — |
 | D5 | Edge cases | When every run of the current period has an unknown cost, the total is "—" and no difference is shown | AC-9 |
 | D6 | Display & sorting | The total runs card gets a line of runs over time, as in the video | AC-27 |
+| D7 | Display & sorting | The four details of the video and design (range, ring totals, accept rate ring and caption, agent icons) are added | AC-28 – AC-33 |
+| D8 | Display & sorting | Agents share one icon; its colour is the one of the agent's part of the "Cost by agent" ring, so it can change with the period | AC-33 |
+| D9 | Display & sorting | The caption is always shown, as in the video, also with 0 and with 1 to 4 decided findings | AC-32 |
+| D10 | Display & sorting | The caption is on the page and on both Stats tabs | AC-32 |
+| D11 | Display & sorting | Times of day are in 24-hour format everywhere on the three views, not only in the range | AC-28, AC-34 |
 
 No open clarification remains.
 
 ## Revisions
+- rev 3 (2026-12-24): details of the video and design that rev 2 neither had nor listed as cuts (D7), with the user's answers
+  (D8 – D11). New: AC-28 – AC-34. No earlier AC changed; the time of AC-16, AC-18 and AC-27 is now shown in 24-hour format (AC-34).
+  Cuts are now named under Non-goals and Design review. Approved by the user 2026-12-24.
 - rev 2 (2026-12-24): user answers after planning. AC-9 clarified (D5); AC-27 added (D6). AC-27 uses daily intervals for
   30 days, not the 7-day ones of AC-16: the oldest of those is only 2 days long and would draw a rise that did not happen.

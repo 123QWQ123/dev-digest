@@ -3,10 +3,10 @@ Plan: docs/plans/2026-12-24-agent-performance.md · Spec: specs/2026-12-24-agent
 
 ## Run state
 - Commit policy: per group and fix round (never push)
-- Session model: Opus (user's choice at R0)
+- Session model: Sonnet 5.6 (rev 3 part; rounds 1–3 ran on Opus by the user's choice)
 - Base: 534b16727aa7aee1c4a266a5c79a33c333b3a47d
 - Run start: e3afa77e581a9dda063a8d6666b68233d10d0118
-- Phase: verify (re-check of R4-1, R4-2), then paused for SPEC-10 rev 3
+- Phase: paused, SPEC-10 rev 3 approved 2026-12-24; implementation-planner writes plan revision 3 (T13+)
 - Round: 3 (max 2 + 1 allowed by the user)
 - Round 3 start: 65ad41b
 - User decisions after plan-verifier: details from the video / design go into SPEC-10 (run pauses after round 3: spec-creator → implementation-planner → `/run-plan --resume`); SPEC-10 stays `approved` until all homework and lab work is finished; doc-writer runs at R7, after those additions
@@ -15,6 +15,27 @@ Plan: docs/plans/2026-12-24-agent-performance.md · Spec: specs/2026-12-24-agent
 - Round 1 start: f4719e08daefc0471601cb53b892efd4af45d019
 - Groups: G1 ✅ 05802d0 (T1–T5), 8cbc95e (T6; T6b skipped) · G2 ✅ 784ea12 (T7–T9) · G3 ✅ f4719e0 (T10–T12)
 - Not part of this run: .claude/launch.json (untracked, never commit)
+
+## Handoff (2026-12-24, for the next chat)
+Done: rev 2 of the spec, T1–T12, three fix rounds, 27/27 ACs met at 7794cb3. Nothing is pushed.
+SPEC-10 rev 3 is `draft`: text finished, no open question, **the user has not approved it yet**.
+
+Not committed: `specs/2026-12-24-agent-performance.md`, `specs/README.md`, `client/INSIGHTS.md`, `server/INSIGHTS.md`, this file.
+Never commit `.claude/launch.json`.
+
+Next steps:
+1. Ask the user to approve rev 3. On yes: status `approved (rev 3)` in the spec and in `specs/README.md`, commit the files above.
+2. `implementation-planner`: revision 3 of the plan, only new tasks (T13 …) for AC-28 – AC-34; T1–T12 stay as done. The user approves it.
+3. `/run-plan docs/plans/2026-12-24-agent-performance.md --resume`: only the new tasks, with a new round budget; review scope from 7794cb3.
+4. plan-verifier for all 34 ACs, browser check, then doc-writer (the user wants it, after these additions).
+5. The user runs `/pr-self-review`; PR to `main` only after it. SPEC-10 is NOT set to `implemented` until all L08 homework and lab work is finished.
+
+Input for the planner:
+- `SkillStats` has only `window_days`, no period start (AC-28); ring colours go by position, 7 in turn (`CostPanel.tsx`), agents without known cost have no part (AC-33).
+- AC-34 changes existing tests that expect 12-hour time: agent `StatsTab.test.tsx`, `components/stats/helpers.test.ts`; the tooltip in `AgentPerformanceView.test.tsx`.
+- `Donut` is in `client/src/vendor/ui/charts/`, shared with the skill tab; the trace drawer keeps its time format.
+- A Verify line with `pnpm exec` is blocked for the implementer: make it a step of the main session.
+Browser check: `pnpm dev` in `server` and `client`, no migrate or seed, never press Sync CI. The user allowed it for the last check; ask again.
 
 ## Implementation log
 <!-- group implementers append T<n> lines here -->
@@ -104,7 +125,9 @@ architecture-reviewer: 0 findings (the `../../styles` import is allowed). /code-
 |---|---|---|---|---|---|---|---|
 | R4-1 | plan-verifier (S13) | minor | …/StatsTab/_components/StatsPanels/StatsPanels.tsx | new | the review score trend has no values as text (spec, Accessibility: every chart has the same numbers as text) | fix (user) | closed (fix round 3) |
 | R4-2 | plan-verifier (T10.A) | minor | …/StatsTab/StatsTab.test.tsx | new | no test for the edge case "one run: no trend line" on the agent tab | fix (user) | closed (fix round 3) |
-| R4-3 | plan-verifier (R31–R34) | spec | page and agent tab | – | video / design details in neither spec nor code: date range next to the period choice, sum in the centre of the rings, ring and caption on the accept rate card, agent icons | spec (user) | waits for SPEC-10 rev 3 |
+| R4-3 | plan-verifier (R31–R34) | spec | page and agent tab | – | video / design details in neither spec nor code: date range next to the period choice, sum in the centre of the rings, ring and caption on the accept rate card, agent icons | spec (user) | SPEC-10 rev 3 written (AC-28 – AC-34), not approved yet |
+
+Re-check at 7794cb3: R4-1 and R4-2 met, client 524 passed.
 
 Not an issue: T8.F / T10.F (files listed as "edit" that needed no change), TP1 (order of tests and code cannot be shown from group commits), S3 (AC-14 forbids the link).
 

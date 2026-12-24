@@ -74,6 +74,8 @@
 - 2026-12-13 · Agent Bash guard blocks the `docker` CLI, but testcontainers inside `vitest` still reaches Docker — the `*.it.test.ts` lane (and `pnpm verify:l06`) runs fine from an agent; don't conclude "no Docker" from a denied `docker ps` (`test/evals.it.test.ts:12`)
 - 2026-12-15 · Evals unit tests share one in-memory `FakeStore` + `setup`: a new port method must be added in `test/helpers/evals-fakes.ts`, not in each test file. In `evals.it.test.ts` (shared seeded DB) the default host (A→Z) can be a seeded agent whose provider mock fails — pin outcomes only with an explicit `host_agent_id`; an "owner deleted mid-run" test over HTTP needs ≥2 cases, because owners are checked per case before the model call (`test/helpers/evals-fakes.ts`, `test/evals.it.test.ts`)
 - 2026-12-16 · A commit that adds `.github/workflows/*` through the GitHub Contents/Git API returns 403 unless the fine-grained PAT has **Workflows: write** (Contents + Pull requests write are not enough); the export-to-CI install fails at `commitFiles`, before any PR is opened (`server/src/modules/ci/service.ts:141`)
+- 2026-12-24 · `platform/config.ts`, `db/migrate.ts` and `db/seed.ts` load `.env` on import. A script that must never see the dev `DATABASE_URL` sets `process.env.DOTENV_CONFIG_PATH = '/dev/null'` first and imports app modules with `await import()`; a static import would be hoisted above the guard (`scripts/agent-performance-bench.ts`)
+- 2026-12-24 · The implementer's agent-guard hook blocks `pnpm exec`, so a plan task whose Verify is `pnpm exec tsx scripts/…` ends PARTIAL. Plan it as a step of the main session, run with the user's OK (`docs/plans/2026-12-24-agent-performance.run.md`, T6)
 
 ## Recurring Errors & Fixes
 - 2026-11-27 · Moving a tolerant `Schema.parse(req.body ?? {})` into `schema: { body }` turned an empty-body POST from 400 into 422: with fastify-type-provider-zod a missing body reaches the validator as `null`, so `Schema.default({})` never applies. Use `z.preprocess((v) => v ?? {}, Schema)` (`src/modules/reviews/routes.ts:21`)
@@ -118,6 +120,7 @@
 - 2026-12-18 · L07 PDF fix: Learn → draft memory record (`POST /findings/:id/learn`, migration 0030, `learned_memory_id` on multi-run findings, `memory.jsonl` export); SPEC-08/09 rev 4
 - 2026-12-19 · Redaction widened (Stripe `_`, object keys, unquoted .env/YAML) after a recorded demo showed an unredacted key in Learn memory; review PR #30 → `l07/base` holds all L07 for the mentor
 - 2026-12-19 · Free-model comparison on Security eval set: Nemotron 3.5 SVL `:free` 8/9 ≈ DeepSeek 8/9 (0 false flags); `:free` → $0 in `pricing.ts` (PR #31)
+- 2026-12-24 · SPEC-10 rev 2: `AgentStatsService` + `stats.repo.ts` (`GET /agents/performance`, `/agents/:id/stats?period`, paged `/stats/runs`), cards stay local-only 30 days; 10k runs / 50k findings answer in max 22.7 ms without new indexes (`src/modules/agents/stats-service.ts`)
 
 ## Open Questions
 - 2026-11-28 · `skills.it.test.ts` "a review renders only effective skills…" failed once in a full `pnpm test` with `trace.prompt_assembly` undefined (`:305`), passed in isolation and on rerun — likely the trace read races the run under parallel testcontainers load; `waitForPrRuns` returning `done` may precede the trace write (`test/skills.it.test.ts:305`)

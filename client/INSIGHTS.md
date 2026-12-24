@@ -27,6 +27,8 @@
 - 2026-12-10 · The stored `## Project context` block is grouped by type (`### specs|docs|insights`, reviewer-core `renderProjectContext`), so its document order ≠ `project_context` entries / `specs_read` order. The trace matches texts to entries by label (`projectContextLabel` mirrors `wrapUntrusted`'s `["<>&\r\n]` → `_`), never by index; changing the label sanitizer in reviewer-core means changing it here too (`src/app/repos/[repoId]/pulls/[number]/_components/RunTraceDrawer/helpers.ts`)
 - 2026-12-15 · `lib/` may not import `components/` (`fe-lib-not-to-components`): a formatter that needs `components/run-cost` `formatCost` (e.g. `caseCheckLine`) lives in `components/<area>/*-helpers.ts`, not `lib/*-format.ts`; shared eval UI sits in `src/components/evals/*` once a second route (agent + skill) uses it (`src/components/evals/case-helpers.ts`)
 - 2026-12-18 · `useRunEvents` must not close the EventSource on `error`: a drop is `readyState === CONNECTING` and the browser reconnects with `Last-Event-ID`. It closes only on the server's `end` frame or a CLOSED source — without the `end` frame the browser would reconnect to a finished run every ~3 s. Events are deduped by `seq` (`src/lib/hooks/reviews.ts:165`)
+- 2026-12-24 · `activeKeyFor` must return exactly the item's `key` from `vendor/ui/nav.ts`; a mismatch (`eval` vs `evals`, `/ci` unmapped) just leaves the sidebar item unhighlighted, with no error. Add a case to the test that checks against `NAV` when you add a route (`src/components/app-shell/helpers.ts`, `helpers.test.ts`)
+- 2026-12-24 · `RunTraceDrawer` does not load findings: mounted before `usePrReviews(prId)` has data it claims 0 findings. It also returns focus to the element focused at mount, so a caller that mounts it after a fetch must not disable the opening button meanwhile (`src/app/agents/[id]/_components/AgentEditor/_components/StatsTab/_components/RunHistory/_components/TraceViewer/TraceViewer.tsx`)
 
 ## Tool & Library Notes
 - 2026-11-24 · jest-dom `toHaveTextContent` normalizes whitespace, so it fails on strings with a narrow no-break space (`\u202F`, used as the thousands separator by `formatTokenCount`) — assert `el.textContent` with `toBe` instead (`src/app/repos/[repoId]/pulls/[number]/_components/RunHistory/RunHistory.test.tsx:81`)
@@ -51,6 +53,7 @@
 - 2026-12-15 · The vendor `Toggle` is a `<button>` without `type`: inside a `<form>` a click submits it. Wrap it in `<span onClick={e => e.preventDefault()}>` or keep it outside the form (`src/components/evals/CaseEditor/CaseEditor.tsx`, `src/vendor/ui/primitives/Toggle.tsx`)
 - 2026-12-15 · `ApiError` constructor is `(message, status, code?, details?)`; swapped arguments give a silent empty alert in tests (`src/lib/api-error.ts:9`)
 - 2026-12-16 · A second worktree's studio can't use `pnpm dev`: the script hardcodes `next dev -p 3000` (`WEB_PORT` in `.env` is not read by it). Run `pnpm exec next dev -p <port>` and point `NEXT_PUBLIC_API_BASE` in that worktree's `client/.env` at its own API port (`client/package.json:7`, `client/next.config.mjs:5`)
+- 2026-12-24 · Relative times in a page test: `vi.useFakeTimers({ toFake: ["Date"] })` + `vi.setSystemTime` fixes the clock while `findBy` / `waitFor` keep working; faking all timers hangs them (`src/app/agent-performance/_components/AgentPerformanceView/AgentPerformanceView.test.tsx`)
 
 ## Recurring Errors & Fixes
 - 2026-11-25 · `MISSING_MESSAGE: Could not resolve prReview.x` right after adding a key to `messages/en/*.json` while `next dev` runs — not a code bug: `loadMessages` reads the JSON with `readFileSync`, outside the webpack graph, so HMR hot-swaps the component but the open tab keeps the old messages. Fix: full page reload; confirm with `curl -s 127.0.0.1:3000/ | grep <key>` (`src/i18n/request.ts:16`)
@@ -78,5 +81,6 @@
 - 2026-12-11 · Project Context aligned with the L05 lab video: Edit tab saves to the local clone (`useSaveContextFile`), no token cap (Settings "Review" removed, soft >20k notice), Context tab rows are switches with `#n` and a full-width filter
 - 2026-12-15 · SPEC-06 G + SPEC-07 UI: Run on case rows/Case Editor/dialog, skill Evals tab + case page, owner select in "Turn into eval case", Skills section on the Eval Dashboard; eval UI promoted to `components/evals/*`
 - 2026-12-16 · L07: Multi-Agent Review page (`/multi-agent-review`, columns/tabs, disagreements) and CI Runs page + agent CI tab with Export to CI wizard; both share the GLOBAL nav section (`src/vendor/ui/nav.ts`)
+- 2026-12-24 · SPEC-10 rev 2: `/agent-performance` page, `?period=1|7|30` shared by the page and both Stats tabs (`components/stats/`), agent run history with traces, Sync CI (`docs/plans/2026-12-24-agent-performance.md`)
 
 ## Open Questions
