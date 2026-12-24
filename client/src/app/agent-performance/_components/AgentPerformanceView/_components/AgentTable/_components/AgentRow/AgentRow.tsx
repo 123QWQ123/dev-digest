@@ -36,7 +36,7 @@ export function AgentRow({ name, href, stats }: { name: string; href?: string; s
       </td>
       <td style={s.td}>
         {href && (
-          <Link href={href} aria-label={t("viewLabel", { name })}>
+          <Link href={href} aria-label={t("viewLabel", { name })} style={s.view}>
             {t("view")}
           </Link>
         )}

@@ -27,7 +27,11 @@ export function AgentPerformanceView() {
       <EmptyState
         icon="Activity"
         title={t("empty.title")}
-        body={<Link href={repoId ? `/repos/${repoId}/pulls` : "/"}>{t("empty.link")}</Link>}
+        body={
+          <Link href={repoId ? `/repos/${repoId}/pulls` : "/"} style={s.link}>
+            {t("empty.link")}
+          </Link>
+        }
       />
     );
   } else if (data) {

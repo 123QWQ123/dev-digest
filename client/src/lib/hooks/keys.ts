@@ -36,6 +36,8 @@ export const queryKeys = {
   /** Run history of one agent; under the `agent-stats` prefix so every stats invalidation covers it. */
   agentStatsRuns: (id: Id, period: Id) => ["agent-stats", id, period, "runs"] as const,
   agentStatsAll: () => ["agent-stats"] as const,
+  /** Prefix matching one agent's stats and run history, every period. */
+  agentStatsOf: (id: Id) => ["agent-stats", id] as const,
   agentPerf: (period: Id) => ["agent-perf", period] as const,
   /** Prefix matching the performance page of every period. */
   agentPerfAll: () => ["agent-perf"] as const,

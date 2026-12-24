@@ -12,5 +12,6 @@ export const s = {
     flexWrap: "wrap",
     gap: 12,
   } satisfies CSSProperties,
+  link: { color: "var(--accent-text)", textDecoration: "underline" } satisfies CSSProperties,
   loading: { display: "flex", flexDirection: "column", gap: 12 } satisfies CSSProperties,
 } as const;

@@ -7,8 +7,9 @@ Plan: docs/plans/2026-12-24-agent-performance.md · Spec: specs/2026-12-24-agent
 - Base: 534b16727aa7aee1c4a266a5c79a33c333b3a47d
 - Run start: e3afa77e581a9dda063a8d6666b68233d10d0118
 - Phase: review
-- Round: 1 (max 2)
-- Groups: G1 ✅ 05802d0 (T1–T5), 8cbc95e (T6; T6b skipped) · G2 ✅ 784ea12 (T7–T9) · G3 ✅ (next commit, T10–T12)
+- Round: 2 (max 2)
+- Round 1 start: f4719e08daefc0471601cb53b892efd4af45d019
+- Groups: G1 ✅ 05802d0 (T1–T5), 8cbc95e (T6; T6b skipped) · G2 ✅ 784ea12 (T7–T9) · G3 ✅ f4719e0 (T10–T12)
 - Not part of this run: .claude/launch.json (untracked, never commit)
 
 ## Implementation log
@@ -34,6 +35,31 @@ Plan: docs/plans/2026-12-24-agent-performance.md · Spec: specs/2026-12-24-agent
 - T12 ✅ 2026-12-24 09:42 — files: client/README.md; verify: git diff --stat client/README.md → 15 insertions
 - G3 final checks 2026-12-24 09:42 — agent-check client → pass (typecheck, lint, 514 tests, arch); shared not changed by G3
 
+## Implementation log — fix round 1
+- F1 (R1-1) ✅ 2026-12-24 10:03 — files: client/src/lib/hooks/{agents,keys}.ts, agents.test.tsx (new); 2 tests red before the fix; verify: client test related agents.ts keys.ts → pass (323)
+- F2 (R1-5) ✅ 2026-12-24 10:03 — files: client app/agents/[id]/page.test.tsx, app/skills/_components/SkillsView/SkillsView.test.tsx (both new, no product change); green before any change; with the `period` lines removed for a moment all 3 fail, sources restored; verify: client test page.test SkillsView.test → pass (3)
+- F3 (R1-6) ✅ 2026-12-24 10:03 — files: AgentPerformanceView.tsx, its styles.ts, AgentTable/{styles.ts,_components/AgentRow/AgentRow.tsx} (accent text + underline); not checked in a browser; verify: client test related both styles.ts → pass (16)
+- Final check 2026-12-24 10:03 — agent-check client → pass (typecheck, lint, 519 tests, arch)
+
+## Review round 1
+architecture-reviewer: 0 findings. /code-review medium: 4 nits, no correctness bugs.
+
+| ID | Source | Severity | Location | New? | Finding (short) | Decision | Status |
+|---|---|---|---|---|---|---|---|
+| R1-1 | /code-review | minor | client/src/lib/hooks/agents.ts:105 | new | rename / delete does not invalidate `agent-stats`; checked: no component renders `agent_name` of the stats, so nothing stale is visible | fix (user) | closed (fix round 1) |
+| R1-2 | /code-review | minor | server/src/modules/agents/domain/stats.ts:390 | new | severity chart counts CI findings, tiles are local-only; this is fixed decision 4 of the plan, and the tab footnote says so | plan decision 4 (user agreed) | closed, won't fix |
+| R1-3 | /code-review | minor | server/src/modules/agents/repository/stats.repo.ts:226 | new | row `trend` uses local + CI runs, the average only local; this is fixed decision 9, and the page does not draw `trend` | plan decision 9 (user agreed) | closed, won't fix |
+| R1-4 | /code-review | minor | server/scripts/agent-performance-bench.ts:9 | new | `.env` guard depends on import order; correct today, only a future static import would break it | defer (user) | follow-up |
+| R1-5 | implementer report (G3) | minor | client/src/app/agents/[id]/page.tsx, SkillsView.tsx | new | no test that `period` is kept when another agent / skill / tab is chosen | fix (user) | closed (fix round 1) |
+| R1-6 | manual browser check | minor | agent-performance: empty-state link, table "View" | new | links look like plain text, nothing shows they can be clicked | fix | closed (fix round 1) |
+| R1-7 | manual browser check | minor | client app shell | pre-existing | at 320 px the fixed 264 px sidebar leaves no room for any page | defer | follow-up |
+
+Manual browser check (dev database, reading only, Sync CI not pressed): 30 / 7 / 1 day on the page, numbers equal the API (36 runs, 2 of deleted
+agents, line sum 36); empty state for 1 day; period, name link and trace by keyboard with a visible focus ring; `period` and other parameters kept;
+trace drawer opens and returns focus; no console errors. Not seen with real data: CI rows, "Show more" (11 runs), "small sample", unknown cost.
+
 ## Follow-ups
+- R1-4 minor: the bench's `.env` guard depends on import order (deferred by the user)
+- R1-7 pre-existing: the app shell is not usable at 320 px (fixed sidebar)
 
 ## Run summary

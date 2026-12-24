@@ -16,6 +16,7 @@ export const s = {
   th: { ...cell, textAlign: "left", color: "var(--text-muted)", fontWeight: 500 } satisfies CSSProperties,
   td: cell,
   name: { ...cell, textAlign: "left", fontWeight: 600 } satisfies CSSProperties,
+  view: { color: "var(--accent-text)", textDecoration: "underline" } satisfies CSSProperties,
   truncate: {
     display: "inline-block",
     maxWidth: 240,

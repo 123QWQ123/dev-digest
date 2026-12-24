@@ -107,6 +107,7 @@ export function useUpdateAgent() {
     onSuccess: (data) => {
       qc.invalidateQueries({ queryKey: queryKeys.agents() });
       qc.invalidateQueries({ queryKey: queryKeys.agentPerfAll() });
+      qc.invalidateQueries({ queryKey: queryKeys.agentStatsAll() });
       qc.setQueryData(queryKeys.agent(data.id), data);
     },
   });
@@ -120,6 +121,8 @@ export function useDeleteAgent() {
       qc.invalidateQueries({ queryKey: queryKeys.agents() });
       qc.invalidateQueries({ queryKey: queryKeys.agentPerfAll() });
       qc.removeQueries({ queryKey: queryKeys.agent(id) });
+      // Removed, not invalidated: reloading a deleted agent's stats would answer 404.
+      qc.removeQueries({ queryKey: queryKeys.agentStatsOf(id) });
     },
   });
 }
