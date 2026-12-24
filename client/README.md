@@ -31,6 +31,8 @@ flowchart TD
   SETTINGS["/settings/:section<br/>API keys · models"]
   CONV["/repos/:repoId/conventions<br/>extract · accept · create skill"]
   CTX["/repos/:repoId/context<br/>project documents reader"]
+  PERF["/agent-performance<br/>compare agents"]
+  PERF -->|"row or View"| AGENT
 
   PULLS -->|"GET /repos/:id/pulls · /repos/:id/index-state"| API
   PR -->|"GET /pulls/:id · /reviews · /pulls/:id/comments · /pulls/:id/smart-diff<br/>POST /pulls/:id/review · /findings/:id/(accept|dismiss)"| API
@@ -38,7 +40,20 @@ flowchart TD
   SETTINGS -->|"/settings · /providers"| API
   CONV -->|"/repos/:id/conventions(/extract|/skill) · PATCH /conventions/:id"| API
   CTX -->|"GET /repos/:id/context(/file|/sync) · POST /repos/:id/context/reindex · attachments GET · PUT"| API
+  PERF -->|"GET /agents/performance · POST /ci/refresh"| API
 ```
+
+### Agent Performance and usage stats (SPEC-10)
+
+- `/agent-performance` (sidebar GLOBAL) compares the workspace's agents: summary cards with a line of runs
+  over time, a table linking to each agent's Stats tab, and known cost split by agent and by model.
+- The Stats tab of an agent adds top skills, findings by severity over time and by category, and a run
+  history (trace for local runs, a GitHub link for CI runs). The skill Stats tab links to agent stats.
+- All three keep the period in `?period=1|7|30` (30 when missing or unknown). **Sync CI** is on the page and
+  the agent tab only: skill stats leave CI runs out.
+- Shared pieces (period picker and hook, accept rate, total cost, Sync CI button, tiles) live in
+  `src/components/stats`.
+- Spec: [`specs/2026-12-24-agent-performance.md`](../specs/2026-12-24-agent-performance.md).
 
 ### Project Context
 

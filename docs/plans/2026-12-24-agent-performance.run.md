@@ -6,9 +6,9 @@ Plan: docs/plans/2026-12-24-agent-performance.md · Spec: specs/2026-12-24-agent
 - Session model: Opus (user's choice at R0)
 - Base: 534b16727aa7aee1c4a266a5c79a33c333b3a47d
 - Run start: e3afa77e581a9dda063a8d6666b68233d10d0118
-- Phase: implement
-- Round: 0 (max 2)
-- Groups: G1 ✅ 05802d0 (T1–T5), 8cbc95e (T6; T6b skipped) · G2 ✅ (next commit, T7–T9) · G3 ⏳
+- Phase: review
+- Round: 1 (max 2)
+- Groups: G1 ✅ 05802d0 (T1–T5), 8cbc95e (T6; T6b skipped) · G2 ✅ 784ea12 (T7–T9) · G3 ✅ (next commit, T10–T12)
 - Not part of this run: .claude/launch.json (untracked, never commit)
 
 ## Implementation log
@@ -29,6 +29,10 @@ Plan: docs/plans/2026-12-24-agent-performance.md · Spec: specs/2026-12-24-agent
 - T8 ✅ 2026-12-24 09:35 — files: client/src/components/stats/{period.ts,useStatsPeriod.ts,PeriodPicker.tsx,AcceptRate.tsx,TotalCost.tsx,SyncCiButton.tsx} + 3 test files (new), {CategoryDonut,StatTile}.tsx, helpers.ts(+test), index.ts, styles.ts, messages/en/stats.json, lib/github-urls.ts (safeHttpUrl), ci/CiRunsTable/{helpers.ts,CiRunsTable.tsx}, agent StatsTab (formatLatency import; its helpers.ts + test deleted); verify: agent-check client → pass (typecheck, lint, 468 tests, arch)
 - T9 ✅ 2026-12-24 09:37 — files: client/src/app/agent-performance/** (new: page, AgentPerformanceView + SummaryCards/RunLine, AgentTable/AgentRow, CostSplit/CostPanel, tests), vendor/ui/nav.ts, vendor/ui/charts/Donut.tsx (legend ellipsis + title), messages/en/agentPerformance.json, app-shell/helpers.ts(+test); verify: agent-check client → pass (typecheck, lint, tests, arch)
 - G2 final checks 2026-12-24 09:37 — agent-check client → pass; shared copies in sync (not changed by G2)
+- T10 ✅ 2026-12-24 09:41 — files: client agent StatsTab (+test, _components/{StatsTiles,StatsPanels,TopSkills,SeverityOverTime,RunHistory}), app/agents/[id]/page.tsx, messages/en/agents.json, formatIntervalBorder moved to components/stats/helpers.ts (+test; RunLine import); verify: client test StatsTab helpers.test → pass (127), client typecheck → pass
+- T11 ✅ 2026-12-24 09:42 — files: client skill StatsTab (+test rewritten on real hooks, styles), SkillsView.tsx, messages/en/skills.json; verify: client test StatsTab SkillDetail AgentEditor → pass (38), agent-check client → pass
+- T12 ✅ 2026-12-24 09:42 — files: client/README.md; verify: git diff --stat client/README.md → 15 insertions
+- G3 final checks 2026-12-24 09:42 — agent-check client → pass (typecheck, lint, 514 tests, arch); shared not changed by G3
 
 ## Follow-ups
 

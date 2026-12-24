@@ -2,7 +2,7 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Sparkline } from "@devdigest/ui";
 import type { AgentPerf, StatsPeriod } from "@devdigest/shared";
-import { formatIntervalBorder } from "@/app/agent-performance/_components/AgentPerformanceView/helpers";
+import { formatIntervalBorder } from "@/components/stats";
 import { s } from "../../styles";
 
 /** Runs per interval as a small line, with the same numbers as text for screen readers. */

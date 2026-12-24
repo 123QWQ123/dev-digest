@@ -1,4 +1,5 @@
 /** Usage-stats formatting shared by the Skills and Agents Stats tabs and cards. */
+import type { StatsPeriod } from "@devdigest/shared";
 
 /** Rate 0..1 → whole percent; null (nothing to divide by) → null. */
 export function toPercent(rate: number | null | undefined): number | null {
@@ -28,4 +29,12 @@ export function categoryColor(category: string): string {
 export function formatLatency(ms: number | null | undefined): string {
   if (ms == null || !Number.isFinite(ms)) return "—";
   return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
+}
+
+/** Interval border in local time: the hour within a day, the date otherwise. */
+export function formatIntervalBorder(iso: string, period: StatsPeriod): string {
+  const date = new Date(iso);
+  return period === "1"
+    ? date.toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit" })
+    : date.toLocaleDateString("en", { month: "short", day: "numeric" });
 }

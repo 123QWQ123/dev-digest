@@ -1,17 +1,47 @@
-import { describe, it, expect, afterEach, vi } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+import React from "react";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { SkillStats } from "@devdigest/shared";
 import messages from "../../../../../../../messages/en/skills.json";
+import statsMessages from "../../../../../../../messages/en/stats.json";
 
-let stats: SkillStats;
-vi.mock("@/lib/hooks/skills", () => ({
-  useSkillStats: () => ({ data: stats, isLoading: false, isError: false, refetch: vi.fn() }),
-}));
+const nav = vi.hoisted(() => {
+  let params = new URLSearchParams();
+  const listeners = new Set<() => void>();
+  return {
+    get: () => params,
+    set: (search: string) => {
+      params = new URLSearchParams(search);
+      listeners.forEach((l) => l());
+    },
+    subscribe: (l: () => void) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+  };
+});
+
+vi.mock("next/navigation", async () => {
+  const react = await import("react");
+  return {
+    usePathname: () => "/skills/s1",
+    useRouter: () => ({ replace: (href: string) => nav.set(href.split("?")[1] ?? "") }),
+    useSearchParams: () => react.useSyncExternalStore(nav.subscribe, nav.get, nav.get),
+  };
+});
 // Recharts needs layout APIs jsdom lacks — the legend is what we assert on.
 vi.mock("@devdigest/ui", async (orig) => ({
   ...(await orig<typeof import("@devdigest/ui")>()),
-  Donut: ({ segments, formatValue }: { segments: { label: string; value: number }[]; formatValue: (v: number) => string }) => (
+  Donut: ({
+    segments,
+    formatValue,
+  }: {
+    segments: { label: string; value: number }[];
+    formatValue: (v: number) => string;
+  }) => (
     <ul>
       {segments.map((s) => (
         <li key={s.label}>{`${s.label} ${formatValue(s.value)}`}</li>
@@ -22,63 +52,167 @@ vi.mock("@devdigest/ui", async (orig) => ({
 
 import { StatsTab } from "./StatsTab";
 
-afterEach(cleanup);
+const stats = (over: Partial<SkillStats> = {}): SkillStats => ({
+  skill_id: "s1",
+  window_days: 30,
+  used_by: [
+    { id: "a1", name: "Test Quality Reviewer", enabled: true },
+    { id: "a2", name: "Security Reviewer", enabled: false },
+  ],
+  agent_runs: 7,
+  runs_with_skill: 5,
+  pull_rate: 5 / 7,
+  accept_rate: 0.74,
+  accepted: 14,
+  dismissed: 5,
+  findings: 12,
+  findings_by_category: [
+    { category: "test", count: 9 },
+    { category: "bug", count: 3 },
+  ],
+  ...over,
+});
+
+type Answer = () => Response | Promise<Response>;
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+
+let answers: Record<string, Answer>;
+let sent: string[];
+
+beforeEach(() => {
+  nav.set("tab=stats");
+  sent = [];
+  answers = { "30": () => json(stats()) };
+  vi.stubGlobal("fetch", async (url: string) => {
+    const u = new URL(url);
+    sent.push(`${u.pathname}${u.search}`);
+    return answers[u.searchParams.get("period")!]!();
+  });
+});
+afterEach(() => vi.unstubAllGlobals());
 
 const renderTab = () =>
   render(
-    <NextIntlClientProvider locale="en" messages={{ skills: messages }}>
-      <StatsTab skillId="s1" />
-    </NextIntlClientProvider>,
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <NextIntlClientProvider locale="en" messages={{ skills: messages, stats: statsMessages }}>
+        <StatsTab skillId="s1" />
+      </NextIntlClientProvider>
+    </QueryClientProvider>,
   );
 
+const tile = (label: string) => screen.getByText(label).parentElement!.parentElement!;
+const openLinks = () => screen.getAllByRole("link", { name: "Open" });
+
 describe("Skill StatsTab", () => {
-  it("shows usage tiles, agents with Open links and findings by category as counts", () => {
-    stats = {
-      skill_id: "s1",
-      window_days: 30,
-      used_by: [
-        { id: "a1", name: "Test Quality Reviewer", enabled: true },
-        { id: "a2", name: "Security Reviewer", enabled: false },
-      ],
-      agent_runs: 7,
-      runs_with_skill: 5,
-      pull_rate: 5 / 7,
-      accept_rate: 0.74,
-      accepted: 14,
-      dismissed: 5,
-      findings: 12,
-      findings_by_category: [
-        { category: "test", count: 9 },
-        { category: "bug", count: 3 },
-      ],
-    };
+  it("shows usage tiles, agents with Open links and findings by category as counts", async () => {
     renderTab();
-    expect(screen.getByText("71")).toBeTruthy(); // pull frequency %
-    expect(screen.getAllByText("74").length).toBeGreaterThan(0); // accept rate (+ ring)
-    expect(screen.getByText("12")).toBeTruthy();
-    expect(screen.getByText("Findings (30d)")).toBeTruthy();
-    expect(screen.getAllByRole("link", { name: "Open" })[0]!.getAttribute("href")).toBe("/agents/a1?tab=skills");
-    expect(screen.getByText("unticked")).toBeTruthy();
-    expect(screen.getByText("test 9")).toBeTruthy();
+
+    // pull frequency: 5 of 7 runs
+    expect(await screen.findByText("71")).toBeInTheDocument();
+    // accept rate over the decided findings
+    expect(tile("Accept rate")).toHaveTextContent("74%");
+    // findings of the period's runs
+    expect(tile("Findings (30d)")).toHaveTextContent("12");
+    // an agent whose link is switched off is marked
+    expect(screen.getByText("unticked")).toBeInTheDocument();
+    // categories are listed with their counts
+    expect(screen.getByText("test 9")).toBeInTheDocument();
+    // skill stats leave CI runs out, and the tab says so
+    expect(screen.getByText(/CI runs are not counted, because they do not record skills/)).toBeInTheDocument();
+    // Sync CI cannot change these numbers, so it is not offered
+    expect(screen.queryByRole("button", { name: "Sync CI" })).not.toBeInTheDocument();
   });
 
-  it("shows dashes and empty states when there are no runs yet", () => {
-    stats = {
-      skill_id: "s1",
-      window_days: 30,
-      used_by: [],
-      agent_runs: 0,
-      runs_with_skill: 0,
-      pull_rate: null,
-      accept_rate: null,
-      accepted: 0,
-      dismissed: 0,
-      findings: 0,
-      findings_by_category: [],
-    };
+  it("shows dashes and empty states when there are no runs yet", async () => {
+    answers["30"] = () =>
+      json(
+        stats({
+          used_by: [],
+          agent_runs: 0,
+          runs_with_skill: 0,
+          pull_rate: null,
+          accept_rate: null,
+          accepted: 0,
+          dismissed: 0,
+          findings: 0,
+          findings_by_category: [],
+        }),
+      );
     renderTab();
-    expect(screen.getAllByText("—")).toHaveLength(2);
-    expect(screen.getByText("No agent links this skill yet.")).toBeTruthy();
-    expect(screen.getByText("No findings from runs that used this skill yet.")).toBeTruthy();
+
+    // neither rate has anything to divide by
+    expect(await screen.findAllByText("—")).toHaveLength(2);
+    // no agent links the skill
+    expect(screen.getByText("No agent links this skill yet.")).toBeInTheDocument();
+    // no findings to split
+    expect(screen.getByText("No findings from runs that used this skill yet.")).toBeInTheDocument();
+  });
+
+  it("AC-1: picking 7 days requests period=7 and shows its numbers", async () => {
+    answers["7"] = () => json(stats({ window_days: 7, findings: 3 }));
+    const user = userEvent.setup();
+    renderTab();
+    await screen.findByText("Findings (30d)");
+
+    await user.click(screen.getByRole("button", { name: "7 days" }));
+
+    // AC-1: the numbers are those of the picked period
+    await waitFor(() => expect(tile("Findings (7d)")).toHaveTextContent("3"));
+    // the default period first, then the picked one
+    expect(sent).toEqual(["/skills/s1/stats?period=30", "/skills/s1/stats?period=7"]);
+  });
+
+  it("AC-6: one dismissed finding reads 0% (0/1) with the small sample label", async () => {
+    answers["30"] = () => json(stats({ accept_rate: 0, accepted: 0, dismissed: 1 }));
+    renderTab();
+    await screen.findByText("Findings (30d)");
+
+    // AC-6: the fraction is shown with the rate
+    expect(tile("Accept rate")).toHaveTextContent("0% (0/1)");
+    // AC-6: and the label of a small sample
+    expect(tile("Accept rate")).toHaveTextContent("small sample");
+  });
+
+  it("AC-21: Open goes to the agent's Stats tab with the same period", async () => {
+    nav.set("tab=stats&period=7");
+    answers["7"] = () => json(stats({ window_days: 7 }));
+    renderTab();
+    await screen.findByText("Findings (7d)");
+
+    // AC-21: the agent's Stats tab, same period
+    expect(openLinks().map((l) => l.getAttribute("href"))).toEqual([
+      "/agents/a1?tab=stats&period=7",
+      "/agents/a2?tab=stats&period=7",
+    ]);
+  });
+
+  it("AC-24: skeleton on first load", () => {
+    answers["30"] = () => new Promise<Response>(() => {});
+    renderTab();
+
+    // AC-24: a placeholder stands where the cards will be
+    expect(screen.getByTestId("skill-stats-loading")).toBeInTheDocument();
+    // the period can already be chosen
+    expect(screen.getByRole("button", { name: "7 days" })).toBeEnabled();
+  });
+
+  it("AC-25: error with Retry, period choice still works", async () => {
+    answers["30"] = () => json({}, 500);
+    answers["7"] = () => json({}, 500);
+    const user = userEvent.setup();
+    renderTab();
+
+    // AC-25: the failure is shown
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load skill stats.");
+
+    await user.click(screen.getByRole("button", { name: "7 days" }));
+    // AC-25: the period choice keeps working on the error view
+    await waitFor(() => expect(sent).toContain("/skills/s1/stats?period=7"));
+
+    answers["7"] = () => json(stats({ window_days: 7 }));
+    await user.click(await screen.findByRole("button", { name: "Retry" }));
+
+    // AC-25: Retry loads the tab
+    expect(await screen.findByText("Findings (7d)")).toBeInTheDocument();
   });
 });

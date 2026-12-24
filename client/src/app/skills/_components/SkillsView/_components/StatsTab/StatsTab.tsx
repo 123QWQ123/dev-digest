@@ -1,4 +1,4 @@
-/* Skill Stats tab — 30-day usage: agents using it, pull frequency, accept rate,
+/* Skill Stats tab — usage over the chosen period: agents using it, pull frequency, accept rate,
    findings and their categories. Findings are attributed by co-occurrence: a
    finding counts for every skill that was in its run's prompt. */
 "use client";
@@ -6,22 +6,56 @@
 import React from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
+import type { SkillStats, StatsPeriod } from "@devdigest/shared";
 import { CircularScore, ErrorState, Icon, Skeleton } from "@devdigest/ui";
 import { useSkillStats } from "@/lib/hooks/skills";
-import { CategoryDonut, StatPanel, StatTile, statStyles, toPercent } from "@/components/stats";
+import {
+  AcceptRate,
+  CategoryDonut,
+  PeriodPicker,
+  StatPanel,
+  StatTile,
+  statStyles,
+  toPercent,
+  useStatsPeriod,
+} from "@/components/stats";
 import { s } from "./styles";
 
 export function StatsTab({ skillId }: { skillId: string }) {
   const t = useTranslations("skills.stats");
-  const { data, isLoading, isError, refetch } = useSkillStats(skillId, "30");
+  const { period, setPeriod } = useStatsPeriod();
+  const { data, isError, refetch } = useSkillStats(skillId, period);
 
-  if (isLoading) return <Skeleton height={92} />;
-  if (isError || !data) return <ErrorState title={t("loadError")} onRetry={() => refetch()} />;
+  // A failed refetch keeps the numbers on screen: the error view is only for having none.
+  let body;
+  if (data) {
+    body = <SkillUsage data={data} period={period} />;
+  } else if (isError) {
+    body = <ErrorState title={t("loadError")} onRetry={() => void refetch()} />;
+  } else {
+    body = (
+      <div aria-busy="true" data-testid="skill-stats-loading">
+        <Skeleton height={92} />
+      </div>
+    );
+  }
 
+  return (
+    <div style={s.wrap} data-testid="skill-stats">
+      <div style={s.header}>
+        <PeriodPicker value={period} onChange={setPeriod} />
+      </div>
+      {body}
+    </div>
+  );
+}
+
+function SkillUsage({ data, period }: { data: SkillStats; period: StatsPeriod }) {
+  const t = useTranslations("skills.stats");
   const pull = toPercent(data.pull_rate);
   const accept = toPercent(data.accept_rate);
   return (
-    <div style={s.wrap} data-testid="skill-stats">
+    <>
       <div style={statStyles.tiles}>
         <StatTile label={t("usedBy")} value={data.used_by.length} unit={t("agentsUnit", { count: data.used_by.length })} />
         <StatTile
@@ -32,8 +66,7 @@ export function StatsTab({ skillId }: { skillId: string }) {
         />
         <StatTile
           label={t("acceptRate")}
-          value={accept ?? "—"}
-          unit={accept == null ? undefined : "%"}
+          value={<AcceptRate rate={data.accept_rate} accepted={data.accepted} dismissed={data.dismissed} />}
           adornment={accept == null ? undefined : <CircularScore score={accept} size={30} stroke={3} />}
           hint={t("acceptHint")}
         />
@@ -49,7 +82,7 @@ export function StatsTab({ skillId }: { skillId: string }) {
                 <Icon.Cpu size={14} style={{ color: "var(--accent)" }} />
                 <span style={s.agentName}>{a.name}</span>
                 {!a.enabled && <span style={s.off}>{t("linkOff")}</span>}
-                <Link href={`/agents/${a.id}?tab=skills`} style={s.open}>
+                <Link href={`/agents/${a.id}?tab=stats&period=${period}`} style={s.open}>
                   {t("open")}
                 </Link>
               </div>
@@ -61,6 +94,6 @@ export function StatsTab({ skillId }: { skillId: string }) {
         </StatPanel>
       </div>
       <p style={statStyles.footnote}>{t("footnote", { days: data.window_days })}</p>
-    </div>
+    </>
   );
 }

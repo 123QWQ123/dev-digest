@@ -1,6 +1,6 @@
 # Development Plan: Agent Performance and usage stats
 
-- Status: IN PROGRESS        <!-- DRAFT → APPROVED (by user) → IN PROGRESS → DONE / BLOCKED -->
+- Status: DONE        <!-- DRAFT → APPROVED (by user) → IN PROGRESS → DONE / BLOCKED -->
 - Revision: 2         <!-- rev 2: user answers recorded; AC-27 and the sidebar highlight added to T1–T4, T9 -->
 - Date: 2026-12-24
 - Modules: server | client (+ shared contracts)
