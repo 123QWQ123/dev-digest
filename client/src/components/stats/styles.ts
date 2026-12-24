@@ -53,5 +53,10 @@ export const s = {
     textTransform: "uppercase",
     marginBottom: 12,
   } satisfies CSSProperties,
+  periods: { display: "flex", gap: 4 } satisfies CSSProperties,
+  sync: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8 } satisfies CSSProperties,
+  syncFailed: { fontSize: 12, color: "var(--crit)" } satisfies CSSProperties,
+  note: { fontSize: 12, fontWeight: 500, color: "var(--text-muted)" } satisfies CSSProperties,
+  blockNote: { display: "block", fontSize: 12, fontWeight: 500, color: "var(--text-muted)" } satisfies CSSProperties,
   footnote: { fontSize: 12, color: "var(--text-muted)", marginTop: 14, lineHeight: 1.5 } satisfies CSSProperties,
 } as const;

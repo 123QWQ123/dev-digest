@@ -13,7 +13,7 @@ import { s } from "./styles";
 
 export function StatsTab({ skillId }: { skillId: string }) {
   const t = useTranslations("skills.stats");
-  const { data, isLoading, isError, refetch } = useSkillStats(skillId);
+  const { data, isLoading, isError, refetch } = useSkillStats(skillId, "30");
 
   if (isLoading) return <Skeleton height={92} />;
   if (isError || !data) return <ErrorState title={t("loadError")} onRetry={() => refetch()} />;

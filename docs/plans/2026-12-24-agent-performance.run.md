@@ -8,7 +8,7 @@ Plan: docs/plans/2026-12-24-agent-performance.md · Spec: specs/2026-12-24-agent
 - Run start: e3afa77e581a9dda063a8d6666b68233d10d0118
 - Phase: implement
 - Round: 0 (max 2)
-- Groups: G1 ✅ 05802d0 (T1–T5) + bench commit (T6; T6b skipped) · G2 ⏳ · G3
+- Groups: G1 ✅ 05802d0 (T1–T5), 8cbc95e (T6; T6b skipped) · G2 ✅ (next commit, T7–T9) · G3 ⏳
 - Not part of this run: .claude/launch.json (untracked, never commit)
 
 ## Implementation log
@@ -25,6 +25,10 @@ Plan: docs/plans/2026-12-24-agent-performance.md · Spec: specs/2026-12-24-agent
 - T6 measured by the main session with the user's permission, 2026-12-24 (own container, 10 000 runs, 50 000 findings, 6 agents):
   warm-up 69.2 ms; calls (ms) 22.7, 19.5, 18.6, 17.9, 17.4, 18.2, 18.1, 18.9, 17.9, 18.5; median 18.3 ms, maximum 22.7 ms (target 500 ms) → pass
 - T6b skipped (T6 within target)
+- T7 ✅ 2026-12-24 09:34 — files: client/src/lib/hooks/{keys,agents,skills,ci,reviews,index}.ts, keys.test.ts, ci.test.tsx (new), both Stats tabs (pass period "30"); verify: client test ci.test.tsx + keys.test.ts → pass (9), client typecheck → pass
+- T8 ✅ 2026-12-24 09:35 — files: client/src/components/stats/{period.ts,useStatsPeriod.ts,PeriodPicker.tsx,AcceptRate.tsx,TotalCost.tsx,SyncCiButton.tsx} + 3 test files (new), {CategoryDonut,StatTile}.tsx, helpers.ts(+test), index.ts, styles.ts, messages/en/stats.json, lib/github-urls.ts (safeHttpUrl), ci/CiRunsTable/{helpers.ts,CiRunsTable.tsx}, agent StatsTab (formatLatency import; its helpers.ts + test deleted); verify: agent-check client → pass (typecheck, lint, 468 tests, arch)
+- T9 ✅ 2026-12-24 09:37 — files: client/src/app/agent-performance/** (new: page, AgentPerformanceView + SummaryCards/RunLine, AgentTable/AgentRow, CostSplit/CostPanel, tests), vendor/ui/nav.ts, vendor/ui/charts/Donut.tsx (legend ellipsis + title), messages/en/agentPerformance.json, app-shell/helpers.ts(+test); verify: agent-check client → pass (typecheck, lint, tests, arch)
+- G2 final checks 2026-12-24 09:37 — agent-check client → pass; shared copies in sync (not changed by G2)
 
 ## Follow-ups
 

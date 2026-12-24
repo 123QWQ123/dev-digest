@@ -1,0 +1,16 @@
+{
+  "period": {
+    "label": "Period",
+    "1": "1 day",
+    "7": "7 days",
+    "30": "30 days"
+  },
+  "rateWithCounts": "{percent}% ({accepted}/{total})",
+  "smallSample": "small sample",
+  "runsWithoutCost": "{count, plural, one {# run without cost} other {# runs without cost}}",
+  "sync": {
+    "button": "Sync CI",
+    "done": "CI runs synced: {n} new",
+    "failed": "Could not sync CI runs. Try again."
+  }
+}

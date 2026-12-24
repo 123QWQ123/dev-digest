@@ -29,11 +29,16 @@ export const queryKeys = {
   skills: () => ["skills"] as const,
   skill: (id: Id) => ["skill", id] as const,
   skillVersions: (id: Id) => ["skill-versions", id] as const,
-  skillStats: (id: Id) => ["skill-stats", id] as const,
+  skillStats: (id: Id, period: Id) => ["skill-stats", id, period] as const,
   /** Prefix matching every skill's stats (a triaged finding moves them all). */
   skillStatsAll: () => ["skill-stats"] as const,
-  agentStats: (id: Id) => ["agent-stats", id] as const,
+  agentStats: (id: Id, period: Id) => ["agent-stats", id, period] as const,
+  /** Run history of one agent; under the `agent-stats` prefix so every stats invalidation covers it. */
+  agentStatsRuns: (id: Id, period: Id) => ["agent-stats", id, period, "runs"] as const,
   agentStatsAll: () => ["agent-stats"] as const,
+  agentPerf: (period: Id) => ["agent-perf", period] as const,
+  /** Prefix matching the performance page of every period. */
+  agentPerfAll: () => ["agent-perf"] as const,
   tokenCount: (text: string) => ["token-count", text] as const,
   providerModels: (provider: Id) => ["provider-models", provider] as const,
   /** Prefix matching every provider's model list (for invalidation). */

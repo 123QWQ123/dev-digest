@@ -8,14 +8,13 @@ import { useTranslations } from "next-intl";
 import { BarRow, CircularScore, ErrorState, Skeleton, Sparkline } from "@devdigest/ui";
 import { useAgentStats } from "@/lib/hooks/agents";
 import { formatCost } from "@/components/run-cost";
-import { StatPanel, StatTile, statStyles, toPercent } from "@/components/stats";
+import { StatPanel, StatTile, formatLatency, statStyles, toPercent } from "@/components/stats";
 import { SEVERITY_ROWS } from "./constants";
-import { formatLatency } from "./helpers";
 import { s } from "./styles";
 
 export function StatsTab({ agentId }: { agentId: string }) {
   const t = useTranslations("agents.stats");
-  const { data, isLoading, isError, refetch } = useAgentStats(agentId);
+  const { data, isLoading, isError, refetch } = useAgentStats(agentId, "30");
 
   if (isLoading) return <Skeleton height={92} />;
   if (isError || !data) return <ErrorState title={t("loadError")} onRetry={() => refetch()} />;

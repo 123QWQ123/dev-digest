@@ -1,5 +1,11 @@
 export { StatTile } from "./StatTile";
 export { StatPanel } from "./StatPanel";
 export { CategoryDonut } from "./CategoryDonut";
-export { formatPercent, toPercent, categoryColor } from "./helpers";
+export { PeriodPicker } from "./PeriodPicker";
+export { AcceptRate } from "./AcceptRate";
+export { TotalCost } from "./TotalCost";
+export { SyncCiButton } from "./SyncCiButton";
+export { useStatsPeriod } from "./useStatsPeriod";
+export { parsePeriod } from "./period";
+export { formatPercent, toPercent, categoryColor, formatLatency } from "./helpers";
 export { s as statStyles } from "./styles";

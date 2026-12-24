@@ -43,11 +43,23 @@ export function Donut({
           ))}
         </Pie>
       </PieChart>
-      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
         {segments.map((s, i) => (
           <div key={i} style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13 }}>
             <span style={{ width: 9, height: 9, borderRadius: 2, background: s.color }} />
-            <span style={{ color: "var(--text-secondary)", flex: 1 }}>{s.label}</span>
+            <span
+              title={s.label}
+              style={{
+                color: "var(--text-secondary)",
+                flex: 1,
+                minWidth: 0,
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {s.label}
+            </span>
             <span className="mono tnum" style={{ color: "var(--text-primary)", fontWeight: 600 }}>
               {formatValue ? formatValue(s.value) : `${valuePrefix}${s.value.toFixed(2)}`}
             </span>
