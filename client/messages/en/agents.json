@@ -136,6 +136,8 @@
     "perRun": "{value} local findings per run",
     "scoreTrend": "Review score — last {count} runs",
     "noTrend": "At least two runs in this period are needed for a trend.",
+    "scoreList": "Review score of each run",
+    "scorePoint": "{date}: {score}",
     "footnote": "Completed runs of the {days, plural, =1 {last 24 hours} other {last # days}} (failed and cancelled runs are excluded). CI runs count in runs, cost and duration. Accept rate, categories and findings per run come from local runs; findings over time also count CI runs.",
     "history": {
       "title": "Run history",

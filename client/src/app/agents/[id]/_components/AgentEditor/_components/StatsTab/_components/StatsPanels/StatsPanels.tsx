@@ -29,7 +29,15 @@ export function StatsPanels({ data, period }: { data: AgentStats; period: StatsP
           <div style={s.sub}>{t("noTrend")}</div>
         ) : (
           <div style={s.trend}>
-            <Sparkline data={data.trend.map((p) => p.value)} w={260} h={56} />
+            <div aria-hidden="true">
+              <Sparkline data={data.trend.map((p) => p.value)} w={260} h={56} />
+            </div>
+            {/* The same scores as text, in the order of the line, for screen readers. */}
+            <ul aria-label={t("scoreList")} className="sr-only">
+              {data.trend.map((p, i) => (
+                <li key={i}>{t("scorePoint", { date: p.label, score: p.value })}</li>
+              ))}
+            </ul>
             <span style={s.sub}>
               {data.trend[0]!.label} → {data.trend[data.trend.length - 1]!.label}
             </span>

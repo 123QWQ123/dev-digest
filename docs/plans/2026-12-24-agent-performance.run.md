@@ -6,8 +6,10 @@ Plan: docs/plans/2026-12-24-agent-performance.md · Spec: specs/2026-12-24-agent
 - Session model: Opus (user's choice at R0)
 - Base: 534b16727aa7aee1c4a266a5c79a33c333b3a47d
 - Run start: e3afa77e581a9dda063a8d6666b68233d10d0118
-- Phase: review (after fix round 2, scope: files of that round)
-- Round: 2 (max 2)
+- Phase: verify (re-check of R4-1, R4-2), then paused for SPEC-10 rev 3
+- Round: 3 (max 2 + 1 allowed by the user)
+- Round 3 start: 65ad41b
+- User decisions after plan-verifier: details from the video / design go into SPEC-10 (run pauses after round 3: spec-creator → implementation-planner → `/run-plan --resume`); SPEC-10 stays `approved` until all homework and lab work is finished; doc-writer runs at R7, after those additions
 - Round 2 scope: f4719e0..398e040
 - Round 2 start: 398e040
 - Round 1 start: f4719e08daefc0471601cb53b892efd4af45d019
@@ -50,6 +52,12 @@ Plan: docs/plans/2026-12-24-agent-performance.md · Spec: specs/2026-12-24-agent
 - F4 (R2-5) ✅ 2026-12-24 — files: client/src/lib/hooks/agents.test.tsx (request count compared with the count after the initial load); verify: client test related → pass
 - Final check 2026-12-24 — agent-check client → pass (typecheck, lint, 522 tests, arch)
 
+## Implementation log — fix round 3
+- F1 (R4-1) ✅ 2026-12-24 11:53 — files: client StatsTab/_components/StatsPanels/StatsPanels.tsx, messages/en/agents.json, StatsTab.test.tsx; red before fix; verify: client test related → pass (21)
+- F2 (R4-2) ✅ 2026-12-24 11:53 — files: StatsTab.test.tsx (no product change); green at once; with `trend.length < 2` mutated for a moment to `< 1` it fails, source restored
+- F3 (MISSING_MESSAGE) ✅ 2026-12-24 11:53 — files: client app/agents/[id]/page.test.tsx (`stats` messages); 0 MISSING_MESSAGE in page and StatsTab tests
+- Final check 2026-12-24 11:53 — agent-check client → pass (typecheck, lint, 524 tests, arch); not checked in a browser
+
 ## Review round 1
 architecture-reviewer: 0 findings. /code-review medium: 4 nits, no correctness bugs.
 
@@ -79,6 +87,26 @@ R1-6 checked in the browser in the dark and light themes.
 | R2-3 | /code-review | minor | client/src/app/agents/[id]/page.test.tsx:69 | new | no test that `period` is kept when the tab changes on the agent page (the code does keep it) | fix (user) | closed (fix round 2) |
 | R2-4 | /code-review | minor | client/src/app/agent-performance/…/AgentTable/styles.ts:19 | new | the link style is defined twice | fix (user) | closed (fix round 2) |
 | R2-5 | /code-review | minor | client/src/lib/hooks/agents.test.tsx:76 | new | the expected request count of the delete test is not explained | fix (user) | closed (fix round 2) |
+
+## Review round 3 (check of fix round 2, 398e040..65ad41b)
+architecture-reviewer: 0 findings (the `../../styles` import is allowed). /code-review medium: 3 items.
+
+| ID | Source | Severity | Location | New? | Finding (short) | Decision | Status |
+|---|---|---|---|---|---|---|---|
+| R3-1 | /code-review | major (as reported) | client/src/lib/hooks/agents.ts:126 | pre-existing | same as R2-1: deleting the open agent ends in an error view; the page already did so before this run, because `agent(id)` is removed and reloaded | duplicate of R2-1 | follow-up |
+| R3-2 | /code-review | minor | client/src/lib/hooks/agents.test.tsx:79 | new | negative tests might pass vacuously; refuted: both were red before the fix (8 instead of 4, 2 instead of 1) | rejected | closed |
+| R3-3 | /code-review | minor | …/AgentTable/styles.ts:20 | new | `satisfies` lost; refuted: it is on the shared `link` entry | rejected | closed |
+
+## Plan verification 1 (65ad41b)
+27/27 ACs met. server full 837 passed, client 522 passed, shared in sync. T6 numbers not re-measured by the verifier.
+
+| ID | Source | Severity | Location | New? | Finding (short) | Decision | Status |
+|---|---|---|---|---|---|---|---|
+| R4-1 | plan-verifier (S13) | minor | …/StatsTab/_components/StatsPanels/StatsPanels.tsx | new | the review score trend has no values as text (spec, Accessibility: every chart has the same numbers as text) | fix (user) | closed (fix round 3) |
+| R4-2 | plan-verifier (T10.A) | minor | …/StatsTab/StatsTab.test.tsx | new | no test for the edge case "one run: no trend line" on the agent tab | fix (user) | closed (fix round 3) |
+| R4-3 | plan-verifier (R31–R34) | spec | page and agent tab | – | video / design details in neither spec nor code: date range next to the period choice, sum in the centre of the rings, ring and caption on the accept rate card, agent icons | spec (user) | waits for SPEC-10 rev 3 |
+
+Not an issue: T8.F / T10.F (files listed as "edit" that needed no change), TP1 (order of tests and code cannot be shown from group commits), S3 (AC-14 forbids the link).
 
 ## Follow-ups
 - R2-1 pre-existing: deleting the open agent leaves its page with an error; it should go to another agent or the list

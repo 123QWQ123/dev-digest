@@ -7,6 +7,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { Agent } from "@devdigest/shared";
 import messages from "../../../../messages/en/agents.json";
 import common from "../../../../messages/en/common.json";
+import stats from "../../../../messages/en/stats.json";
 import { ToastProvider } from "@/lib/toast";
 
 const nav = vi.hoisted(() => ({ search: "", push: vi.fn(), replace: vi.fn() }));
@@ -59,7 +60,7 @@ const renderPage = (search: string) => {
   nav.search = search;
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <NextIntlClientProvider locale="en" messages={{ agents: messages, common }}>
+    <NextIntlClientProvider locale="en" messages={{ agents: messages, common, stats }}>
       <QueryClientProvider client={qc}>
         <ToastProvider>
           <AgentEditorPage />

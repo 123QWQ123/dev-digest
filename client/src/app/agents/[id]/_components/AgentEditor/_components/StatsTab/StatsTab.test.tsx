@@ -408,6 +408,43 @@ describe("Agent StatsTab", () => {
     expect(tile("Runs (30d)")).toHaveTextContent("9");
   });
 
+  // the trend line is the only drawing in the panel that ends in a dot
+  const trendDot = () => screen.getByText(/Review score — last/).closest("section")!.querySelector("circle");
+
+  it("R4-1: gives every review score with its date as text and hides the line from screen readers", async () => {
+    const trend = [
+      { label: "2026-12-22", value: 90 },
+      { label: "2026-12-23", value: 40 },
+      { label: "2026-12-24", value: 70 },
+    ];
+    statsAnswers["30"] = () => json(stats({ trend }));
+    renderTab();
+    await loaded();
+    const list = screen.getByRole("list", { name: "Review score of each run" });
+
+    // spec, Accessibility: the text has the same numbers as the chart, in the order of the line
+    expect(within(list).getAllByRole("listitem").map((i) => i.textContent)).toEqual([
+      "2026-12-22: 90",
+      "2026-12-23: 40",
+      "2026-12-24: 70",
+    ]);
+    // the drawing itself says nothing to a screen reader, so it is hidden from it
+    expect(trendDot()!.closest('[aria-hidden="true"]')).not.toBeNull();
+  });
+
+  it("R4-2: one run in the period shows its numbers without a trend line", async () => {
+    statsAnswers["30"] = () => json(stats({ runs: 1, trend: [{ label: "2026-12-24", value: 70 }] }));
+    renderTab();
+    await loaded();
+
+    // spec edge case: the numbers of the single run are shown
+    expect(tile("Runs (30d)")).toHaveTextContent("1");
+    // one point is not a trend, and the panel says why
+    expect(screen.getByText("At least two runs in this period are needed for a trend.")).toBeInTheDocument();
+    // so no line is drawn
+    expect(trendDot()).toBeNull();
+  });
+
   it("AC-24: skeleton on first load", () => {
     statsAnswers["30"] = () => new Promise<Response>(() => {});
     renderTab();
