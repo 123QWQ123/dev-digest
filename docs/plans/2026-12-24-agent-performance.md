@@ -1,6 +1,6 @@
 # Development Plan: Agent Performance and usage stats
 
-- Status: IN PROGRESS        <!-- DRAFT → APPROVED (by user) → IN PROGRESS → DONE / BLOCKED --> <!-- rev 4 (T18) approved by the user 2026-12-24; T1–T17 are DONE -->
+- Status: DONE        <!-- DRAFT → APPROVED (by user) → IN PROGRESS → DONE / BLOCKED --> <!-- rev 4 (T18) approved by the user 2026-12-24; T1–T17 are DONE -->
 - Revision: 4         <!-- rev 2: user answers recorded; AC-27 and the sidebar highlight added to T1–T4, T9 · rev 3: T13–T17 added for AC-28 – AC-34 of spec rev 3; T1–T12 unchanged and done · rev 4: T18 added for AC-35, AC-36 of spec rev 4; T1–T17 unchanged and done -->
 - Date: 2026-12-24
 - Modules: server | client (+ shared contracts)

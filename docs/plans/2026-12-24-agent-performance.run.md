@@ -6,7 +6,7 @@ Plan: docs/plans/2026-12-24-agent-performance.md · Spec: specs/2026-12-24-agent
 - Session model: Sonnet 5.6 (rev 3 part; rounds 1–3 ran on Opus by the user's choice)
 - Base: 534b16727aa7aee1c4a266a5c79a33c333b3a47d
 - Run start: e3afa77e581a9dda063a8d6666b68233d10d0118
-- Phase: implement (rev 4, T18, single-agent)
+- Phase: done after docs (R7); rev 4 verified
 - Rev 4 run start: 0fbba83 (review scope of rev 4 = 0fbba83..HEAD; arch review skipped by the user; review rounds continue at 8; fix rounds: max 2)
 - Round 5 start: 0fe1ff4
 - Rev 3 run start: e2532c8 (review scope of rev 3 = e2532c8..HEAD; review rounds continue at 5; fix rounds: max 2)
@@ -165,6 +165,23 @@ AC: 29 met, 0 not met; AC-1, 3, 4, 15, 18 "cannot verify" only because the verif
 
 Not an issue: T8.F / T10.F / T17.F (files listed as "edit" that needed no change), S3 (AC-14 forbids the link of "Deleted agents"; the skill tab has no run list by spec), R1–R13 (cut by the spec).
 
+## Review round 8 (rev 4, T18, 0fbba83..fb3407f)
+architecture-reviewer: skipped by the user (one package, arch:check green). /code-review medium: 2 nits, no correctness bugs.
+
+| ID | Source | Severity | Location | New? | Finding (short) | Decision | Status |
+|---|---|---|---|---|---|---|---|
+| R8-1 | /code-review | minor | client/src/components/stats/helpers.ts:34 | new | duplicated category rows would not add up to the centre; unreachable: both queries group by category | rejected | closed |
+| R8-2 | /code-review | minor | client/src/components/stats/CategoryDonut.tsx:16 | new | zero-value segments rely on Recharts drawing no sector; only checked in jsdom | browser check | closed: no sector for zero categories on either tab |
+
+## Browser check (fb3407f, main session, 2026-12-24, allowed by the user)
+`pnpm dev` of server and client on the dev database, reading only, Sync CI not pressed, headless agent-browser; both servers stopped after it.
+Seen and correct: page numbers equal the API (30 days: 36 runs, $0.086, 17% of 6 decided, Security Reviewer 11 runs); range "30 / 7 days · <date> – now" and "1 day · Dec 23 13:43 – now";
+totals in both cost rings and the category ring; accept rate ring and caption; agent icons in the colours of "Cost by agent", none for Deleted agents;
+five category rows with share on both tabs, no sector for 0; 24-hour times in the run history, "View trace" names and the last run tooltip; dark and light themes;
+1 day empty state; no focusable element inside a hidden drawing; no page errors.
+Seen only at 900 px: the legend label "security" is cut ("sec…", full text in the tooltip) on both tabs; not at 1024, 1280 or 1440.
+Not seen with real data: a 0% accept ring, CI runs, unknown cost, "small sample". The old numbers staying during a period switch were not checked by eye (tests cover it).
+
 ## Follow-ups
 - R2-1 pre-existing: deleting the open agent leaves its page with an error; it should go to another agent or the list
 - R1-4 minor: the bench's `.env` guard depends on import order (deferred by the user)
@@ -172,6 +189,8 @@ Not an issue: T8.F / T10.F / T17.F (files listed as "edit" that needed no change
 
 - R6-3 minor: the ring centre text is not cut when longer than about 16 characters (deferred by the user)
 - R6-4 minor: the stats placeholder function is rebuilt on every render (deferred by the user)
+
+- Cosmetic: at about 900 px the category legend label "security" is cut on both Stats tabs (full text in the tooltip)
 
 ## Run summary
 
