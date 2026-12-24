@@ -27,6 +27,17 @@ const renderPicker = () =>
     </NextIntlClientProvider>,
   );
 
+// built from local parts, so the expected day and time do not depend on the machine's time zone
+const local = (month: number, day: number, hour: number, minute: number) =>
+  new Date(2026, month, day, hour, minute).toISOString();
+
+const renderRange = (value: "1" | "7" | "30", start?: string) =>
+  render(
+    <NextIntlClientProvider locale="en" messages={{ stats: messages }}>
+      <PeriodPicker value={value} onChange={vi.fn()} start={start} />
+    </NextIntlClientProvider>,
+  );
+
 const pressed = () => screen.getByRole("button", { pressed: true }).textContent;
 
 beforeEach(() => nav.replace.mockReset());
@@ -56,5 +67,28 @@ describe("period choice", () => {
 
     // AC-2: the period is kept in the URL next to the tab, without scrolling the page
     expect(nav.replace).toHaveBeenCalledWith("/agents/a1?tab=stats&period=7", { scroll: false });
+  });
+});
+
+describe("period range", () => {
+  it.each([
+    ["30", local(10, 24, 9, 5), "30 days · Nov 24 – now"],
+    ["7", local(11, 17, 9, 5), "7 days · Dec 17 – now"],
+    ["1", local(11, 23, 14, 20), "1 day · Dec 23 14:20 – now"],
+  ] as const)("AC-28: period %s shows its start next to the choice", (value, start, out) => {
+    renderRange(value, start);
+    const range = screen.getByText(out);
+
+    // AC-28: the range is plain text, not one of the choices of the button group
+    expect(screen.getByRole("group", { name: "Period" })).not.toContainElement(range);
+    // AC-28: it is read once with the page, not announced on every reload
+    expect(range).not.toHaveAttribute("aria-live");
+  });
+
+  it("AC-28: no range without loaded numbers", () => {
+    renderRange("30");
+
+    // the start is the served one; without it nothing is claimed
+    expect(screen.queryByText(/– now/)).not.toBeInTheDocument();
   });
 });

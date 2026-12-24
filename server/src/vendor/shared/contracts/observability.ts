@@ -115,6 +115,8 @@ export const AgentStats = z.object({
   /** recent runs for a small trend chart (oldest→newest). */
   trend: z.array(StatPoint),
   period_days: z.number().int(),
+  /** ISO start of the period the numbers cover. */
+  period_start: z.string(),
   /** Counted runs whose cost is unknown; the cost figures leave them out. */
   runs_without_cost: z.number().int(),
   /** At most 5; `share` is 0..1 of the agent's local counted runs. */

@@ -71,6 +71,35 @@ describe('periods', () => {
   });
 });
 
+describe('served period start', () => {
+  const STARTS = [
+    ['1', '2026-01-14T10:00:00.000Z'],
+    ['7', '2026-01-08T10:00:00.000Z'],
+    ['30', '2025-12-16T10:00:00.000Z'],
+  ] as const;
+
+  it.each(STARTS)('AC-28: period_start of the page is now minus %s × 24 h', (period, start) => {
+    // the range on the page starts where the counted period starts
+    expect(perf({ period }).period_start).toBe(start);
+  });
+
+  it.each(STARTS)('AC-28: period_start of one agent is now minus %s × 24 h', (period, start) => {
+    const res = foldAgentStats({
+      agent: { id: 'a1', name: 'Alpha' },
+      now: NOW,
+      period,
+      usage: [],
+      findings: [],
+      categories: [],
+      severity: [],
+      skills: [],
+      recent: [],
+    });
+    // the range on the agent tab starts where the counted period starts, also without runs
+    expect(res.period_start).toBe(start);
+  });
+});
+
 describe('unknown and free cost', () => {
   it('AC-5: unknown cost is left out and counted', () => {
     const res = perf({ usage: [usage({ runs: 3, knownCostRuns: 1, costSum: 0.1 })] });
@@ -108,10 +137,34 @@ describe('summary', () => {
     expect(res.summary).toMatchObject({ most_active_agent: 'Alpha', most_active_runs: 3, runs: 6 });
   });
 
+  it('AC-33: id of the most active agent, the first by name on a tie', () => {
+    const res = perf({
+      usage: [
+        usage({ agentId: 'b', agentName: 'Beta', runs: 3 }),
+        usage({ agentId: 'a', agentName: 'Alpha', runs: 3 }),
+      ],
+    });
+    // the id belongs to the same row as the name on the most active card
+    expect(res.summary).toMatchObject({ most_active_agent: 'Alpha', most_active_agent_id: 'a' });
+  });
+
+  it('AC-33: two agents with the same name give the id of the more active one', () => {
+    const res = perf({
+      usage: [
+        usage({ agentId: 'x', agentName: 'Alpha', runs: 2 }),
+        usage({ agentId: 'y', agentName: 'Alpha', runs: 5 }),
+      ],
+    });
+    // names are not unique, so only the id says whose ring colour the card takes
+    expect(res.summary).toMatchObject({ most_active_agent_id: 'y', most_active_runs: 5 });
+  });
+
   it('AC-8: only deleted agents have runs, so there is no most active agent', () => {
     const res = perf({ usage: [usage({ agentId: null, agentName: null })] });
     // "Deleted agents" is a sum of several agents, not an agent
     expect(res.summary).toMatchObject({ most_active_agent: null, most_active_runs: null, runs: 1 });
+    // AC-33: without a most active agent there is no id to colour an icon by
+    expect(res.summary.most_active_agent_id).toBeNull();
   });
 
   it('AC-9: signed difference to the known cost of the previous period', () => {

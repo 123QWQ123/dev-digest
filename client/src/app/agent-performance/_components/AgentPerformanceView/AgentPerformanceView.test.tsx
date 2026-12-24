@@ -8,7 +8,10 @@ import type { AgentPerf, AgentPerfRow } from "@devdigest/shared";
 import messages from "../../../../../messages/en/agentPerformance.json";
 import statsMessages from "../../../../../messages/en/stats.json";
 
-const NOW = "2026-12-24T12:00:00Z";
+// built from local parts, so the expected days and times do not depend on the machine's time zone
+const local = (month: number, day: number, hour: number, minute: number) =>
+  new Date(2026, month, day, hour, minute).toISOString();
+const NOW = local(11, 24, 12, 0);
 
 const nav = vi.hoisted(() => {
   let params = new URLSearchParams();
@@ -45,15 +48,20 @@ vi.mock("@devdigest/ui", async (orig) => ({
   Donut: ({
     segments,
     formatValue,
+    center,
   }: {
-    segments: { label: string; value: number }[];
+    segments: { label: string; value: number; color: string }[];
     formatValue: (v: number) => string;
+    center?: string;
   }) => (
-    <ul data-testid="ring">
-      {segments.map((s) => (
-        <li key={s.label}>{`${s.label} ${formatValue(s.value)}`}</li>
-      ))}
-    </ul>
+    <>
+      <p data-testid="ring-centre">{center}</p>
+      <ul data-testid="ring">
+        {segments.map((s) => (
+          <li key={s.label} data-color={s.color}>{`${s.label} ${formatValue(s.value)}`}</li>
+        ))}
+      </ul>
+    </>
   ),
 }));
 
@@ -74,7 +82,7 @@ const row = (over: Partial<AgentPerfRow>): AgentPerfRow => ({
   total_cost_usd: 1.2,
   avg_cost_usd: 0.2,
   avg_latency_ms: 12_400,
-  last_run_at: "2026-12-24T09:00:00Z",
+  last_run_at: local(11, 24, 9, 0),
   findings_by_severity: { CRITICAL: 1, WARNING: 2, SUGGESTION: 2 },
   trend: [],
   runs_without_cost: 0,
@@ -87,6 +95,7 @@ const perf = (over: Partial<AgentPerf["summary"]> = {}, rest: Partial<AgentPerf>
     total_cost_usd: 1.5,
     avg_accept_rate: 0.8,
     most_active_agent: "Security Reviewer",
+    most_active_agent_id: "a1",
     accepted: 4,
     dismissed: 1,
     runs_without_cost: 2,
@@ -120,6 +129,7 @@ const perf = (over: Partial<AgentPerf["summary"]> = {}, rest: Partial<AgentPerf>
     { key: null, label: "", value: 0.3 },
   ],
   period_days: 30,
+  period_start: local(10, 24, 12, 0),
   deleted_agents: {
     runs: 1,
     accepted: 0,
@@ -263,10 +273,7 @@ describe("AgentPerformanceView", () => {
       "View",
     ]);
     // the absolute time of the last run stays reachable
-    expect(within(first!).getByText("3 hours ago")).toHaveAttribute(
-      "title",
-      new Date("2026-12-24T09:00:00Z").toLocaleString(),
-    );
+    expect(within(first!).getByText("3 hours ago")).toHaveAttribute("title", "Dec 24, 2026, 09:00");
     // AC-6: one decided finding is a small sample, shown with its fraction
     expect(second).toHaveTextContent("0% (0/1) small sample");
     // AC-5: an unknown cost is a dash, never $0.00
@@ -298,6 +305,25 @@ describe("AgentPerformanceView", () => {
     );
   });
 
+  it("AC-31: ring on the accept rate card, none without a rate", async () => {
+    renderPage();
+    await loaded();
+    const ring = () => card("Accept rate").querySelector("circle");
+
+    // AC-31: the card with a rate has a ring
+    expect(ring()).not.toBeNull();
+    // AC-32: with the number of decided findings behind it (4 accepted, 1 dismissed)
+    expect(card("Accept rate")).toHaveTextContent("based on 5 decided local findings");
+
+    answers["7"] = () => json(perf({ avg_accept_rate: null, accepted: 0, dismissed: 0 }));
+    await userEvent.setup().click(screen.getByRole("button", { name: "7 days" }));
+
+    // AC-32: the caption stays under a dash
+    await waitFor(() => expect(card("Accept rate")).toHaveTextContent("—based on 0 decided local findings"));
+    // AC-31: without a rate there is no ring
+    expect(ring()).toBeNull();
+  });
+
   it("AC-13: splits the cost by agent and by model, high to low, naming the parts without a key", async () => {
     renderPage();
     await loaded();
@@ -309,6 +335,69 @@ describe("AgentPerformanceView", () => {
     expect(items("Cost by model")).toEqual(["m1 $1.20", "Unknown model $0.300"]);
   });
 
+  it("AC-29: both rings show the total of the cost card", async () => {
+    renderPage();
+    await loaded();
+    const centre = (name: string) => within(card(name)).getByTestId("ring-centre").textContent;
+
+    // AC-29: the known total, in the format of the total cost card (2 runs have no known cost)
+    expect(within(card("Total cost")).getByText("$1.50")).toBeInTheDocument();
+    // AC-29: the split by agent has it in its centre
+    expect(centre("Cost by agent")).toBe("$1.50");
+    // AC-29: and the split by model
+    expect(centre("Cost by model")).toBe("$1.50");
+  });
+
+  it("AC-33: icon colours equal the ring parts, neutral without a part, none for deleted agents", async () => {
+    const parts = [
+      { key: null, label: "", value: 2 },
+      { key: "a2", label: "Architecture Reviewer", value: 1 },
+      { key: "a1", label: "Security Reviewer", value: 0.5 },
+    ];
+    answers["30"] = () => json(perf({}, { cost_by_agent: parts }));
+    answers["7"] = () => json(perf());
+    const user = userEvent.setup();
+    renderPage();
+    await loaded();
+    const ringColors = () =>
+      within(card("Cost by agent"))
+        .getAllByRole("listitem")
+        .map((i) => i.getAttribute("data-color"));
+    const icon = (scope: HTMLElement) => within(scope).getByTestId("agent-icon");
+    const [first, second, deleted] = bodyRows();
+    const [, architecture, security] = ringColors();
+
+    // AC-33: matched by agent, not by the order of the table
+    expect(icon(first!).style.color).toBe(security);
+    // AC-33: the other agent takes the colour of its own part
+    expect(icon(second!).style.color).toBe(architecture);
+    // AC-33: the most active card uses the colour of the same agent
+    expect(icon(card("Most active")).style.color).toBe(security);
+    // AC-33: "Deleted agents" is not an agent and has no icon
+    expect(within(deleted!).queryByTestId("agent-icon")).not.toBeInTheDocument();
+    // decorative: the name beside it says the same
+    expect(icon(first!)).toHaveAttribute("aria-hidden", "true");
+    // the icon stays outside the link, whose name is unchanged
+    expect(screen.getByRole("link", { name: "Security Reviewer" })).not.toContainElement(icon(first!));
+
+    await user.click(screen.getByRole("button", { name: "7 days" }));
+    // the 7-day split, where the second agent has no part, is on screen
+    await waitFor(() => expect(within(card("Cost by agent")).getByText("Security Reviewer $1.20")).toBeInTheDocument());
+
+    // AC-33: an agent without a part in the ring has the neutral text colour
+    expect(icon(bodyRows()[1]!).style.color).toBe("var(--text-secondary)");
+  });
+
+  it("AC-33: no icon on the most active card without a most active agent", async () => {
+    answers["30"] = () =>
+      json(perf({ most_active_agent: null, most_active_agent_id: null, most_active_runs: null }, { agents: [] }));
+    renderPage();
+    await loaded();
+
+    // the card shows a dash, so there is nobody to draw an icon for
+    expect(within(card("Most active")).queryByTestId("agent-icon")).not.toBeInTheDocument();
+  });
+
   it("AC-13: all known costs 0 give names with $0.00 and no ring; no known cost gives a text", async () => {
     answers["30"] = () => json(perf({}, { cost_by_agent: [{ key: "a1", label: "Free", value: 0 }], cost_by_model: [] }));
     renderPage();
@@ -318,6 +407,8 @@ describe("AgentPerformanceView", () => {
     expect(within(card("Cost by agent")).getByRole("listitem")).toHaveTextContent("Free$0.00");
     // a ring of zeros would draw nothing
     expect(screen.queryByTestId("ring")).not.toBeInTheDocument();
+    // AC-29: without a ring there is no centre total either
+    expect(screen.queryByTestId("ring-centre")).not.toBeInTheDocument();
     // without any known cost there is nothing to split
     expect(card("Cost by model")).toHaveTextContent("No known cost in this period");
   });
@@ -371,6 +462,71 @@ describe("AgentPerformanceView", () => {
     expect(card("Total runs")).toHaveTextContent("9");
   });
 
+  it("AC-28: the range moves on with a reload and stays when a reload fails", async () => {
+    answers.sync = () => json({ ingested: 0, skipped: 0, unreachable: [] });
+    const user = userEvent.setup();
+    renderPage();
+    await loaded();
+
+    // AC-28: the period and the served start of it
+    expect(screen.getByText("30 days · Nov 24 – now")).toBeInTheDocument();
+
+    answers["30"] = () => json(perf({}, { period_start: local(10, 25, 12, 0) }));
+    await user.click(screen.getByRole("button", { name: "Sync CI" }));
+
+    // AC-28: the range belongs to the numbers, so it moves on when they are reloaded
+    expect(await screen.findByText("30 days · Nov 25 – now")).toBeInTheDocument();
+
+    answers["30"] = () => json({}, 500);
+    await user.click(screen.getByRole("button", { name: "Sync CI" }));
+    // the second reload was asked for
+    await waitFor(() => expect(sent.filter((r) => r.startsWith("/agents/performance"))).toHaveLength(3));
+    // and it has failed and settled, so what is on screen is the final state
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+
+    // AC-28: the numbers of the last successful load stay, and so does their range
+    expect(screen.getByText("30 days · Nov 25 – now")).toBeInTheDocument();
+  });
+
+  it("AC-34: the runs line for 1 day and the last run tooltip use 24-hour time", async () => {
+    nav.set("period=1");
+    answers["1"] = () =>
+      json(
+        perf(
+          {
+            runs_over_time: [
+              { from: local(11, 23, 20, 0), to: local(11, 24, 0, 0), runs: 0 },
+              { from: local(11, 24, 0, 0), to: local(11, 24, 4, 0), runs: 9 },
+            ],
+          },
+          {
+            period_start: local(11, 23, 14, 20),
+            agents: [
+              row({ last_run_at: local(11, 23, 14, 20) }),
+              row({ agent_id: "a2", agent_name: "Architecture Reviewer", last_run_at: local(11, 24, 0, 0) }),
+            ],
+            deleted_agents: null,
+          },
+        ),
+      );
+    renderPage();
+    await loaded();
+    const [first, second] = bodyRows();
+
+    // AC-28: a one-day range starts with a time of day
+    expect(screen.getByText("1 day · Dec 23 14:20 – now")).toBeInTheDocument();
+    // AC-34: the intervals of the runs line, midnight as "00:00"
+    expect(
+      within(screen.getByRole("list", { name: "Runs over time" }))
+        .getAllByRole("listitem")
+        .map((i) => i.textContent),
+    ).toEqual(["20:00 – 00:00: 0 runs", "00:00 – 04:00: 9 runs"]);
+    // AC-34: the full time of the last run, in the afternoon
+    expect(within(first!).getByTitle("Dec 23, 2026, 14:20")).toBeInTheDocument();
+    // AC-34: and at midnight, never "24:00" or "12:00 AM"
+    expect(within(second!).getByTitle("Dec 24, 2026, 00:00")).toBeInTheDocument();
+  });
+
   it("AC-24: skeleton on first load", async () => {
     answers["30"] = () => new Promise<Response>(() => {});
     renderPage();
@@ -379,6 +535,8 @@ describe("AgentPerformanceView", () => {
     expect(screen.getByTestId("agent-performance-loading")).toBeInTheDocument();
     // no numbers or table yet
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    // AC-28: the range belongs to loaded numbers
+    expect(screen.queryByText(/– now/)).not.toBeInTheDocument();
     // the period can already be chosen
     expect(screen.getByRole("button", { name: "7 days" })).toBeEnabled();
   });
@@ -391,6 +549,8 @@ describe("AgentPerformanceView", () => {
 
     // AC-25: the failure is shown
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not load agent performance.");
+    // AC-28: a failed first load has no range
+    expect(screen.queryByText(/– now/)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "7 days" }));
     // AC-25: the period choice keeps working on the error view
@@ -413,6 +573,8 @@ describe("AgentPerformanceView", () => {
 
     // AC-26: says there is nothing to compare
     expect(await screen.findByText("No completed runs in this period")).toBeInTheDocument();
+    // AC-28: a period without runs still shows its range
+    expect(screen.getByText("30 days · Nov 24 – now")).toBeInTheDocument();
     // AC-26: and where to start a review
     expect(screen.getByRole("link", { name: "Go to Pull Requests" })).toHaveAttribute("href", href);
     // AC-26: another period can still be picked

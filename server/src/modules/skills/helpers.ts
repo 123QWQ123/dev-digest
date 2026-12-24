@@ -112,6 +112,7 @@ export function cardStats(
 export function toSkillStats(
   skillId: string,
   windowDays: number,
+  periodStart: Date,
   usedBy: SkillStats['used_by'],
   runs: SkillRunUsage | undefined,
   findings: SkillFindingUsage[],
@@ -120,6 +121,7 @@ export function toSkillStats(
   return {
     skill_id: skillId,
     window_days: windowDays,
+    period_start: periodStart.toISOString(),
     used_by: usedBy,
     agent_runs: runs?.runs ?? 0,
     runs_with_skill: runs?.usedRuns ?? 0,

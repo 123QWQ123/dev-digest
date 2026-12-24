@@ -3,11 +3,22 @@ import Link from "next/link";
 import { useNow, useFormatter, useTranslations } from "next-intl";
 import type { DeletedAgentsPerf } from "@devdigest/shared";
 import { formatCost } from "@/components/run-cost";
-import { AcceptRate, formatLatency } from "@/components/stats";
+import { AcceptRate, formatFullTime, formatLatency } from "@/components/stats";
 import { s } from "../../styles";
 
 /** Without `href` the row is a plain sum (deleted agents): nothing to open. */
-export function AgentRow({ name, href, stats }: { name: string; href?: string; stats: DeletedAgentsPerf }) {
+export function AgentRow({
+  name,
+  icon,
+  href,
+  stats,
+}: {
+  name: string;
+  /** Shown before the name, outside the link. */
+  icon?: React.ReactNode;
+  href?: string;
+  stats: DeletedAgentsPerf;
+}) {
   const t = useTranslations("agentPerformance.table");
   const format = useFormatter();
   const now = useNow();
@@ -15,6 +26,7 @@ export function AgentRow({ name, href, stats }: { name: string; href?: string; s
   return (
     <tr>
       <th scope="row" style={s.name}>
+        {icon}
         {href ? (
           <Link href={href} title={name} style={s.truncate}>
             {name}
@@ -31,7 +43,7 @@ export function AgentRow({ name, href, stats }: { name: string; href?: string; s
       <td style={s.td}>
         <AcceptRate rate={stats.accept_rate} accepted={stats.accepted} dismissed={stats.dismissed} />
       </td>
-      <td style={s.td} title={lastRun?.toLocaleString()}>
+      <td style={s.td} title={stats.last_run_at ? formatFullTime(stats.last_run_at) : undefined}>
         {lastRun ? format.relativeTime(lastRun, now) : "—"}
       </td>
       <td style={s.td}>

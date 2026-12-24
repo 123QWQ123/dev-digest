@@ -21,6 +21,7 @@ export function CategoryDonut({
     <Donut
       segments={data.map((d) => ({ label: d.category, value: d.count, color: categoryColor(d.category) }))}
       formatValue={formatValue}
+      center={String(data.reduce((sum, d) => sum + d.count, 0))}
     />
   );
 }

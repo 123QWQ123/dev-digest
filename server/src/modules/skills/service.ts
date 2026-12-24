@@ -16,6 +16,7 @@ import {
   toSkillStats,
   toSkillVersionDto,
 } from './helpers.js';
+import { DAY_MS } from './constants.js';
 import { previewSkillImport, SkillImportError } from './domain/import.js';
 
 /** Input of `createExtracted` (the Conventions Extractor's skill). */
@@ -33,7 +34,10 @@ export interface ExtractedSkillInput {
  * anything. Returns `undefined` for "not in this workspace" (route → 404).
  */
 export class SkillsService {
-  constructor(private repo: SkillsRepository) {}
+  constructor(
+    private repo: SkillsRepository,
+    private now: () => Date = () => new Date(),
+  ) {}
 
   async list(workspaceId: string): Promise<Skill[]> {
     const [rows, runs, findings] = await Promise.all([
@@ -49,12 +53,13 @@ export class SkillsService {
   /** Stats tab: usage over the last `windowDays`. undefined → 404. */
   async stats(workspaceId: string, id: string, windowDays: number): Promise<SkillStats | undefined> {
     if (!(await this.repo.getById(workspaceId, id))) return undefined;
+    const periodStart = new Date(this.now().getTime() - windowDays * DAY_MS);
     const [usedBy, runs, findings] = await Promise.all([
       this.repo.linkedAgents(id),
       this.repo.runUsage(workspaceId, windowDays, id),
       this.repo.findingUsage(workspaceId, windowDays, id),
     ]);
-    return toSkillStats(id, windowDays, usedBy, runs[0], findings);
+    return toSkillStats(id, windowDays, periodStart, usedBy, runs[0], findings);
   }
 
   async get(workspaceId: string, id: string): Promise<Skill | undefined> {

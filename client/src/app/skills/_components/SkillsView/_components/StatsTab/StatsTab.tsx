@@ -7,10 +7,10 @@ import React from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import type { SkillStats, StatsPeriod } from "@devdigest/shared";
-import { CircularScore, ErrorState, Icon, Skeleton } from "@devdigest/ui";
+import { ErrorState, Icon, Skeleton } from "@devdigest/ui";
 import { useSkillStats } from "@/lib/hooks/skills";
 import {
-  AcceptRate,
+  AcceptRateTile,
   CategoryDonut,
   PeriodPicker,
   StatPanel,
@@ -43,7 +43,7 @@ export function StatsTab({ skillId }: { skillId: string }) {
   return (
     <div style={s.wrap} data-testid="skill-stats">
       <div style={s.header}>
-        <PeriodPicker value={period} onChange={setPeriod} />
+        <PeriodPicker value={period} onChange={setPeriod} start={data?.period_start} />
       </div>
       {body}
     </div>
@@ -53,7 +53,6 @@ export function StatsTab({ skillId }: { skillId: string }) {
 function SkillUsage({ data, period }: { data: SkillStats; period: StatsPeriod }) {
   const t = useTranslations("skills.stats");
   const pull = toPercent(data.pull_rate);
-  const accept = toPercent(data.accept_rate);
   return (
     <>
       <div style={statStyles.tiles}>
@@ -64,10 +63,11 @@ function SkillUsage({ data, period }: { data: SkillStats; period: StatsPeriod })
           unit={pull == null ? undefined : "%"}
           hint={t("pullHint", { used: data.runs_with_skill, runs: data.agent_runs })}
         />
-        <StatTile
+        <AcceptRateTile
           label={t("acceptRate")}
-          value={<AcceptRate rate={data.accept_rate} accepted={data.accepted} dismissed={data.dismissed} />}
-          adornment={accept == null ? undefined : <CircularScore score={accept} size={30} stroke={3} />}
+          rate={data.accept_rate}
+          accepted={data.accepted}
+          dismissed={data.dismissed}
           hint={t("acceptHint")}
         />
         <StatTile label={t("findings", { days: data.window_days })} value={data.findings} />

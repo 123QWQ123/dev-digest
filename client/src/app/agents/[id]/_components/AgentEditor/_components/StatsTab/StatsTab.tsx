@@ -45,7 +45,7 @@ export function StatsTab({ agentId }: { agentId: string }) {
   return (
     <div style={s.wrap} data-testid="agent-stats">
       <div style={s.header}>
-        <PeriodPicker value={period} onChange={setPeriod} />
+        <PeriodPicker value={period} onChange={setPeriod} start={data?.period_start} />
         <SyncCiButton />
       </div>
       {body}

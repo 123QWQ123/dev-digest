@@ -12,6 +12,7 @@ import { useActiveRepo } from "@/lib/repo-context";
 import { AgentTable } from "./_components/AgentTable";
 import { CostSplit } from "./_components/CostSplit";
 import { SummaryCards } from "./_components/SummaryCards";
+import { agentColors } from "./helpers";
 import { s } from "./styles";
 
 export function AgentPerformanceView() {
@@ -35,11 +36,16 @@ export function AgentPerformanceView() {
       />
     );
   } else if (data) {
+    const colors = agentColors(data.cost_by_agent);
     body = (
       <>
-        <SummaryCards summary={data.summary} period={period} />
-        <AgentTable agents={data.agents} deleted={data.deleted_agents} period={period} />
-        <CostSplit byAgent={data.cost_by_agent} byModel={data.cost_by_model} />
+        <SummaryCards summary={data.summary} period={period} colors={colors} />
+        <AgentTable agents={data.agents} deleted={data.deleted_agents} period={period} colors={colors} />
+        <CostSplit
+          total={data.summary.total_cost_usd}
+          byAgent={data.cost_by_agent}
+          byModel={data.cost_by_model}
+        />
       </>
     );
   } else if (isError) {
@@ -62,7 +68,7 @@ export function AgentPerformanceView() {
             <p style={s.subtitle}>{t("subtitle")}</p>
           </div>
           <div style={s.controls}>
-            <PeriodPicker value={period} onChange={setPeriod} />
+            <PeriodPicker value={period} onChange={setPeriod} start={data?.period_start} />
             <SyncCiButton />
           </div>
         </div>

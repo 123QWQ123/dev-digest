@@ -8,3 +8,6 @@ export const SEGMENT_COLORS = [
   "#a78bfa",
   "var(--text-muted)",
 ] as const;
+
+/** Icon of an agent without a part in the ring. Not `--text-muted`: that is a ring colour. */
+export const NEUTRAL_AGENT_COLOR = "var(--text-secondary)";

@@ -195,6 +195,8 @@ export const AgentPerf = z.object({
     total_cost_usd: z.number().nullable(),
     avg_accept_rate: z.number().nullable(),
     most_active_agent: z.string().nullable(),
+    /** Id of that agent (names are not unique); null together with the name. */
+    most_active_agent_id: z.string().nullable(),
     accepted: z.number().int(),
     dismissed: z.number().int(),
     runs_without_cost: z.number().int(),
@@ -209,6 +211,8 @@ export const AgentPerf = z.object({
   cost_by_agent: z.array(PerfCostSegment),
   cost_by_model: z.array(PerfCostSegment),
   period_days: z.number().int(),
+  /** ISO start of the period the numbers cover. */
+  period_start: z.string(),
   deleted_agents: DeletedAgentsPerf.nullable(),
 });
 export type AgentPerf = z.infer<typeof AgentPerf>;

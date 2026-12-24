@@ -6,7 +6,8 @@ Plan: docs/plans/2026-12-24-agent-performance.md · Spec: specs/2026-12-24-agent
 - Session model: Sonnet 5.6 (rev 3 part; rounds 1–3 ran on Opus by the user's choice)
 - Base: 534b16727aa7aee1c4a266a5c79a33c333b3a47d
 - Run start: e3afa77e581a9dda063a8d6666b68233d10d0118
-- Phase: paused, SPEC-10 rev 3 approved 2026-12-24; implementation-planner writes plan revision 3 (T13+)
+- Phase: implement (rev 3, T13–T17, single-agent)
+- Rev 3 run start: e2532c8 (review scope of rev 3 = e2532c8..HEAD; review rounds continue at 5; fix rounds: max 2)
 - Round: 3 (max 2 + 1 allowed by the user)
 - Round 3 start: 65ad41b
 - User decisions after plan-verifier: details from the video / design go into SPEC-10 (run pauses after round 3: spec-creator → implementation-planner → `/run-plan --resume`); SPEC-10 stays `approved` until all homework and lab work is finished; doc-writer runs at R7, after those additions
@@ -137,3 +138,11 @@ Not an issue: T8.F / T10.F (files listed as "edit" that needed no change), TP1 (
 - R1-7 pre-existing: the app shell is not usable at 320 px (fixed sidebar)
 
 ## Run summary
+
+## Implementation log — rev 3 (T13–T17)
+- T13 ✅ 2026-12-24 — files: server/src/vendor/shared/contracts/{knowledge,observability,productionize}.ts, client/src/vendor/shared (synced), server agents/domain/stats.ts, skills/{service,helpers,constants}.ts, test/agent-stats-domain.test.ts, test/skills-stats.test.ts (new), fixtures of the three client view tests; verify: agent-check shared → pass, server → pass (typecheck, 679 unit, arch), agent-performance.it + skills.it → pass (28), client typecheck → pass
+- T14 ✅ 2026-12-24 — files: client components/stats/{helpers.ts(+test),PeriodPicker.tsx(+test),styles.ts,index.ts}, messages/en/stats.json, AgentPerformanceView.tsx, AgentRow.tsx, both Stats tabs, HistoryRow/helpers.ts, the three view tests; verify: agent-check client → pass (typecheck, lint, 536 tests, arch)
+- T15 ✅ 2026-12-24 — files: client vendor/ui/charts/Donut.tsx(+Donut.test.tsx new), components/stats/CategoryDonut.tsx, AgentPerformanceView.tsx, CostSplit, CostPanel, the three view tests; verify: agent-check client → pass (typecheck, lint, 544 tests, arch)
+- T16 ✅ 2026-12-24 — files: client components/stats/{AcceptRateTile.tsx(+test) new,index.ts}, vendor/ui/primitives/CircularScore.tsx(+test new), messages/en/stats.json, SummaryCards.tsx, StatsTiles.tsx, skill StatsTab.tsx, the three view tests; verify: agent-check client → pass (typecheck, lint, 555 tests, arch)
+- T17 ✅ 2026-12-24 — files: client agent-performance view {constants.ts (new), helpers.ts(+test), AgentPerformanceView.tsx(+test), _components/AgentIcon (new), AgentTable, AgentRow, SummaryCards, CostPanel}, CostSplit/constants.ts deleted; verify: agent-check client → pass (typecheck, lint, 561 tests, arch)
+- Final checks rev 3 2026-12-24 — agent-check server → pass (typecheck, unit, arch), client → pass, shared → in sync; agent-performance.it + skills.it → pass (28, after T13; no server change since); not checked in a browser

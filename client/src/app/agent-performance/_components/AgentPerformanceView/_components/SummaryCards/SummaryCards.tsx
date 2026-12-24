@@ -1,12 +1,22 @@
 import React from "react";
 import { useTranslations } from "next-intl";
 import type { AgentPerf, StatsPeriod } from "@devdigest/shared";
-import { AcceptRate, StatTile, TotalCost, statStyles } from "@/components/stats";
+import { AcceptRateTile, StatTile, TotalCost, statStyles } from "@/components/stats";
 import { formatCostDelta } from "../../helpers";
+import { AgentIcon } from "../AgentIcon";
 import { RunLine } from "./_components/RunLine";
 import { s } from "./styles";
 
-export function SummaryCards({ summary, period }: { summary: AgentPerf["summary"]; period: StatsPeriod }) {
+export function SummaryCards({
+  summary,
+  period,
+  colors,
+}: {
+  summary: AgentPerf["summary"];
+  period: StatsPeriod;
+  /** Agent id → colour of its icon. */
+  colors: Map<string, string>;
+}) {
   const t = useTranslations("agentPerformance.summary");
   const tp = useTranslations("stats.period");
   return (
@@ -33,20 +43,25 @@ export function SummaryCards({ summary, period }: { summary: AgentPerf["summary"
         />
       </div>
       <div role="group" aria-label={t("acceptRate")}>
-        <StatTile
+        <AcceptRateTile
           label={t("acceptRate")}
-          value={
-            <AcceptRate rate={summary.avg_accept_rate} accepted={summary.accepted} dismissed={summary.dismissed} />
-          }
+          rate={summary.avg_accept_rate}
+          accepted={summary.accepted}
+          dismissed={summary.dismissed}
         />
       </div>
       <div role="group" aria-label={t("mostActive")}>
         <StatTile
           label={t("mostActive")}
           value={
-            <span style={s.agentName} title={summary.most_active_agent ?? undefined}>
-              {summary.most_active_agent ?? "—"}
-            </span>
+            <>
+              {summary.most_active_agent_id != null && (
+                <AgentIcon color={colors.get(summary.most_active_agent_id)} />
+              )}
+              <span style={s.agentName} title={summary.most_active_agent ?? undefined}>
+                {summary.most_active_agent ?? "—"}
+              </span>
+            </>
           }
           note={
             summary.most_active_runs == null ? undefined : (

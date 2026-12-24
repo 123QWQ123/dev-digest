@@ -39,23 +39,31 @@ vi.mock("@devdigest/ui", async (orig) => ({
   Donut: ({
     segments,
     formatValue,
+    center,
   }: {
     segments: { label: string; value: number }[];
     formatValue: (v: number) => string;
+    center?: string;
   }) => (
-    <ul>
-      {segments.map((s) => (
-        <li key={s.label}>{`${s.label} ${formatValue(s.value)}`}</li>
-      ))}
-    </ul>
+    <>
+      <p data-testid="ring-centre">{center}</p>
+      <ul>
+        {segments.map((s) => (
+          <li key={s.label}>{`${s.label} ${formatValue(s.value)}`}</li>
+        ))}
+      </ul>
+    </>
   ),
 }));
 
 import { StatsTab } from "./StatsTab";
 
-const FROM = "2026-12-24T04:00:00Z";
-const MID = "2026-12-24T08:00:00Z";
-const TO = "2026-12-24T12:00:00Z";
+// built from local parts, so the expected days and times do not depend on the machine's time zone
+const local = (month: number, day: number, hour: number, minute: number) =>
+  new Date(2026, month, day, hour, minute).toISOString();
+const FROM = local(11, 24, 12, 0);
+const MID = local(11, 24, 16, 0);
+const TO = local(11, 24, 20, 0);
 
 const stats = (over: Partial<AgentStats> = {}): AgentStats => ({
   agent_id: "a1",
@@ -74,6 +82,7 @@ const stats = (over: Partial<AgentStats> = {}): AgentStats => ({
   findings_by_severity: { CRITICAL: 1, WARNING: 3, SUGGESTION: 3 },
   trend: [],
   period_days: 30,
+  period_start: local(10, 24, 12, 0),
   runs_without_cost: 2,
   top_skills: [
     { skill_id: "s1", name: "security-rules", runs: 8, share: 1 },
@@ -179,7 +188,6 @@ const tile = (label: string) => screen.getByText(label).parentElement!.parentEle
 const history = () => screen.getByRole("table", { name: "Run history" });
 const historyRows = () => within(history()).getAllByRole("row").slice(1);
 const loaded = () => screen.findByRole("table", { name: "Run history" });
-const hour = (iso: string) => new Date(iso).toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit" });
 
 describe("Agent StatsTab", () => {
   it("AC-1: picking 7 days requests period=7 and shows its numbers", async () => {
@@ -215,6 +223,14 @@ describe("Agent StatsTab", () => {
     expect(tile("Avg cost")).toHaveTextContent("$0.200");
     // average duration in seconds
     expect(tile("Avg duration")).toHaveTextContent("12.4 s");
+  });
+
+  it("AC-32: the accept rate says how many decided findings it is based on", async () => {
+    renderTab();
+    await loaded();
+
+    // AC-32: 4 accepted and 1 dismissed
+    expect(tile("Accept rate")).toHaveTextContent("based on 5 decided local findings");
   });
 
   it("AC-6: one dismissed finding reads 0% (0/1) with the small sample label", async () => {
@@ -255,8 +271,8 @@ describe("Agent StatsTab", () => {
     ]);
     // AC-16: one row per interval, oldest first, labelled with local hours
     expect(within(table).getAllByRole("row").slice(1).map((r) => [...r.children].map((c) => c.textContent))).toEqual([
-      [`${hour(FROM)} – ${hour(MID)}`, "1", "2", "0"],
-      [`${hour(MID)} – ${hour(TO)}`, "0", "1", "3"],
+      ["12:00 – 16:00", "1", "2", "0"],
+      ["16:00 – 20:00", "0", "1", "3"],
     ]);
     // the total of the panel is the sum of its intervals
     expect(screen.getByText("Findings by severity (7)")).toBeInTheDocument();
@@ -270,6 +286,15 @@ describe("Agent StatsTab", () => {
     expect(screen.getByText("security 7 · 58%")).toBeInTheDocument();
     // AC-17: 5 of 12 findings
     expect(screen.getByText("bug 5 · 42%")).toBeInTheDocument();
+  });
+
+  it("AC-30: 12 in the category ring", async () => {
+    renderTab();
+    await loaded();
+    const panel = screen.getByText("Findings by category").closest("section")!;
+
+    // AC-30: 7 security and 5 bug findings
+    expect(within(panel).getByTestId("ring-centre")).toHaveTextContent("12");
   });
 
   it("shows empty texts in the panels when the period has no counted runs", async () => {
@@ -286,6 +311,8 @@ describe("Agent StatsTab", () => {
     expect(screen.getByText("No findings in this period.")).toBeInTheDocument();
     // no findings by category
     expect(screen.getByText("No local findings in this period.")).toBeInTheDocument();
+    // AC-30: without a ring there is no centre total
+    expect(screen.queryByTestId("ring-centre")).not.toBeInTheDocument();
     // no decided findings is a dash, never 0%
     expect(tile("Accept rate")).toHaveTextContent("—");
   });
@@ -304,7 +331,7 @@ describe("Agent StatsTab", () => {
     expect(historyRows()).toHaveLength(20);
     // AC-18: time, PR, tokens, cost, findings, source and action of a run
     expect([...historyRows()[0]!.children].map((c) => c.textContent)).toEqual([
-      new Date(TO).toLocaleString("en", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }),
+      "Dec 24, 20:00",
       "#482",
       "9\u202F119",
       "$0.0013",
@@ -445,6 +472,53 @@ describe("Agent StatsTab", () => {
     expect(trendDot()).toBeNull();
   });
 
+  it("AC-28: shows the start of the loaded period next to the period choice", async () => {
+    renderTab();
+
+    // AC-28: the period and its served start
+    expect(await screen.findByText("30 days · Nov 24 – now")).toBeInTheDocument();
+  });
+
+  it("AC-34: range, severity intervals, history time and action names of 1 day are 24-hour", async () => {
+    nav.set("period=1");
+    statsAnswers["1"] = () =>
+      json(
+        stats({
+          period_days: 1,
+          period_start: local(11, 23, 14, 20),
+          severity_buckets: [
+            { from: local(11, 23, 20, 0), to: local(11, 24, 0, 0), CRITICAL: 1, WARNING: 0, SUGGESTION: 0 },
+            { from: local(11, 24, 0, 0), to: local(11, 24, 4, 0), CRITICAL: 0, WARNING: 1, SUGGESTION: 0 },
+          ],
+        }),
+      );
+    historyAnswers.first = page([
+      run("run-1", { ran_at: local(11, 23, 23, 59) }),
+      run("run-2", {
+        ran_at: local(11, 24, 0, 0),
+        source: "ci",
+        pr_id: null,
+        github_url: "https://github.com/acme/api/actions/runs/1",
+      }),
+    ]);
+    renderTab();
+    await loaded();
+    const intervals = within(screen.getByRole("table", { name: "Findings by severity per interval" }))
+      .getAllByRole("rowheader")
+      .map((h) => h.textContent);
+
+    // AC-28: a one-day range starts with a time of day
+    expect(screen.getByText("1 day · Dec 23 14:20 – now")).toBeInTheDocument();
+    // AC-34: the intervals of findings by severity, midnight as "00:00"
+    expect(intervals).toEqual(["20:00 – 00:00", "00:00 – 04:00"]);
+    // AC-34: the time column of the run history
+    expect(historyRows().map((r) => r.children[0]!.textContent)).toEqual(["Dec 23, 23:59", "Dec 24, 00:00"]);
+    // AC-34: the same time in the accessible name of View trace
+    expect(screen.getByRole("button", { name: "View trace, Dec 23, 23:59" })).toBeInTheDocument();
+    // AC-34: and of Open in GitHub
+    expect(screen.getByRole("link", { name: "Open in GitHub, Dec 24, 00:00" })).toBeInTheDocument();
+  });
+
   it("AC-24: skeleton on first load", () => {
     statsAnswers["30"] = () => new Promise<Response>(() => {});
     renderTab();
@@ -453,6 +527,8 @@ describe("Agent StatsTab", () => {
     expect(screen.getByTestId("agent-stats-loading")).toBeInTheDocument();
     // no table yet
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    // AC-28: the range belongs to loaded numbers
+    expect(screen.queryByText(/– now/)).not.toBeInTheDocument();
     // the period can already be chosen
     expect(screen.getByRole("button", { name: "7 days" })).toBeEnabled();
   });
@@ -465,6 +541,8 @@ describe("Agent StatsTab", () => {
 
     // AC-25: the failure is shown
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not load agent stats.");
+    // AC-28: a failed first load has no range
+    expect(screen.queryByText(/– now/)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "7 days" }));
     // AC-25: the period choice keeps working on the error view

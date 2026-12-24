@@ -53,6 +53,7 @@ export const s = {
     textTransform: "uppercase",
     marginBottom: 12,
   } satisfies CSSProperties,
+  periodRow: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8 } satisfies CSSProperties,
   periods: { display: "flex", gap: 4 } satisfies CSSProperties,
   sync: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8 } satisfies CSSProperties,
   syncFailed: { fontSize: 12, color: "var(--crit)" } satisfies CSSProperties,

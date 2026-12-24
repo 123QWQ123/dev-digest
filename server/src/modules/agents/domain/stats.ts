@@ -338,6 +338,7 @@ export function foldAgentPerf(input: PerfInput): AgentPerf {
       total_cost_usd: total.totalCost,
       avg_accept_rate: ratio(found.accepted, found.accepted + found.dismissed),
       most_active_agent: mostActive?.agent_name ?? null,
+      most_active_agent_id: mostActive?.agent_id ?? null,
       most_active_runs: mostActive?.runs ?? null,
       accepted: found.accepted,
       dismissed: found.dismissed,
@@ -350,6 +351,7 @@ export function foldAgentPerf(input: PerfInput): AgentPerf {
     cost_by_agent: costSplit(input.usage, (r) => r.agentId, (r) => r.agentName),
     cost_by_model: costSplit(input.usage, (r) => r.runModel, (r) => r.runModel),
     period_days: Number(input.period),
+    period_start: periodStart(input.now, input.period).toISOString(),
     deleted_agents: toDeletedAgents(
       usageByAgent.get(null) ?? [],
       findingsByAgent.get(null) ?? [],
@@ -399,6 +401,7 @@ export function foldAgentStats(input: AgentStatsInput): AgentStats {
       )
       .reverse(),
     period_days: Number(input.period),
+    period_start: periodStart(input.now, input.period).toISOString(),
     runs_without_cost: r.runsWithoutCost,
     top_skills: input.skills.map((s) => ({
       skill_id: s.skillId,

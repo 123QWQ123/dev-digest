@@ -193,6 +193,8 @@ export type CategoryCount = z.infer<typeof CategoryCount>;
 export const SkillStats = z.object({
   skill_id: z.string(),
   window_days: z.number().int(),
+  /** ISO start of the period the numbers cover. */
+  period_start: z.string(),
   used_by: z.array(z.object({ id: z.string(), name: z.string(), enabled: z.boolean() })),
   /** Completed runs (window) of agents that currently link the skill. */
   agent_runs: z.number().int(),

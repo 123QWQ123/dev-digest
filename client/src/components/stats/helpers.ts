@@ -31,10 +31,32 @@ export function formatLatency(ms: number | null | undefined): string {
   return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
 }
 
-/** Interval border in local time: the hour within a day, the date otherwise. */
+/* Times of day are 24-hour (SPEC-10 AC-34) in the browser's time zone; no view formats one itself. */
+
+/** `h23` prints midnight as "00:00"; `hour12: false` can print "24:00". */
+const CLOCK: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
+
+/** "14:20". */
+export function formatClockTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString("en", CLOCK);
+}
+
+/** "Dec 24". */
+export function formatDay(iso: string): string {
+  return new Date(iso).toLocaleDateString("en", { month: "short", day: "numeric" });
+}
+
+/** "Dec 24, 2026, 14:20". */
+export function formatFullTime(iso: string): string {
+  return `${formatDay(iso)}, ${new Date(iso).getFullYear()}, ${formatClockTime(iso)}`;
+}
+
+/** Interval border: the time within a day, the date otherwise. */
 export function formatIntervalBorder(iso: string, period: StatsPeriod): string {
-  const date = new Date(iso);
-  return period === "1"
-    ? date.toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit" })
-    : date.toLocaleDateString("en", { month: "short", day: "numeric" });
+  return period === "1" ? formatClockTime(iso) : formatDay(iso);
+}
+
+/** Start of the period next to the period choice: with the time only for one day. */
+export function formatRangeStart(iso: string, period: StatsPeriod): string {
+  return period === "1" ? `${formatDay(iso)} ${formatClockTime(iso)}` : formatDay(iso);
 }

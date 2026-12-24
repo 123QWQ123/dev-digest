@@ -1,6 +1,6 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -38,15 +38,20 @@ vi.mock("@devdigest/ui", async (orig) => ({
   Donut: ({
     segments,
     formatValue,
+    center,
   }: {
     segments: { label: string; value: number }[];
     formatValue: (v: number) => string;
+    center?: string;
   }) => (
-    <ul>
-      {segments.map((s) => (
-        <li key={s.label}>{`${s.label} ${formatValue(s.value)}`}</li>
-      ))}
-    </ul>
+    <>
+      <p data-testid="ring-centre">{center}</p>
+      <ul>
+        {segments.map((s) => (
+          <li key={s.label}>{`${s.label} ${formatValue(s.value)}`}</li>
+        ))}
+      </ul>
+    </>
   ),
 }));
 
@@ -55,6 +60,8 @@ import { StatsTab } from "./StatsTab";
 const stats = (over: Partial<SkillStats> = {}): SkillStats => ({
   skill_id: "s1",
   window_days: 30,
+  // local parts, so the expected day does not depend on the machine's time zone
+  period_start: new Date(2026, 10, 24, 12, 0).toISOString(),
   used_by: [
     { id: "a1", name: "Test Quality Reviewer", enabled: true },
     { id: "a2", name: "Security Reviewer", enabled: false },
@@ -123,6 +130,15 @@ describe("Skill StatsTab", () => {
     expect(screen.queryByRole("button", { name: "Sync CI" })).not.toBeInTheDocument();
   });
 
+  it("AC-30: 12 in the category ring", async () => {
+    renderTab();
+    await screen.findByText("Findings (30d)");
+    const panel = screen.getByText("Findings by category").closest("section")!;
+
+    // AC-30: 9 test and 3 bug findings
+    expect(within(panel).getByTestId("ring-centre")).toHaveTextContent("12");
+  });
+
   it("shows dashes and empty states when there are no runs yet", async () => {
     answers["30"] = () =>
       json(
@@ -162,6 +178,14 @@ describe("Skill StatsTab", () => {
     expect(sent).toEqual(["/skills/s1/stats?period=30", "/skills/s1/stats?period=7"]);
   });
 
+  it("AC-32: the accept rate says how many decided findings it is based on", async () => {
+    renderTab();
+    await screen.findByText("Findings (30d)");
+
+    // AC-32: 14 accepted and 5 dismissed
+    expect(tile("Accept rate")).toHaveTextContent("based on 19 decided local findings");
+  });
+
   it("AC-6: one dismissed finding reads 0% (0/1) with the small sample label", async () => {
     answers["30"] = () => json(stats({ accept_rate: 0, accepted: 0, dismissed: 1 }));
     renderTab();
@@ -186,6 +210,13 @@ describe("Skill StatsTab", () => {
     ]);
   });
 
+  it("AC-28: shows the start of the loaded period next to the period choice", async () => {
+    renderTab();
+
+    // AC-28: the period and its served start
+    expect(await screen.findByText("30 days · Nov 24 – now")).toBeInTheDocument();
+  });
+
   it("AC-24: skeleton on first load", () => {
     answers["30"] = () => new Promise<Response>(() => {});
     renderTab();
@@ -194,6 +225,8 @@ describe("Skill StatsTab", () => {
     expect(screen.getByTestId("skill-stats-loading")).toBeInTheDocument();
     // the period can already be chosen
     expect(screen.getByRole("button", { name: "7 days" })).toBeEnabled();
+    // AC-28: the range belongs to loaded numbers
+    expect(screen.queryByText(/– now/)).not.toBeInTheDocument();
   });
 
   it("AC-25: error with Retry, period choice still works", async () => {
@@ -204,6 +237,8 @@ describe("Skill StatsTab", () => {
 
     // AC-25: the failure is shown
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not load skill stats.");
+    // AC-28: a failed first load has no range
+    expect(screen.queryByText(/– now/)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "7 days" }));
     // AC-25: the period choice keeps working on the error view

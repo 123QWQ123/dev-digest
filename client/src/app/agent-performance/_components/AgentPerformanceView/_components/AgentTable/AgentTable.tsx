@@ -1,6 +1,7 @@
 import React from "react";
 import { useTranslations } from "next-intl";
 import type { AgentPerf, StatsPeriod } from "@devdigest/shared";
+import { AgentIcon } from "../AgentIcon";
 import { AgentRow } from "./_components/AgentRow";
 import { COLUMNS } from "./constants";
 import { s } from "./styles";
@@ -10,10 +11,13 @@ export function AgentTable({
   agents,
   deleted,
   period,
+  colors,
 }: {
   agents: AgentPerf["agents"];
   deleted: AgentPerf["deleted_agents"];
   period: StatsPeriod;
+  /** Agent id → colour of its icon. */
+  colors: Map<string, string>;
 }) {
   const t = useTranslations("agentPerformance");
   return (
@@ -34,6 +38,7 @@ export function AgentTable({
             <AgentRow
               key={a.agent_id}
               name={a.agent_name}
+              icon={<AgentIcon color={colors.get(a.agent_id)} />}
               href={`/agents/${a.agent_id}?tab=stats&period=${period}`}
               stats={a}
             />

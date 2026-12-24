@@ -8,12 +8,23 @@ export interface DonutSegment {
   color: string;
 }
 
+/** Largest size of the centre text, the width of one mono digit in em, and the air left in the hole. */
+const CENTER_MAX_PX = 20;
+const MONO_CHAR_EM = 0.6;
+const CENTER_PADDING_PX = 8;
+
+/** The largest size at which `text` still fits across a hole of `hole` px. */
+function centerFontSize(text: string, hole: number): number {
+  return Math.min(CENTER_MAX_PX, Math.floor((hole - CENTER_PADDING_PX) / (text.length * MONO_CHAR_EM)));
+}
+
 export function Donut({
   segments,
   size = 130,
   stroke = 22,
   valuePrefix = "$",
   formatValue,
+  center,
 }: {
   segments: DonutSegment[];
   size?: number;
@@ -21,28 +32,52 @@ export function Donut({
   valuePrefix?: string;
   /** Overrides the default `${valuePrefix}${value.toFixed(2)}` legend value (e.g. plain counts). */
   formatValue?: (value: number) => string;
+  /** Ready text over the hole, e.g. a total. The ring does not add up anything itself. */
+  center?: string;
 }) {
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 20 }}>
-      <PieChart width={size} height={size}>
-        <Pie
-          data={segments}
-          dataKey="value"
-          nameKey="label"
-          cx="50%"
-          cy="50%"
-          innerRadius={(size - stroke) / 2 - stroke / 2}
-          outerRadius={(size - stroke) / 2 + stroke / 2}
-          startAngle={90}
-          endAngle={-270}
-          isAnimationActive={false}
-          stroke="none"
-        >
-          {segments.map((s, i) => (
-            <Cell key={i} fill={s.color} />
-          ))}
-        </Pie>
-      </PieChart>
+      <div style={{ position: "relative", width: size, height: size, flexShrink: 0 }}>
+        {/* The drawing repeats the legend, so screen readers skip it; nothing in it takes focus. */}
+        <div aria-hidden="true">
+          <PieChart width={size} height={size}>
+            <Pie
+              data={segments}
+              dataKey="value"
+              nameKey="label"
+              cx="50%"
+              cy="50%"
+              innerRadius={(size - stroke) / 2 - stroke / 2}
+              outerRadius={(size - stroke) / 2 + stroke / 2}
+              startAngle={90}
+              endAngle={-270}
+              isAnimationActive={false}
+              rootTabIndex={-1}
+              stroke="none"
+            >
+              {segments.map((s, i) => (
+                <Cell key={i} fill={s.color} />
+              ))}
+            </Pie>
+          </PieChart>
+        </div>
+        {center !== undefined && (
+          <span
+            className="mono tnum"
+            style={{
+              position: "absolute",
+              inset: 0,
+              display: "grid",
+              placeItems: "center",
+              fontSize: centerFontSize(center, size - 2 * stroke),
+              fontWeight: 700,
+              pointerEvents: "none",
+            }}
+          >
+            {center}
+          </span>
+        )}
+      </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
         {segments.map((s, i) => (
           <div key={i} style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13 }}>
