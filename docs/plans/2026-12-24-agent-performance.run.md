@@ -6,8 +6,10 @@ Plan: docs/plans/2026-12-24-agent-performance.md · Spec: specs/2026-12-24-agent
 - Session model: Opus (user's choice at R0)
 - Base: 534b16727aa7aee1c4a266a5c79a33c333b3a47d
 - Run start: e3afa77e581a9dda063a8d6666b68233d10d0118
-- Phase: review
+- Phase: review (after fix round 2, scope: files of that round)
 - Round: 2 (max 2)
+- Round 2 scope: f4719e0..398e040
+- Round 2 start: 398e040
 - Round 1 start: f4719e08daefc0471601cb53b892efd4af45d019
 - Groups: G1 ✅ 05802d0 (T1–T5), 8cbc95e (T6; T6b skipped) · G2 ✅ 784ea12 (T7–T9) · G3 ✅ f4719e0 (T10–T12)
 - Not part of this run: .claude/launch.json (untracked, never commit)
@@ -41,6 +43,13 @@ Plan: docs/plans/2026-12-24-agent-performance.md · Spec: specs/2026-12-24-agent
 - F3 (R1-6) ✅ 2026-12-24 10:03 — files: AgentPerformanceView.tsx, its styles.ts, AgentTable/{styles.ts,_components/AgentRow/AgentRow.tsx} (accent text + underline); not checked in a browser; verify: client test related both styles.ts → pass (16)
 - Final check 2026-12-24 10:03 — agent-check client → pass (typecheck, lint, 519 tests, arch)
 
+## Implementation log — fix round 2
+- F1 (R2-2) ✅ 2026-12-24 — files: client/src/lib/hooks/agents.ts (stats invalidated only for a patch with `name`, only that agent), agents.test.tsx; 2 tests red before the fix; verify: client test related → pass (115)
+- F2 (R2-3) ✅ 2026-12-24 — files: client app/agents/[id]/page.test.tsx (no product change); with `setTab` mutated for a moment to drop the query string the test fails, source restored; verify: client test page.test → pass (2)
+- F3 (R2-4) ✅ 2026-12-24 — files: AgentTable/styles.ts (`view` reuses `link` of AgentPerformanceView/styles.ts, same values); verify: client test related → pass
+- F4 (R2-5) ✅ 2026-12-24 — files: client/src/lib/hooks/agents.test.tsx (request count compared with the count after the initial load); verify: client test related → pass
+- Final check 2026-12-24 — agent-check client → pass (typecheck, lint, 522 tests, arch)
+
 ## Review round 1
 architecture-reviewer: 0 findings. /code-review medium: 4 nits, no correctness bugs.
 
@@ -58,7 +67,21 @@ Manual browser check (dev database, reading only, Sync CI not pressed): 30 / 7 /
 agents, line sum 36); empty state for 1 day; period, name link and trace by keyboard with a visible focus ring; `period` and other parameters kept;
 trace drawer opens and returns focus; no console errors. Not seen with real data: CI rows, "Show more" (11 runs), "small sample", unknown cost.
 
+## Review round 2
+arch: skipped (no import changes in product files; only the three new test files have imports; `agent-check client arch` is green)
+R1-6 checked in the browser in the dark and light themes.
+/code-review medium: 5 nits, no correctness bugs.
+
+| ID | Source | Severity | Location | New? | Finding (short) | Decision | Status |
+|---|---|---|---|---|---|---|---|
+| R2-1 | /code-review | minor | client/src/lib/hooks/agents.ts:125 | pre-existing | deleting the agent that is open leaves its page, which reloads the deleted agent and shows an error (already so for `agent(id)`) | defer | follow-up |
+| R2-2 | /code-review | minor | client/src/lib/hooks/agents.ts:110 | new | every agent update reloads the visible stats, not only a rename | fix (user) | closed (fix round 2) |
+| R2-3 | /code-review | minor | client/src/app/agents/[id]/page.test.tsx:69 | new | no test that `period` is kept when the tab changes on the agent page (the code does keep it) | fix (user) | closed (fix round 2) |
+| R2-4 | /code-review | minor | client/src/app/agent-performance/…/AgentTable/styles.ts:19 | new | the link style is defined twice | fix (user) | closed (fix round 2) |
+| R2-5 | /code-review | minor | client/src/lib/hooks/agents.test.tsx:76 | new | the expected request count of the delete test is not explained | fix (user) | closed (fix round 2) |
+
 ## Follow-ups
+- R2-1 pre-existing: deleting the open agent leaves its page with an error; it should go to another agent or the list
 - R1-4 minor: the bench's `.env` guard depends on import order (deferred by the user)
 - R1-7 pre-existing: the app shell is not usable at 320 px (fixed sidebar)
 

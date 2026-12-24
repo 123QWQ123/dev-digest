@@ -9,11 +9,12 @@ import messages from "../../../../messages/en/agents.json";
 import common from "../../../../messages/en/common.json";
 import { ToastProvider } from "@/lib/toast";
 
-const nav = vi.hoisted(() => ({ search: "", push: vi.fn() }));
+const nav = vi.hoisted(() => ({ search: "", push: vi.fn(), replace: vi.fn() }));
 
 vi.mock("next/navigation", () => ({
   useParams: () => ({ id: "a1" }),
-  useRouter: () => ({ push: nav.push, replace: vi.fn() }),
+  usePathname: () => "/agents/a1",
+  useRouter: () => ({ push: nav.push, replace: nav.replace }),
   useSearchParams: () => new URLSearchParams(nav.search),
 }));
 vi.mock("@/components/app-shell", () => ({
@@ -41,10 +42,13 @@ const SECOND = agent("a2", "Style Reviewer");
 
 beforeEach(() => {
   nav.push.mockClear();
+  nav.replace.mockClear();
   vi.stubGlobal("fetch", async (url: string) => {
     const { pathname } = new URL(url);
     if (pathname === "/agents") return new Response(JSON.stringify([FIRST, SECOND]));
     if (pathname === "/agents/a1") return new Response(JSON.stringify(FIRST));
+    // the Stats tab stays in its loading state: its numbers play no part here
+    if (pathname.startsWith("/agents/a1/stats")) return new Promise<Response>(() => {});
     if (pathname === "/token-count") return new Response(JSON.stringify({ tokens: 1 }));
     return new Response("[]");
   });
@@ -74,5 +78,15 @@ describe("Agent editor page", () => {
 
     // AC-1: the picked period stays while moving between agents, and so does the tab
     expect(nav.push).toHaveBeenCalledWith("/agents/a2?tab=config&period=7");
+  });
+
+  it("AC-1: choosing another tab keeps the stats period", async () => {
+    const user = userEvent.setup();
+    renderPage("tab=stats&period=7");
+
+    await user.click(await screen.findByRole("button", { name: messages.editor.tabs.config }));
+
+    // AC-1: the tab changes in the URL and the picked period stays with it
+    expect(nav.replace).toHaveBeenCalledWith("/agents/a1?tab=config&period=7");
   });
 });

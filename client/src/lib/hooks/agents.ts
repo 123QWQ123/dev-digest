@@ -104,10 +104,11 @@ export function useUpdateAgent() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, patch }: UpdateAgentInput) => api.put<Agent>(`/agents/${id}`, patch),
-    onSuccess: (data) => {
+    onSuccess: (data, { id, patch }) => {
       qc.invalidateQueries({ queryKey: queryKeys.agents() });
       qc.invalidateQueries({ queryKey: queryKeys.agentPerfAll() });
-      qc.invalidateQueries({ queryKey: queryKeys.agentStatsAll() });
+      // The stats carry nothing of the agent but its name.
+      if (patch.name !== undefined) qc.invalidateQueries({ queryKey: queryKeys.agentStatsOf(id) });
       qc.setQueryData(queryKeys.agent(data.id), data);
     },
   });
