@@ -8,7 +8,7 @@ Plan: docs/plans/2026-12-24-agent-performance.md · Spec: specs/2026-12-24-agent
 - Run start: e3afa77e581a9dda063a8d6666b68233d10d0118
 - Phase: implement
 - Round: 0 (max 2)
-- Groups: G1 ⏳ · G2 · G3
+- Groups: G1 ✅ 05802d0 (T1–T5) + bench commit (T6; T6b skipped) · G2 ⏳ · G3
 - Not part of this run: .claude/launch.json (untracked, never commit)
 
 ## Implementation log
@@ -21,6 +21,10 @@ Plan: docs/plans/2026-12-24-agent-performance.md · Spec: specs/2026-12-24-agent
 - T6 ⚠️ 2026-12-24 09:30 — files: server/scripts/agent-performance-bench.ts; verify: NOT RUN. The plan's verify command (tsx through pnpm) is blocked for the implementer by the agent-guard hook; no other route was tried. Median / maximum: not measured. The script type-checks. To be run by the main session from `server/`: the Verify line of T6 in the plan
 - T6b ⛔ 2026-12-24 09:30 — not decided: depends on the T6 numbers (only if the maximum is over 500 ms); no schema or migration change made
 - G1 final checks 2026-12-24 09:30 — agent-check server → pass (typecheck, 668 unit, arch); agent-performance.it + skills.it → pass (28); shared → in sync; client typecheck → pass
+
+- T6 measured by the main session with the user's permission, 2026-12-24 (own container, 10 000 runs, 50 000 findings, 6 agents):
+  warm-up 69.2 ms; calls (ms) 22.7, 19.5, 18.6, 17.9, 17.4, 18.2, 18.1, 18.9, 17.9, 18.5; median 18.3 ms, maximum 22.7 ms (target 500 ms) → pass
+- T6b skipped (T6 within target)
 
 ## Follow-ups
 
