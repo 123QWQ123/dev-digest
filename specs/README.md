@@ -26,3 +26,4 @@ The older per-package specs in `<pkg>/specs/` stay as context for features built
 - [SPEC-07 Skill Evals (Evals tab on the Skills page)](./2026-12-15-skill-evals.md) — implemented
 - [SPEC-08 Multi-Agent Review (L07, worktree A)](./2026-12-16-multi-agent-review.md) — approved
 - [SPEC-09 Export to CI (L07 feature B)](./2026-12-16-export-to-ci.md) — approved
+- [SPEC-10 Agent Performance and usage stats (L08 bonus)](./2026-12-24-agent-performance.md) — approved
