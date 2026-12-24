@@ -111,6 +111,12 @@ flowchart TB
 Errors: `404` unknown agent / skill or one of another workspace; `422` `validation_error` for another `period` or a
 non-uuid `cursor`.
 
+`AgentPerf`, `AgentStats` and `SkillStats` carry `period_start` (ISO), the instant their period counts start from.
+The services take it from the app clock with `daysBefore` (`modules/_shared/domain/period.ts`, shared by `agents` and
+`skills`) and pass it to the queries, so the queries behind these answers do not use the database's `now()`. The skill
+card stats of `GET /skills` count from the app clock too; the agent card stats of `GET /agents` still use `now()` in SQL.
+`AgentPerf.summary.most_active_agent_id` identifies the `most_active_agent`, because names are not unique.
+
 ### Intent routes (M3)
 
 `modules/intent/routes.ts`; behaviour in [`specs/m3-intent.md`](./specs/m3-intent.md).

@@ -51,9 +51,24 @@ flowchart TD
   history (trace for local runs, a GitHub link for CI runs). The skill Stats tab links to agent stats.
 - All three keep the period in `?period=1|7|30` (30 when missing or unknown). **Sync CI** is on the page and
   the agent tab only: skill stats leave CI runs out.
-- Shared pieces (period picker and hook, accept rate, total cost, Sync CI button, tiles) live in
-  `src/components/stats`.
+- Shared pieces (period picker and hook, accept rate card, category ring, total cost, Sync CI button, tiles,
+  time formatting) live in `src/components/stats`.
 - Spec: [`specs/2026-12-24-agent-performance.md`](../specs/2026-12-24-agent-performance.md).
+
+What the views show besides the numbers:
+
+| Element | Behaviour |
+|---|---|
+| Range | Next to the period choice: the period and its start from `period_start`, then "now". The start has a time of day only for 1 day. |
+| Times of day | 24-hour, browser time zone. Format them with the helpers in `components/stats/helpers.ts`. |
+| Ring totals | The cost rings show the period's known total cost, the category ring the number of findings (`center` prop of the `Donut` primitive). |
+| Accept rate | `AcceptRateTile`: a ring (none without decided findings) and "based on N decided local findings". |
+| Agent icons | On the page, the table and the most active card (matched by `most_active_agent_id`) colour the icon like the agent's part of the "Cost by agent" ring, or neutrally if it has none. |
+| Category legend | Count and share of each of the five categories, zeros included, in a fixed order; other stored categories follow. With no findings, only the empty text. |
+
+While another period loads, the previous numbers stay, and their range, labels and (on the agent tab) run history
+follow them, not the pressed button. The placeholder never crosses to another agent or skill (`previousPeriodOf`
+in `src/lib/hooks/keys.ts`). If the new period fails to load, the view shows the error with **Retry**.
 
 ### Project Context
 

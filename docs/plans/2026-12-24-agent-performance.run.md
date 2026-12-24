@@ -6,7 +6,7 @@ Plan: docs/plans/2026-12-24-agent-performance.md · Spec: specs/2026-12-24-agent
 - Session model: Sonnet 5.6 (rev 3 part; rounds 1–3 ran on Opus by the user's choice)
 - Base: 534b16727aa7aee1c4a266a5c79a33c333b3a47d
 - Run start: e3afa77e581a9dda063a8d6666b68233d10d0118
-- Phase: done after docs (R7); rev 4 verified
+- Phase: done (rev 3 + rev 4); waits for /pr-self-review
 - Rev 4 run start: 0fbba83 (review scope of rev 4 = 0fbba83..HEAD; arch review skipped by the user; review rounds continue at 8; fix rounds: max 2)
 - Round 5 start: 0fe1ff4
 - Rev 3 run start: e2532c8 (review scope of rev 3 = e2532c8..HEAD; review rounds continue at 5; fix rounds: max 2)
@@ -193,30 +193,13 @@ Not seen with real data: a 0% accept ring, CI runs, unknown cost, "small sample"
 - Cosmetic: at about 900 px the category legend label "security" is cut on both Stats tabs (full text in the tooltip)
 
 ## Run summary
-
-## Implementation log — rev 3 (T13–T17)
-- T13 ✅ 2026-12-24 — files: server/src/vendor/shared/contracts/{knowledge,observability,productionize}.ts, client/src/vendor/shared (synced), server agents/domain/stats.ts, skills/{service,helpers,constants}.ts, test/agent-stats-domain.test.ts, test/skills-stats.test.ts (new), fixtures of the three client view tests; verify: agent-check shared → pass, server → pass (typecheck, 679 unit, arch), agent-performance.it + skills.it → pass (28), client typecheck → pass
-- T14 ✅ 2026-12-24 — files: client components/stats/{helpers.ts(+test),PeriodPicker.tsx(+test),styles.ts,index.ts}, messages/en/stats.json, AgentPerformanceView.tsx, AgentRow.tsx, both Stats tabs, HistoryRow/helpers.ts, the three view tests; verify: agent-check client → pass (typecheck, lint, 536 tests, arch)
-- T15 ✅ 2026-12-24 — files: client vendor/ui/charts/Donut.tsx(+Donut.test.tsx new), components/stats/CategoryDonut.tsx, AgentPerformanceView.tsx, CostSplit, CostPanel, the three view tests; verify: agent-check client → pass (typecheck, lint, 544 tests, arch)
-- T16 ✅ 2026-12-24 — files: client components/stats/{AcceptRateTile.tsx(+test) new,index.ts}, vendor/ui/primitives/CircularScore.tsx(+test new), messages/en/stats.json, SummaryCards.tsx, StatsTiles.tsx, skill StatsTab.tsx, the three view tests; verify: agent-check client → pass (typecheck, lint, 555 tests, arch)
-- T17 ✅ 2026-12-24 — files: client agent-performance view {constants.ts (new), helpers.ts(+test), AgentPerformanceView.tsx(+test), _components/AgentIcon (new), AgentTable, AgentRow, SummaryCards, CostPanel}, CostSplit/constants.ts deleted; verify: agent-check client → pass (typecheck, lint, 561 tests, arch)
-- Final checks rev 3 2026-12-24 — agent-check server → pass (typecheck, unit, arch), client → pass, shared → in sync; agent-performance.it + skills.it → pass (28, after T13; no server change since); not checked in a browser
-
-## Implementation log — fix round 5
-R5-1, written before the fix:
-- Invariant: whatever numbers are on screen, the range label and start next to the period choice come from the same answer (`period_days` / `window_days` + `period_start`), never from the pressed button. While another period of the same agent / skill (or of the page) loads, those numbers and their range stay; the buttons show the new choice at once. Numbers of one agent / skill never appear under another.
-- On failure of the new period: its query has no data, so the placeholder is dropped: error view with Retry, no old numbers, no range, period choice usable (AC-25). First load: skeleton, no range (AC-24).
-- Deviation from plan decision 6 (no `keepPreviousData`), by the user's choice for R5-1.
-- Red before fix (R5-1): `client test -t "R5-1"` → 7 new tests failed (PeriodPicker, 2 page, agent tab, skill tab, 2 hook); after the fix 8 passed (7 new + 1 older test of the same number). The hook test also fails when the guard is widened to any entity (`expected {…} to be undefined`), restored.
-- F1 (R5-1) ✅ 2026-12-24 — files: client lib/hooks/{keys,agents,skills}.ts, components/stats/{PeriodPicker.tsx,period.ts,index.ts}, AgentPerformanceView.tsx, both Stats tabs + their tests, PeriodPicker.test.tsx, ci.test.tsx; on the agent tab the severity intervals and the run history follow the shown period; verify: client typecheck, test → pass
-- F2 (R5-2) ✅ 2026-12-24 — files: server modules/_shared/domain/period.ts (new: DAY_MS, daysBefore), agents/{constants.ts,domain/stats.ts}, skills/{constants.ts,service.ts}; pure refactor, existing tests unchanged and green; verify: server test related → pass (63), arch → pass
-- F3 (R5-3) ✅ 2026-12-24 — files: server skills/{repository,service}.ts, test/{skills-stats,skills.it}.test.ts; red before fix: 2 unit (`expected [ 7, 7 ] to deeply equal [ 2026-01-08…, … ]`, `[ 30, 30 ]`) and 1 integration (`agent_runs` 2 instead of 1); verify: server test, skills.it → pass
-- F4 (R5-4) ✅ 2026-12-24 — files: client vendor/ui/charts/Donut.tsx(+test); red before fix: 4 cases (`expected '7px' to be '8px'`, `'3px'`, `''`); current sizes unchanged; verify: client test Donut.test → pass (10)
-- Changed expectation: none. One fixture of AC-34 (page, 1 day) now carries `period_days: 1`, as the server does; it had kept the 30 of the default fixture.
-- Final checks 2026-12-24 — agent-check server → pass (typecheck, 681 unit, arch), client → pass (typecheck, lint, 573 tests, arch), agent-performance.it + skills.it → pass (29), shared in sync; not checked in a browser
-
-## Implementation log — fix round 7
-- F1 (R7-1) ✅ 2026-12-24 13:00 — files: client skill StatsTab.tsx (the row icon of "Agents using this skill": `aria-hidden="true"`, `data-testid="agent-icon"`, as AgentIcon on the page), StatsTab.test.tsx; red before fix: "R7-1: the agent icons of Agents using this skill are hidden from screen readers" (`expect(icon).toHaveAttribute("aria-hidden", "true")`, received null); verify: client test related → pass (15), agent-check client → pass (typecheck, lint, 574 tests, arch); no visual change; not checked in a browser or with a screen reader
-
-## Implementation log — rev 4 (T18)
-- T18 ✅ 2026-12-24 13:40 — files: client components/stats/{CategoryDonut.tsx, CategoryDonut.test.tsx (new), helpers.ts, helpers.test.ts}, messages/en/{stats,agents}.json, agent StatsPanels.tsx, agent + skill StatsTab.test.tsx; red before the code: 13 failed, 42 passed; verify: agent-check client → pass (typecheck, lint, 587 tests, arch); after a two-line tidy of helpers.ts: test related (134), typecheck, lint, arch → pass; no change in server, vendor/shared or vendor/ui; not checked in a browser
+| Item | Value |
+|---|---|
+| Execution mode | rev 2: multi-agent (G1–G3) · rev 3 (T13–T17) and rev 4 (T18): single-agent |
+| Agent runs (rev 3 + 4) | implementer ×4 (T13–T17, fix 5, fix 7, T18), architecture-reviewer ×2, /code-review ×3, plan-verifier ×2 (full + delta), implementation-planner ×2 (rev 3, rev 4), spec-creator ×1 (rev 4), doc-writer ×1 |
+| Review rounds | rev 2: 1–4 · rev 3 / 4: 5, 6, 8, plus fix round 7 after verification |
+| Findings (rev 3 + 4) | round 5: 4 fixed, 1 rejected · round 6: 2 rejected, 2 deferred · verification: 1 fixed (R7-1), R14 + R15 added as spec rev 4 · round 8: 1 rejected, 1 closed by the browser check |
+| AC coverage | 36/36 (31 by plan-verifier; AC-1, 3, 4, 15, 18 by the Docker tests run in the main session, 29 passed at 95bd8f2) |
+| Checks | server typecheck · 681 tests · arch ✅ · client typecheck · lint · 587 tests · arch ✅ · shared in sync ✅ · browser check ✅ |
+| Commits (rev 3 + 4) | d86699f, e2532c8, 0fe1ff4, 95bd8f2, 97190b4, a66f7e4, 0fbba83, fb3407f, 192fae6, and the docs commit |
+| For the PR body | T6 bench (10 000 runs, 50 000 findings): median 18.3 ms, maximum 22.7 ms (target 500 ms); follow-ups above |

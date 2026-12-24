@@ -54,6 +54,9 @@
 - 2026-12-15 · `ApiError` constructor is `(message, status, code?, details?)`; swapped arguments give a silent empty alert in tests (`src/lib/api-error.ts:9`)
 - 2026-12-16 · A second worktree's studio can't use `pnpm dev`: the script hardcodes `next dev -p 3000` (`WEB_PORT` in `.env` is not read by it). Run `pnpm exec next dev -p <port>` and point `NEXT_PUBLIC_API_BASE` in that worktree's `client/.env` at its own API port (`client/package.json:7`, `client/next.config.mjs:5`)
 - 2026-12-24 · Relative times in a page test: `vi.useFakeTimers({ toFake: ["Date"] })` + `vi.setSystemTime` fixes the clock while `findBy` / `waitFor` keep working; faking all timers hangs them (`src/app/agent-performance/_components/AgentPerformanceView/AgentPerformanceView.test.tsx`)
+- 2026-12-24 · `lucide-react` 0.469.0 (`Icon.*` from `@devdigest/ui`) adds no `aria-hidden`: set it on every decorative icon (`src/app/skills/_components/SkillsView/_components/StatsTab/StatsTab.tsx:86`). Recharts `Pie` is focusable by default, so a drawing wrapped in `aria-hidden` also needs `rootTabIndex={-1}` (`src/vendor/ui/charts/Donut.tsx`)
+- 2026-12-24 · `"en"` time formatting is 12-hour by default: use `hourCycle: "h23"` (`hour12: false` can print "24:00"), and build test instants from local parts so literal times do not depend on the machine time zone (`src/components/stats/helpers.ts`, `helpers.test.ts`)
+- 2026-12-24 · TanStack Query v5 applies `placeholderData` only while a query is pending: a failed new key drops the old data and Retry brings it back. Anything driven by the URL period (range label, sibling queries, formatters) must follow the period of the shown data, and the placeholder must be limited to the same entity (`src/lib/hooks/keys.ts` `previousPeriodOf`)
 
 ## Recurring Errors & Fixes
 - 2026-11-25 · `MISSING_MESSAGE: Could not resolve prReview.x` right after adding a key to `messages/en/*.json` while `next dev` runs — not a code bug: `loadMessages` reads the JSON with `readFileSync`, outside the webpack graph, so HMR hot-swaps the component but the open tab keeps the old messages. Fix: full page reload; confirm with `curl -s 127.0.0.1:3000/ | grep <key>` (`src/i18n/request.ts:16`)
@@ -65,6 +68,7 @@
 - 2026-11-27 · `import { SomeValue } from "@devdigest/shared"` passes `tsc` and vitest but breaks the Next page at runtime with `Module not found: Can't resolve './contracts/findings.js'` (webpack can't map the barrel's `.js` re-exports to `.ts`). Client code may only `import type` from shared — mirror values locally (zod schemas, limits) like `lib/feature-models.ts`. Once hit, a running `next dev` keeps the failed resolve cached (touching files doesn't help) — restart it (`src/app/skills/_components/SkillsView/constants.ts:24`)
 - 2026-12-15 · Several always-mounted `role="status"` regions in one list make the tab's `getByRole("status")` tests ambiguous — per-row announcements use `aria-live="polite"` on a plain span (`src/components/evals/RunCaseControl/RunCaseControl.tsx:47`). A "polling stops after settle" test must advance one extra interval before the baseline read count, because settle-invalidation adds one refetch (`src/lib/hooks/evals.test.tsx`)
 - 2026-12-17 · A server-component `page.tsx` that imports anything from the `@devdigest/ui` barrel pulls `vendor/ui/charts` (recharts, no "use client") into RSC → the route 500s with `Super expression must either be null or a function`; typecheck, tests and arch stay green. In a server page import from a subpath (`@devdigest/ui/primitives`) or make the page a client component (`src/app/multi-agent-review/page.tsx:2`)
+- 2026-12-24 · A round-capped SVG arc of length 0 still paints a coloured dot: do not render the arc for a score of 0 or less (`src/vendor/ui/primitives/CircularScore.tsx`)
 
 ## Session Notes
 - 2026-11-24 · M1 run cost badge: shared `RunCostBadge`/`formatCost` in `src/components/run-cost/` used by the PR list, run timeline, and trace drawer
@@ -82,5 +86,6 @@
 - 2026-12-15 · SPEC-06 G + SPEC-07 UI: Run on case rows/Case Editor/dialog, skill Evals tab + case page, owner select in "Turn into eval case", Skills section on the Eval Dashboard; eval UI promoted to `components/evals/*`
 - 2026-12-16 · L07: Multi-Agent Review page (`/multi-agent-review`, columns/tabs, disagreements) and CI Runs page + agent CI tab with Export to CI wizard; both share the GLOBAL nav section (`src/vendor/ui/nav.ts`)
 - 2026-12-24 · SPEC-10 rev 2: `/agent-performance` page, `?period=1|7|30` shared by the page and both Stats tabs (`components/stats/`), agent run history with traces, Sync CI (`docs/plans/2026-12-24-agent-performance.md`)
+- 2026-12-24 · SPEC-10 rev 3 / rev 4: range next to the period, ring totals, accept rate ring and caption, agent icons, five-row category legend (`docs/plans/2026-12-24-agent-performance.md`, T13–T18)
 
 ## Open Questions
