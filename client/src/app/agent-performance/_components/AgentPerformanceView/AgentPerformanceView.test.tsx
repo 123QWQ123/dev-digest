@@ -500,6 +500,7 @@ describe("AgentPerformanceView", () => {
             ],
           },
           {
+            period_days: 1,
             period_start: local(11, 23, 14, 20),
             agents: [
               row({ last_run_at: local(11, 23, 14, 20) }),
@@ -579,5 +580,60 @@ describe("AgentPerformanceView", () => {
     expect(screen.getByRole("link", { name: "Go to Pull Requests" })).toHaveAttribute("href", href);
     // AC-26: another period can still be picked
     expect(screen.getByRole("button", { name: "7 days" })).toBeEnabled();
+  });
+
+  it("R5-1: while another period loads, the numbers on screen keep their own range and period", async () => {
+    let answer!: (r: Response) => void;
+    answers["7"] = () => new Promise<Response>((resolve) => (answer = resolve));
+    const user = userEvent.setup();
+    renderPage();
+    await loaded();
+
+    await user.click(screen.getByRole("button", { name: "7 days" }));
+
+    // R5-1: the new choice shows at once, before its numbers arrive
+    expect(screen.getByRole("button", { name: "7 days" })).toHaveAttribute("aria-pressed", "true");
+    // R5-1: the 30-day table stays on screen meanwhile
+    expect(screen.getByRole("table")).toBeInTheDocument();
+    // R5-1: with the range of those numbers, label and start alike
+    expect(screen.getByText("30 days · Nov 24 – now")).toBeInTheDocument();
+    // R5-1: and the difference is still named after the period it was computed for
+    expect(card("Total cost")).toHaveTextContent("vs previous 30 days");
+
+    answer(json(perf({}, { period_days: 7, period_start: local(11, 17, 12, 0) })));
+
+    // R5-1: the range moves on together with the new numbers
+    expect(await screen.findByText("7 days · Dec 17 – now")).toBeInTheDocument();
+    // R5-1: and so does the period of the difference
+    expect(card("Total cost")).toHaveTextContent("vs previous 7 days");
+  });
+
+  it("R5-1: a new period that fails to load ends in the error with Retry, without the old numbers", async () => {
+    let answer!: (r: Response) => void;
+    answers["7"] = () => new Promise<Response>((resolve) => (answer = resolve));
+    const user = userEvent.setup();
+    renderPage();
+    await loaded();
+
+    await user.click(screen.getByRole("button", { name: "7 days" }));
+    // R5-1: the old numbers stay only while the new ones are on their way
+    expect(screen.getByRole("table")).toBeInTheDocument();
+
+    answer(json({}, 500));
+
+    // AC-25: the failure is shown
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load agent performance.");
+    // AC-25: numbers of another period are not passed off as the chosen one
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    // AC-28: without numbers there is no range
+    expect(screen.queryByText(/– now/)).not.toBeInTheDocument();
+    // AC-25: the choice is still the new one and can be changed
+    expect(screen.getByRole("button", { name: "7 days" })).toHaveAttribute("aria-pressed", "true");
+
+    answers["7"] = () => json(perf({}, { period_days: 7, period_start: local(11, 17, 12, 0) }));
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+
+    // AC-25: Retry loads the chosen period
+    expect(await screen.findByText("7 days · Dec 17 – now")).toBeInTheDocument();
   });
 });

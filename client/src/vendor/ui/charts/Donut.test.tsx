@@ -27,6 +27,19 @@ describe("Donut centre", () => {
     expect(text.closest('[aria-hidden="true"]')).toBeNull();
   });
 
+  it.each([
+    ["a 14-character text", "x".repeat(14), 130, 9],
+    ["a 17-character text", "x".repeat(17), 130, 8],
+    ["a 40-character text", "x".repeat(40), 130, 8],
+    ["a hole narrower than the padding", "44", 46, 8],
+    ["a ring without a hole", "44", 44, 8],
+  ])("R5-4: %s never goes below 8 px", (_case, center, size, fontSize) => {
+    render(<Donut segments={segments} center={center} size={size} />);
+
+    // R5-4: the size still follows the room, but 8 px is the smallest readable one
+    expect(screen.getByText(center).style.fontSize).toBe(`${fontSize}px`);
+  });
+
   it("AC-29: only the drawing is hidden from screen readers, and nothing in it takes focus", () => {
     const { container } = render(<Donut segments={segments} center="44" />);
     const drawing = container.querySelector('[aria-hidden="true"]')!;

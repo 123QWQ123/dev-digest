@@ -1,9 +1,6 @@
 /** Constants for the skills module (pure — no I/O imports). */
 import { SKILL_IMPORT_MAX_BYTES } from '@devdigest/shared';
 
-/** One day of a stats period, in milliseconds. */
-export const DAY_MS = 24 * 60 * 60 * 1000;
-
 /** Version recorded for a newly-created skill. */
 export const INITIAL_SKILL_VERSION = 1;
 

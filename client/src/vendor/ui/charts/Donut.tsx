@@ -8,14 +8,16 @@ export interface DonutSegment {
   color: string;
 }
 
-/** Largest size of the centre text, the width of one mono digit in em, and the air left in the hole. */
+/** Size limits of the centre text, the width of one mono digit in em, and the air left in the hole. */
 const CENTER_MAX_PX = 20;
+const CENTER_MIN_PX = 8;
 const MONO_CHAR_EM = 0.6;
 const CENTER_PADDING_PX = 8;
 
-/** The largest size at which `text` still fits across a hole of `hole` px. */
+/** The largest size at which `text` still fits across a hole of `hole` px, but never an unreadable one. */
 function centerFontSize(text: string, hole: number): number {
-  return Math.min(CENTER_MAX_PX, Math.floor((hole - CENTER_PADDING_PX) / (text.length * MONO_CHAR_EM)));
+  const fitting = Math.floor((hole - CENTER_PADDING_PX) / (text.length * MONO_CHAR_EM));
+  return Math.max(CENTER_MIN_PX, Math.min(CENTER_MAX_PX, fitting));
 }
 
 export function Donut({

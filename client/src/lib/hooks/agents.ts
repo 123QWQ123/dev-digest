@@ -1,7 +1,7 @@
 /* hooks/agents.ts — React Query hooks for the A2 Agents tab + Agent Editor. */
 "use client";
 
-import { useInfiniteQuery, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import type {
   Agent,
@@ -13,7 +13,7 @@ import type {
   ReviewStrategy,
   StatsPeriod,
 } from "@devdigest/shared";
-import { queryKeys } from "./keys";
+import { previousPeriodOf, queryKeys } from "./keys";
 
 export function useAgents() {
   return useQuery({
@@ -36,6 +36,7 @@ export function useAgentStats(id: string | null | undefined, period: StatsPeriod
     queryKey: queryKeys.agentStats(id, period),
     queryFn: () => api.get<AgentStats>(`/agents/${id}/stats?period=${period}`),
     enabled: !!id,
+    placeholderData: previousPeriodOf<AgentStats>(id),
   });
 }
 
@@ -59,6 +60,8 @@ export function useAgentPerformance(period: StatsPeriod) {
   return useQuery({
     queryKey: queryKeys.agentPerf(period),
     queryFn: () => api.get<AgentPerf>(`/agents/performance?period=${period}`),
+    // One page per workspace: the previous period stays on screen while the next one loads.
+    placeholderData: keepPreviousData,
   });
 }
 

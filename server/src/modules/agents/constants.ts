@@ -1,4 +1,5 @@
 /** Constants for the agents module. */
+import { DAY_MS } from '../_shared/domain/period.js';
 
 /** Initial config version recorded for a newly-created agent. */
 export const INITIAL_AGENT_VERSION = 1;
@@ -19,7 +20,6 @@ export const TOP_SKILLS_LIMIT = 5;
 export const RUN_HISTORY_PAGE_SIZE = 20;
 
 const HOUR_MS = 60 * 60 * 1000;
-export const DAY_MS = 24 * HOUR_MS;
 
 /** `count` equal intervals of `intervalMs`, counted back from now. */
 export interface BucketPlan {

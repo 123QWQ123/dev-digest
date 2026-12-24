@@ -250,4 +250,28 @@ describe("Skill StatsTab", () => {
     // AC-25: Retry loads the tab
     expect(await screen.findByText("Findings (7d)")).toBeInTheDocument();
   });
+
+  it("R5-1: while another period loads, the numbers on screen keep their own range", async () => {
+    let answer!: (r: Response) => void;
+    answers["7"] = () => new Promise<Response>((resolve) => (answer = resolve));
+    const user = userEvent.setup();
+    renderTab();
+    await screen.findByText("Findings (30d)");
+
+    await user.click(screen.getByRole("button", { name: "7 days" }));
+
+    // R5-1: the new choice shows at once
+    expect(screen.getByRole("button", { name: "7 days" })).toHaveAttribute("aria-pressed", "true");
+    // R5-1: the 30-day range stays
+    expect(screen.getByText("30 days · Nov 24 – now")).toBeInTheDocument();
+    // R5-1: next to the 30-day numbers
+    expect(tile("Findings (30d)")).toHaveTextContent("12");
+
+    answer(json(stats({ window_days: 7, findings: 3, period_start: new Date(2026, 11, 17, 12, 0).toISOString() })));
+
+    // R5-1: the range moves on together with the new numbers
+    expect(await screen.findByText("7 days · Dec 17 – now")).toBeInTheDocument();
+    // R5-1: which are those of 7 days
+    expect(tile("Findings (7d)")).toHaveTextContent("3");
+  });
 });

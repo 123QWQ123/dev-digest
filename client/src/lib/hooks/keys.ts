@@ -84,3 +84,12 @@ export const queryKeys = {
   ciRuns: (agentId?: Id) => (agentId ? (["ci-runs", agentId] as const) : (["ci-runs"] as const)),
   ciInstallations: (agentId: Id) => ["ci-installations", agentId] as const,
 };
+
+/**
+ * `placeholderData` for a query keyed `[name, id, period]`: while another period of the same entity
+ * loads, its previous numbers stay. Another entity's numbers are never shown in their place.
+ */
+export function previousPeriodOf<T>(id: Id) {
+  return (previous: T | undefined, previousQuery: { queryKey: readonly unknown[] } | undefined) =>
+    previousQuery?.queryKey[1] === id ? previous : undefined;
+}

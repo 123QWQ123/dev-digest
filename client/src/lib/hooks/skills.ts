@@ -15,7 +15,7 @@ import type {
   StatsPeriod,
   UpdateSkillInput,
 } from "@devdigest/shared";
-import { queryKeys } from "./keys";
+import { previousPeriodOf, queryKeys } from "./keys";
 
 export function useSkills() {
   return useQuery({ queryKey: queryKeys.skills(), queryFn: () => api.get<Skill[]>("/skills") });
@@ -43,6 +43,7 @@ export function useSkillStats(id: string | null | undefined, period: StatsPeriod
     queryKey: queryKeys.skillStats(id, period),
     queryFn: () => api.get<SkillStats>(`/skills/${id}/stats?period=${period}`),
     enabled: !!id,
+    placeholderData: previousPeriodOf<SkillStats>(id),
   });
 }
 

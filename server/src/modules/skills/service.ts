@@ -16,7 +16,7 @@ import {
   toSkillStats,
   toSkillVersionDto,
 } from './helpers.js';
-import { DAY_MS } from './constants.js';
+import { daysBefore } from '../_shared/domain/period.js';
 import { previewSkillImport, SkillImportError } from './domain/import.js';
 
 /** Input of `createExtracted` (the Conventions Extractor's skill). */
@@ -40,10 +40,11 @@ export class SkillsService {
   ) {}
 
   async list(workspaceId: string): Promise<Skill[]> {
+    const from = daysBefore(this.now(), STATS_WINDOW_DAYS);
     const [rows, runs, findings] = await Promise.all([
       this.repo.list(workspaceId),
-      this.repo.runUsage(workspaceId, STATS_WINDOW_DAYS),
-      this.repo.findingUsage(workspaceId, STATS_WINDOW_DAYS),
+      this.repo.runUsage(workspaceId, from),
+      this.repo.findingUsage(workspaceId, from),
     ]);
     const stats = cardStats(runs, findings);
     const empty = { pull_rate: null, accept_rate: null };
@@ -53,11 +54,12 @@ export class SkillsService {
   /** Stats tab: usage over the last `windowDays`. undefined → 404. */
   async stats(workspaceId: string, id: string, windowDays: number): Promise<SkillStats | undefined> {
     if (!(await this.repo.getById(workspaceId, id))) return undefined;
-    const periodStart = new Date(this.now().getTime() - windowDays * DAY_MS);
+    // One instant for the answer and for both counts: the range names exactly what is counted.
+    const periodStart = daysBefore(this.now(), windowDays);
     const [usedBy, runs, findings] = await Promise.all([
       this.repo.linkedAgents(id),
-      this.repo.runUsage(workspaceId, windowDays, id),
-      this.repo.findingUsage(workspaceId, windowDays, id),
+      this.repo.runUsage(workspaceId, periodStart, id),
+      this.repo.findingUsage(workspaceId, periodStart, id),
     ]);
     return toSkillStats(id, windowDays, periodStart, usedBy, runs[0], findings);
   }

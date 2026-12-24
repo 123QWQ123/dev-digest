@@ -12,7 +12,8 @@ import type {
   PerfCostSegment,
   StatsPeriod,
 } from '@devdigest/shared';
-import { DAY_MS, RUN_LINE_PLANS, SEVERITY_BUCKET_PLANS, type BucketPlan } from '../constants.js';
+import { daysBefore } from '../../_shared/domain/period.js';
+import { RUN_LINE_PLANS, SEVERITY_BUCKET_PLANS, type BucketPlan } from '../constants.js';
 
 // ---- row types ---------------------------------------------------------------
 
@@ -84,7 +85,7 @@ export interface RecentScore {
 // ---- periods and intervals -----------------------------------------------------
 
 export function periodStart(now: Date, period: StatsPeriod): Date {
-  return new Date(now.getTime() - Number(period) * DAY_MS);
+  return daysBefore(now, Number(period));
 }
 
 /** The period of the same length that ends where the current one starts. */

@@ -554,4 +554,39 @@ describe("Agent StatsTab", () => {
     // AC-25: Retry loads the tab
     expect(await loaded()).toBeInTheDocument();
   });
+
+  it("R5-1: while another period loads, numbers, intervals and history stay with their own range", async () => {
+    nav.set("period=1");
+    statsAnswers["1"] = () => json(stats({ period_days: 1, period_start: local(11, 23, 14, 20) }));
+    let answer!: (r: Response) => void;
+    statsAnswers["30"] = () => new Promise<Response>((resolve) => (answer = resolve));
+    const user = userEvent.setup();
+    renderTab();
+    await loaded();
+
+    await user.click(screen.getByRole("button", { name: "30 days" }));
+
+    // R5-1: the new choice shows at once
+    expect(screen.getByRole("button", { name: "30 days" })).toHaveAttribute("aria-pressed", "true");
+    // R5-1: the 1-day range stays with the 1-day numbers
+    expect(screen.getByText("1 day · Dec 23 14:20 – now")).toBeInTheDocument();
+    // R5-1: whose tiles still name 1 day
+    expect(tile("Runs (1d)")).toHaveTextContent("9");
+    const intervals = within(screen.getByRole("table", { name: "Findings by severity per interval" }))
+      .getAllByRole("rowheader")
+      .map((h) => h.textContent);
+    // R5-1: the intervals are still those of 1 day, written as times of day
+    expect(intervals).toEqual(["12:00 – 16:00", "16:00 – 20:00"]);
+    // R5-1: the run history of the shown period stays too
+    expect(historyRows()).toHaveLength(1);
+    // R5-1: runs of 30 days must not appear under the 1-day range, so they are not asked for yet
+    expect(sent).not.toContain("/agents/a1/stats/runs?period=30");
+
+    answer(json(stats()));
+
+    // R5-1: the range moves on together with the new numbers
+    expect(await screen.findByText("30 days · Nov 24 – now")).toBeInTheDocument();
+    // R5-1: and then the history follows
+    await waitFor(() => expect(sent).toContain("/agents/a1/stats/runs?period=30"));
+  });
 });

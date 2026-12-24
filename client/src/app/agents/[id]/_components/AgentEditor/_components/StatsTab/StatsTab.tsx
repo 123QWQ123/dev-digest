@@ -5,7 +5,7 @@
 import React from "react";
 import { useTranslations } from "next-intl";
 import { ErrorState, Skeleton } from "@devdigest/ui";
-import { PeriodPicker, SyncCiButton, statStyles, useStatsPeriod } from "@/components/stats";
+import { PeriodPicker, SyncCiButton, periodOfDays, statStyles, useStatsPeriod } from "@/components/stats";
 import { useAgentRunHistory, useAgentStats } from "@/lib/hooks/agents";
 import { RunHistory } from "./_components/RunHistory";
 import { StatsPanels } from "./_components/StatsPanels";
@@ -16,7 +16,9 @@ export function StatsTab({ agentId }: { agentId: string }) {
   const t = useTranslations("agents.stats");
   const { period, setPeriod } = useStatsPeriod();
   const { data, isError, refetch } = useAgentStats(agentId, period);
-  const history = useAgentRunHistory(agentId, period);
+  // While another period loads, `data` is still the previous one: intervals and history follow it.
+  const shownPeriod = data ? periodOfDays(data.period_days) : period;
+  const history = useAgentRunHistory(agentId, shownPeriod);
 
   // A failed refetch keeps the numbers on screen: the error view is only for having none.
   let body;
@@ -24,7 +26,7 @@ export function StatsTab({ agentId }: { agentId: string }) {
     body = (
       <>
         <StatsTiles data={data} />
-        <StatsPanels data={data} period={period} />
+        <StatsPanels data={data} period={shownPeriod} />
         <div style={s.history}>
           <RunHistory history={history} />
         </div>
@@ -45,7 +47,11 @@ export function StatsTab({ agentId }: { agentId: string }) {
   return (
     <div style={s.wrap} data-testid="agent-stats">
       <div style={s.header}>
-        <PeriodPicker value={period} onChange={setPeriod} start={data?.period_start} />
+        <PeriodPicker
+          value={period}
+          onChange={setPeriod}
+          range={data && { start: data.period_start, days: data.period_days }}
+        />
         <SyncCiButton />
       </div>
       {body}

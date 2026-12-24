@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { EmptyState, ErrorState, Skeleton } from "@devdigest/ui";
 import { AppShell } from "@/components/app-shell";
-import { PeriodPicker, SyncCiButton, useStatsPeriod } from "@/components/stats";
+import { PeriodPicker, SyncCiButton, periodOfDays, useStatsPeriod } from "@/components/stats";
 import { useAgentPerformance } from "@/lib/hooks/agents";
 import { useActiveRepo } from "@/lib/repo-context";
 import { AgentTable } from "./_components/AgentTable";
@@ -39,7 +39,8 @@ export function AgentPerformanceView() {
     const colors = agentColors(data.cost_by_agent);
     body = (
       <>
-        <SummaryCards summary={data.summary} period={period} colors={colors} />
+        {/* The cards describe the answer on screen; the table links open the chosen period. */}
+        <SummaryCards summary={data.summary} period={periodOfDays(data.period_days)} colors={colors} />
         <AgentTable agents={data.agents} deleted={data.deleted_agents} period={period} colors={colors} />
         <CostSplit
           total={data.summary.total_cost_usd}
@@ -68,7 +69,11 @@ export function AgentPerformanceView() {
             <p style={s.subtitle}>{t("subtitle")}</p>
           </div>
           <div style={s.controls}>
-            <PeriodPicker value={period} onChange={setPeriod} start={data?.period_start} />
+            <PeriodPicker
+              value={period}
+              onChange={setPeriod}
+              range={data && { start: data.period_start, days: data.period_days }}
+            />
             <SyncCiButton />
           </div>
         </div>

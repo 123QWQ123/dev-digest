@@ -43,7 +43,11 @@ export function StatsTab({ skillId }: { skillId: string }) {
   return (
     <div style={s.wrap} data-testid="skill-stats">
       <div style={s.header}>
-        <PeriodPicker value={period} onChange={setPeriod} start={data?.period_start} />
+        <PeriodPicker
+          value={period}
+          onChange={setPeriod}
+          range={data && { start: data.period_start, days: data.window_days }}
+        />
       </div>
       {body}
     </div>

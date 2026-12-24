@@ -8,3 +8,8 @@ export const DEFAULT_PERIOD: StatsPeriod = "30";
 export function parsePeriod(value: string | null | undefined): StatsPeriod {
   return STATS_PERIODS.find((p) => p === value) ?? DEFAULT_PERIOD;
 }
+
+/** The period of an answer, from the number of days it covers (`period_days`, `window_days`). */
+export function periodOfDays(days: number): StatsPeriod {
+  return parsePeriod(String(days));
+}

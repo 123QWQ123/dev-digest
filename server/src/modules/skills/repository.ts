@@ -278,7 +278,7 @@ export class SkillsRepository {
   // A run "counts" for a skill when its agent currently links the skill OR the
   // run rendered it (run_skills) — so unlinking later doesn't erase history.
 
-  async runUsage(workspaceId: string, windowDays: number, skillId?: string): Promise<SkillRunUsage[]> {
+  async runUsage(workspaceId: string, from: Date, skillId?: string): Promise<SkillRunUsage[]> {
     const rows = await this.db.execute<{ skill_id: string; runs: number; used_runs: number }>(sql`
       SELECT s.id AS skill_id,
              count(*)::int AS runs,
@@ -288,7 +288,7 @@ export class SkillsRepository {
         ON r.workspace_id = s.workspace_id
        AND r.status = 'done'
        AND r.source = 'local'
-       AND r.ran_at >= now() - make_interval(days => ${windowDays})
+       AND r.ran_at >= ${from.toISOString()}::timestamptz
       LEFT JOIN ${t.runSkills} rs ON rs.run_id = r.id AND rs.skill_id = s.id
       WHERE s.workspace_id = ${workspaceId}
         ${skillId ? sql`AND s.id = ${skillId}` : sql``}
@@ -301,7 +301,7 @@ export class SkillsRepository {
 
   async findingUsage(
     workspaceId: string,
-    windowDays: number,
+    from: Date,
     skillId?: string,
   ): Promise<SkillFindingUsage[]> {
     const rows = await this.db.execute<{
@@ -321,7 +321,7 @@ export class SkillsRepository {
       JOIN ${t.findings} f ON f.review_id = rv.id
       WHERE r.workspace_id = ${workspaceId}
         AND r.status = 'done'
-        AND r.ran_at >= now() - make_interval(days => ${windowDays})
+        AND r.ran_at >= ${from.toISOString()}::timestamptz
         ${skillId ? sql`AND rs.skill_id = ${skillId}` : sql``}
       GROUP BY rs.skill_id, f.category
     `);

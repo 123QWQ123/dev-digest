@@ -6,7 +6,8 @@ Plan: docs/plans/2026-12-24-agent-performance.md · Spec: specs/2026-12-24-agent
 - Session model: Sonnet 5.6 (rev 3 part; rounds 1–3 ran on Opus by the user's choice)
 - Base: 534b16727aa7aee1c4a266a5c79a33c333b3a47d
 - Run start: e3afa77e581a9dda063a8d6666b68233d10d0118
-- Phase: implement (rev 3, T13–T17, single-agent)
+- Phase: review, round 6 (check of fix round 5)
+- Round 5 start: 0fe1ff4
 - Rev 3 run start: e2532c8 (review scope of rev 3 = e2532c8..HEAD; review rounds continue at 5; fix rounds: max 2)
 - Round: 3 (max 2 + 1 allowed by the user)
 - Round 3 start: 65ad41b
@@ -132,6 +133,17 @@ Re-check at 7794cb3: R4-1 and R4-2 met, client 524 passed.
 
 Not an issue: T8.F / T10.F (files listed as "edit" that needed no change), TP1 (order of tests and code cannot be shown from group commits), S3 (AC-14 forbids the link).
 
+## Review round 5 (rev 3, T13–T17, e2532c8..0fe1ff4)
+architecture-reviewer: 0 findings. /code-review medium: 5 nits, no correctness bugs.
+
+| ID | Source | Severity | Location | New? | Finding (short) | Decision | Status |
+|---|---|---|---|---|---|---|---|
+| R5-1 | /code-review | minor | client/src/components/stats/PeriodPicker.tsx:34 | new | the range disappears while a new period loads and the row changes height | fix (user) | closed (fix round 5) |
+| R5-2 | /code-review | minor | server/src/modules/skills/constants.ts:4 | new | second copy of the period start arithmetic (plan decision 11; the user chose to remove it) | fix (user) | closed (fix round 5) |
+| R5-3 | /code-review | minor | server/src/modules/skills/service.ts:57 | new | `period_start` uses the app clock, the usage SQL the database clock | fix (user) | closed (fix round 5) |
+| R5-4 | /code-review | minor | client/src/vendor/ui/charts/Donut.tsx:17 | new | the centre font size has no lower bound | fix (user) | closed (fix round 5) |
+| R5-5 | /code-review | minor | …/CostSplit/_components/CostPanel/CostPanel.tsx:7 | new | alias import next to relative ones; refuted: lint forbids `../../../` (`client/eslint.config.mjs:32`) | rejected | closed |
+
 ## Follow-ups
 - R2-1 pre-existing: deleting the open agent leaves its page with an error; it should go to another agent or the list
 - R1-4 minor: the bench's `.env` guard depends on import order (deferred by the user)
@@ -146,3 +158,16 @@ Not an issue: T8.F / T10.F (files listed as "edit" that needed no change), TP1 (
 - T16 ✅ 2026-12-24 — files: client components/stats/{AcceptRateTile.tsx(+test) new,index.ts}, vendor/ui/primitives/CircularScore.tsx(+test new), messages/en/stats.json, SummaryCards.tsx, StatsTiles.tsx, skill StatsTab.tsx, the three view tests; verify: agent-check client → pass (typecheck, lint, 555 tests, arch)
 - T17 ✅ 2026-12-24 — files: client agent-performance view {constants.ts (new), helpers.ts(+test), AgentPerformanceView.tsx(+test), _components/AgentIcon (new), AgentTable, AgentRow, SummaryCards, CostPanel}, CostSplit/constants.ts deleted; verify: agent-check client → pass (typecheck, lint, 561 tests, arch)
 - Final checks rev 3 2026-12-24 — agent-check server → pass (typecheck, unit, arch), client → pass, shared → in sync; agent-performance.it + skills.it → pass (28, after T13; no server change since); not checked in a browser
+
+## Implementation log — fix round 5
+R5-1, written before the fix:
+- Invariant: whatever numbers are on screen, the range label and start next to the period choice come from the same answer (`period_days` / `window_days` + `period_start`), never from the pressed button. While another period of the same agent / skill (or of the page) loads, those numbers and their range stay; the buttons show the new choice at once. Numbers of one agent / skill never appear under another.
+- On failure of the new period: its query has no data, so the placeholder is dropped: error view with Retry, no old numbers, no range, period choice usable (AC-25). First load: skeleton, no range (AC-24).
+- Deviation from plan decision 6 (no `keepPreviousData`), by the user's choice for R5-1.
+- Red before fix (R5-1): `client test -t "R5-1"` → 7 new tests failed (PeriodPicker, 2 page, agent tab, skill tab, 2 hook); after the fix 8 passed (7 new + 1 older test of the same number). The hook test also fails when the guard is widened to any entity (`expected {…} to be undefined`), restored.
+- F1 (R5-1) ✅ 2026-12-24 — files: client lib/hooks/{keys,agents,skills}.ts, components/stats/{PeriodPicker.tsx,period.ts,index.ts}, AgentPerformanceView.tsx, both Stats tabs + their tests, PeriodPicker.test.tsx, ci.test.tsx; on the agent tab the severity intervals and the run history follow the shown period; verify: client typecheck, test → pass
+- F2 (R5-2) ✅ 2026-12-24 — files: server modules/_shared/domain/period.ts (new: DAY_MS, daysBefore), agents/{constants.ts,domain/stats.ts}, skills/{constants.ts,service.ts}; pure refactor, existing tests unchanged and green; verify: server test related → pass (63), arch → pass
+- F3 (R5-3) ✅ 2026-12-24 — files: server skills/{repository,service}.ts, test/{skills-stats,skills.it}.test.ts; red before fix: 2 unit (`expected [ 7, 7 ] to deeply equal [ 2026-01-08…, … ]`, `[ 30, 30 ]`) and 1 integration (`agent_runs` 2 instead of 1); verify: server test, skills.it → pass
+- F4 (R5-4) ✅ 2026-12-24 — files: client vendor/ui/charts/Donut.tsx(+test); red before fix: 4 cases (`expected '7px' to be '8px'`, `'3px'`, `''`); current sizes unchanged; verify: client test Donut.test → pass (10)
+- Changed expectation: none. One fixture of AC-34 (page, 1 day) now carries `period_days: 1`, as the server does; it had kept the 30 of the default fixture.
+- Final checks 2026-12-24 — agent-check server → pass (typecheck, 681 unit, arch), client → pass (typecheck, lint, 573 tests, arch), agent-performance.it + skills.it → pass (29), shared in sync; not checked in a browser

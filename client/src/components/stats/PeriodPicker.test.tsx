@@ -34,7 +34,7 @@ const local = (month: number, day: number, hour: number, minute: number) =>
 const renderRange = (value: "1" | "7" | "30", start?: string) =>
   render(
     <NextIntlClientProvider locale="en" messages={{ stats: messages }}>
-      <PeriodPicker value={value} onChange={vi.fn()} start={start} />
+      <PeriodPicker value={value} onChange={vi.fn()} range={start ? { start, days: Number(value) } : undefined} />
     </NextIntlClientProvider>,
   );
 
@@ -90,5 +90,18 @@ describe("period range", () => {
 
     // the start is the served one; without it nothing is claimed
     expect(screen.queryByText(/– now/)).not.toBeInTheDocument();
+  });
+
+  it("R5-1: the range names the period of the shown numbers, not the pressed one", () => {
+    render(
+      <NextIntlClientProvider locale="en" messages={{ stats: messages }}>
+        <PeriodPicker value="7" onChange={vi.fn()} range={{ start: local(10, 24, 9, 5), days: 30 }} />
+      </NextIntlClientProvider>,
+    );
+
+    // R5-1: a 30-day start is never labelled "7 days"
+    expect(screen.getByText("30 days · Nov 24 – now")).toBeInTheDocument();
+    // R5-1: while the choice already shows what was picked
+    expect(pressed()).toBe("7 days");
   });
 });

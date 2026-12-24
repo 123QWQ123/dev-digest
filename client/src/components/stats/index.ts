@@ -7,7 +7,7 @@ export { AcceptRateTile } from "./AcceptRateTile";
 export { TotalCost } from "./TotalCost";
 export { SyncCiButton } from "./SyncCiButton";
 export { useStatsPeriod } from "./useStatsPeriod";
-export { parsePeriod } from "./period";
+export { parsePeriod, periodOfDays } from "./period";
 export {
   formatPercent,
   toPercent,

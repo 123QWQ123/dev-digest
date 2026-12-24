@@ -81,3 +81,28 @@ describe("stats hooks", () => {
     await waitFor(() => expect(result.current.hasNextPage).toBe(false));
   });
 });
+
+describe("stats hooks while the period changes", () => {
+  it.each([
+    ["agent", useAgentStats],
+    ["skill", useSkillStats],
+  ])("R5-1: %s stats keep the previous period, never another one's numbers", async (_name, useStats) => {
+    const { result, rerender } = renderHook(
+      ({ id, period }: { id: string; period: "7" | "30" }) => useStats(id, period),
+      { wrapper: wrapper(), initialProps: { id: "x1", period: "30" } },
+    );
+    // the first period is loaded, so there are numbers that could stay on screen
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    const shown = result.current.data;
+
+    rerender({ id: "x1", period: "7" });
+    // R5-1: the same entity keeps its numbers until the new period answers
+    expect(result.current.data).toBe(shown);
+    // R5-1: then the answer of the new period takes their place
+    await waitFor(() => expect(result.current.isPlaceholderData).toBe(false));
+
+    rerender({ id: "x2", period: "7" });
+    // R5-1: numbers of one agent or skill never stand in for another
+    expect(result.current.data).toBeUndefined();
+  });
+});
