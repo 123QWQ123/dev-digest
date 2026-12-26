@@ -35,3 +35,14 @@ export function githubBlobUrl(
   }
   return url;
 }
+
+/** Only http(s) URLs are rendered as links (job and run URLs come from GitHub data). */
+export function safeHttpUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" || u.protocol === "http:" ? u.href : null;
+  } catch {
+    return null;
+  }
+}

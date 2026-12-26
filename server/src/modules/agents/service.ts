@@ -2,7 +2,6 @@ import type { Container } from '../../platform/container.js';
 import type {
   Agent,
   AgentSkill,
-  AgentStats,
   AgentVersion,
   CiFailOn,
   ModelInfo,
@@ -15,11 +14,9 @@ import {
   agentCardStats,
   toAgentDto,
   toAgentSkillDto,
-  toAgentStats,
   toAgentVersionDto,
 } from './helpers.js';
 import { ValidationError } from '../../platform/errors.js';
-import { STATS_TREND_RUNS } from './constants.js';
 
 /** The container members this code actually uses (explicit deps, not a service locator). */
 export type AgentsServiceDeps = Pick<Container, 'llm'>;
@@ -82,18 +79,6 @@ export class AgentsService {
       skill_count: counts.get(r.id) ?? 0,
       stats: stats.get(r.id) ?? empty,
     }));
-  }
-
-  /** Stats tab (M7 contract): aggregates over the last STATS_WINDOW_DAYS. undefined → 404. */
-  async stats(workspaceId: string, agentId: string): Promise<AgentStats | undefined> {
-    const agent = await this.repo.getById(workspaceId, agentId);
-    if (!agent) return undefined;
-    const [runs, findings, recent] = await Promise.all([
-      this.repo.runAggregates(workspaceId, STATS_WINDOW_DAYS, agentId),
-      this.repo.findingAggregates(workspaceId, STATS_WINDOW_DAYS, agentId),
-      this.repo.recentRuns(agentId, STATS_TREND_RUNS),
-    ]);
-    return toAgentStats(agent, runs[0], findings, recent);
   }
 
   async get(workspaceId: string, id: string): Promise<Agent | undefined> {

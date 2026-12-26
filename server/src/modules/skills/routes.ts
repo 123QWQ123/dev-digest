@@ -8,6 +8,7 @@ import {
   SkillImportRequest,
   SkillStats,
   SkillVersion,
+  StatsPeriodQuery,
   UpdateSkillInput,
 } from '@devdigest/shared';
 import { getContext } from '../_shared/context.js';
@@ -28,7 +29,7 @@ const VersionParams = z.object({
  *   POST   /skills                               → create (v1)
  *   PUT    /skills/:id                           → update (content change → new version)
  *   DELETE /skills/:id                           → delete (agent links cascade)
- *   GET    /skills/:id/stats                     → 30-day usage (pull/accept rate, findings)
+ *   GET    /skills/:id/stats                     → usage over `?period=` (1 | 7 | 30, default 30)
  *   GET    /skills/:id/versions                  → history, newest first
  *   GET    /skills/:id/versions/:version         → one snapshot
  *   POST   /skills/:id/versions/:version/restore → switch to that snapshot (no new version)
@@ -86,10 +87,10 @@ export default async function skillsRoutes(appBase: FastifyInstance) {
 
   app.get(
     '/skills/:id/stats',
-    { schema: { params: IdParams, response: { 200: SkillStats } } },
+    { schema: { params: IdParams, querystring: StatsPeriodQuery, response: { 200: SkillStats } } },
     async (req) => {
       const { workspaceId } = await getContext(app.container, req);
-      const stats = await service.stats(workspaceId, req.params.id);
+      const stats = await service.stats(workspaceId, req.params.id, Number(req.query.period));
       if (!stats) throw new NotFoundError('Skill not found');
       return stats;
     },

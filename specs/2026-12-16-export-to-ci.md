@@ -241,6 +241,8 @@ finished runs from GitHub so the user still sees every CI review, its cost and v
   `source='ci'` runs (D10).
 - **AC-61** (verify: test) The agent Stats tab and skill stats shall exclude `source='ci'` runs from every count,
   cost and duration (D10).
+  *(Superseded for the agent Stats tab by [SPEC-10](./2026-12-24-agent-performance.md) AC-4: CI runs count there; skill
+  stats still exclude them.)*
 
 ## Edge cases
 - Agent has no skills → no `.devdigest/skills/` files; manifest `skills: []` (AC-5, AC-6).
@@ -400,3 +402,4 @@ User answers, 2026-12-16 (relayed by the main session). No open clarification re
   records (Learn, SPEC-08 AC-35); the non-goal "exported empty" replaced by "not injected by the runner".
 - rev 5 (2026-12-19, pr-self-review): AC-8 — `draft` records stay in the export; the Learn click counts as the human
   confirmation (decided by the user); the content is redacted at Learn time.
+- note (2026-12-24): AC-61 / D10 superseded by SPEC-10 AC-4 for the agent Stats tab only; no other change.

@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 
 export const s = {
   wrap: { maxWidth: 980 } satisfies CSSProperties,
+  header: { marginBottom: 12 } satisfies CSSProperties,
   agentRow: (enabled: boolean): CSSProperties => ({
     display: "flex",
     alignItems: "center",

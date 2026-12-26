@@ -150,6 +150,7 @@ export function useFindingAction() {
         queryKeys.agents(),
         queryKeys.skills(),
         queryKeys.agentStatsAll(),
+        queryKeys.agentPerfAll(),
         queryKeys.skillStatsAll(),
       ]) {
         qc.invalidateQueries({ queryKey: key });

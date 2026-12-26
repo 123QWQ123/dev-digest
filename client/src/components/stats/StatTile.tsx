@@ -9,12 +9,15 @@ export function StatTile({
   unit,
   adornment,
   hint,
+  note,
 }: {
   label: string;
   value: React.ReactNode;
   unit?: string;
   adornment?: React.ReactNode;
   hint?: string;
+  /** Visible line under the value. */
+  note?: React.ReactNode;
 }) {
   return (
     <div style={s.tile} title={hint}>
@@ -26,6 +29,7 @@ export function StatTile({
         <span className="tnum">{value}</span>
         {unit && <span style={s.tileUnit}>{unit}</span>}
       </div>
+      {note && <div style={s.note}>{note}</div>}
     </div>
   );
 }

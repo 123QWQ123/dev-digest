@@ -28,17 +28,6 @@ export function relativeTimeLabel(iso: string | null | undefined, now: number = 
   return RTF.format(Math.round(diff / ms), unit);
 }
 
-/** Only http(s) URLs are rendered as links (the job URL comes from GitHub data). */
-export function safeHttpUrl(url: string | null | undefined): string | null {
-  if (!url) return null;
-  try {
-    const u = new URL(url);
-    return u.protocol === "https:" || u.protocol === "http:" ? u.href : null;
-  } catch {
-    return null;
-  }
-}
-
 export type ProvenanceKey = "runner" | "node" | "manifest" | "commit";
 
 /** What a CI run used besides its model (`runs.provenance.<key>`), skipping unknowns; hashes shortened to 7. */

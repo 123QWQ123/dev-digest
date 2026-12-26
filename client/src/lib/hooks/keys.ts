@@ -29,11 +29,18 @@ export const queryKeys = {
   skills: () => ["skills"] as const,
   skill: (id: Id) => ["skill", id] as const,
   skillVersions: (id: Id) => ["skill-versions", id] as const,
-  skillStats: (id: Id) => ["skill-stats", id] as const,
+  skillStats: (id: Id, period: Id) => ["skill-stats", id, period] as const,
   /** Prefix matching every skill's stats (a triaged finding moves them all). */
   skillStatsAll: () => ["skill-stats"] as const,
-  agentStats: (id: Id) => ["agent-stats", id] as const,
+  agentStats: (id: Id, period: Id) => ["agent-stats", id, period] as const,
+  /** Run history of one agent; under the `agent-stats` prefix so every stats invalidation covers it. */
+  agentStatsRuns: (id: Id, period: Id) => ["agent-stats", id, period, "runs"] as const,
   agentStatsAll: () => ["agent-stats"] as const,
+  /** Prefix matching one agent's stats and run history, every period. */
+  agentStatsOf: (id: Id) => ["agent-stats", id] as const,
+  agentPerf: (period: Id) => ["agent-perf", period] as const,
+  /** Prefix matching the performance page of every period. */
+  agentPerfAll: () => ["agent-perf"] as const,
   tokenCount: (text: string) => ["token-count", text] as const,
   providerModels: (provider: Id) => ["provider-models", provider] as const,
   /** Prefix matching every provider's model list (for invalidation). */
@@ -77,3 +84,12 @@ export const queryKeys = {
   ciRuns: (agentId?: Id) => (agentId ? (["ci-runs", agentId] as const) : (["ci-runs"] as const)),
   ciInstallations: (agentId: Id) => ["ci-installations", agentId] as const,
 };
+
+/**
+ * `placeholderData` for a query keyed `[name, id, period]`: while another period of the same entity
+ * loads, its previous numbers stay. Another entity's numbers are never shown in their place.
+ */
+export function previousPeriodOf<T>(id: Id) {
+  return (previous: T | undefined, previousQuery: { queryKey: readonly unknown[] } | undefined) =>
+    previousQuery?.queryKey[1] === id ? previous : undefined;
+}

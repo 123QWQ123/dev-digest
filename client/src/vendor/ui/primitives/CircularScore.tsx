@@ -16,18 +16,21 @@ export function CircularScore({
     <div style={{ position: "relative", width: size, height: size, flexShrink: 0 }}>
       <svg width={size} height={size} style={{ transform: "rotate(-90deg)" }}>
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--bg-hover)" strokeWidth={stroke} />
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={r}
-          fill="none"
-          stroke={c}
-          strokeWidth={stroke}
-          strokeDasharray={circ}
-          strokeDashoffset={circ * (1 - score / 100)}
-          strokeLinecap="round"
-          style={{ transition: "stroke-dashoffset .6s ease" }}
-        />
+        {/* A round cap would paint a dot for an empty arc, so 0 draws the track only. */}
+        {score > 0 && (
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={r}
+            fill="none"
+            stroke={c}
+            strokeWidth={stroke}
+            strokeDasharray={circ}
+            strokeDashoffset={circ * (1 - score / 100)}
+            strokeLinecap="round"
+            style={{ transition: "stroke-dashoffset .6s ease" }}
+          />
+        )}
       </svg>
       <div
         className="tnum"

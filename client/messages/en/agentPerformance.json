@@ -1,32 +1,38 @@
 {
   "title": "Agent Performance",
-  "subtitle": "Accept-rate is the headline quality signal · cost shown as a breakdown",
+  "subtitle": "Accept rate, cost, duration and activity of every agent",
   "loadError": "Could not load agent performance.",
+  "empty": {
+    "title": "No completed runs in this period",
+    "link": "Go to Pull Requests"
+  },
+  "deletedAgents": "Deleted agents",
   "summary": {
     "totalRuns": "Total runs",
-    "avgAcceptRate": "Avg accept-rate",
     "totalCost": "Total cost",
-    "mostActive": "Most active"
-  },
-  "costByAgent": "Cost by agent",
-  "costByModel": "Cost by model",
-  "noCost": "No cost recorded yet.",
-  "sort": {
-    "acceptRate": "accept-rate",
-    "runs": "runs",
-    "cost": "cost"
+    "acceptRate": "Accept rate",
+    "mostActive": "Most active",
+    "runs": "{count, plural, one {# run} other {# runs}}",
+    "vsPrevious": "vs previous {period}",
+    "runsOverTime": "Runs over time",
+    "interval": "{from} – {to}: {count, plural, one {# run} other {# runs}}"
   },
   "table": {
+    "caption": "Agents",
     "agent": "Agent",
-    "accept": "Accept",
     "runs": "Runs",
-    "findings": "Findings",
-    "cost": "Cost",
-    "trend": "Trend"
+    "avgCost": "Avg cost",
+    "avgDuration": "Avg duration",
+    "acceptRate": "Accept rate",
+    "lastRun": "Last run",
+    "details": "Details",
+    "view": "View",
+    "viewLabel": "View {name}"
   },
-  "empty": {
-    "title": "No agent runs yet",
-    "body": "Run a review (manually) to populate per-agent performance."
-  },
-  "perAgent": "Per-agent"
+  "cost": {
+    "byAgent": "Cost by agent",
+    "byModel": "Cost by model",
+    "unknownModel": "Unknown model",
+    "none": "No known cost in this period"
+  }
 }

@@ -2,7 +2,8 @@
 import { useTranslations } from "next-intl";
 import type { CiRunRow } from "@devdigest/shared";
 import { formatCost } from "@/components/run-cost";
-import { formatDuration, provenanceParts, relativeTimeLabel, safeHttpUrl, verdictKey } from "./helpers";
+import { safeHttpUrl } from "@/lib/github-urls";
+import { formatDuration, provenanceParts, relativeTimeLabel, verdictKey } from "./helpers";
 import { s } from "./styles";
 
 const NONE = "—";

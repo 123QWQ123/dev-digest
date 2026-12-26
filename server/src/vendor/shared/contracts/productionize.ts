@@ -161,6 +161,7 @@ export const AgentPerfRow = z.object({
   }),
   /** recent findings-per-run trend (oldest→newest) for the sparkline. */
   trend: z.array(z.number()),
+  runs_without_cost: z.number().int(),
 });
 export type AgentPerfRow = z.infer<typeof AgentPerfRow>;
 
@@ -168,8 +169,24 @@ export type AgentPerfRow = z.infer<typeof AgentPerfRow>;
 export const PerfCostSegment = z.object({
   label: z.string(),
   value: z.number(),
+  /** Agent id or model; null = deleted agents / unknown model (`label` is '' then). */
+  key: z.string().nullable(),
 });
 export type PerfCostSegment = z.infer<typeof PerfCostSegment>;
+
+/** All runs of deleted agents, summed into one row. */
+export const DeletedAgentsPerf = AgentPerfRow.pick({
+  runs: true,
+  accepted: true,
+  dismissed: true,
+  accept_rate: true,
+  total_cost_usd: true,
+  avg_cost_usd: true,
+  runs_without_cost: true,
+  avg_latency_ms: true,
+  last_run_at: true,
+});
+export type DeletedAgentsPerf = z.infer<typeof DeletedAgentsPerf>;
 
 /** Response of GET /agents/performance. */
 export const AgentPerf = z.object({
@@ -178,11 +195,25 @@ export const AgentPerf = z.object({
     total_cost_usd: z.number().nullable(),
     avg_accept_rate: z.number().nullable(),
     most_active_agent: z.string().nullable(),
+    /** Id of that agent (names are not unique); null together with the name. */
+    most_active_agent_id: z.string().nullable(),
+    accepted: z.number().int(),
+    dismissed: z.number().int(),
+    runs_without_cost: z.number().int(),
+    /** Known cost of this period minus the previous one; null when either has none. */
+    cost_delta_usd: z.number().nullable(),
+    most_active_runs: z.number().int().nullable(),
+    /** Counted runs per equal interval, oldest → newest. */
+    runs_over_time: z.array(z.object({ from: z.string(), to: z.string(), runs: z.number().int() })),
   }),
   agents: z.array(AgentPerfRow),
   /** cost split by agent and by model (for the two cost-breakdown donuts). */
   cost_by_agent: z.array(PerfCostSegment),
   cost_by_model: z.array(PerfCostSegment),
+  period_days: z.number().int(),
+  /** ISO start of the period the numbers cover. */
+  period_start: z.string(),
+  deleted_agents: DeletedAgentsPerf.nullable(),
 });
 export type AgentPerf = z.infer<typeof AgentPerf>;
 
