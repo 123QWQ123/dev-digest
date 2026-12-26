@@ -147,8 +147,13 @@ export interface CommitFile {
 export interface CommitFilesPayload {
   /** Branch to create-or-update with the commit (e.g. "devdigest/ci"). */
   branch: string;
-  /** Base branch to fork from when `branch` does not yet exist (e.g. "main"). */
+  /** Base branch the commit is built on unless `stackOnBranch` (e.g. "main"). */
   base: string;
+  /**
+   * true: add the commit on top of the existing `branch` (an open PR uses it).
+   * false: build the commit on `base` and point `branch` at it, replacing a stale branch left after a merge.
+   */
+  stackOnBranch: boolean;
   message: string;
   files: CommitFile[];
 }
@@ -159,6 +164,17 @@ export interface PathPullRef {
   title: string;
   merged_at: string | null;
   author: string;
+}
+
+/** Metadata of one finished GitHub Actions workflow run. */
+export interface WorkflowRunMeta {
+  id: number;
+  headSha: string;
+  repositoryId: number;
+  prNumber: number | null;
+  conclusion: string | null;
+  htmlUrl: string;
+  createdAt: string;
 }
 
 export interface GitHubClient {
@@ -184,6 +200,17 @@ export interface GitHubClient {
   commitFiles(repo: RepoRef, payload: CommitFilesPayload): Promise<{ branch: string }>;
   /** The open PR whose head is `branch`, if any (so re-publish reuses it). */
   findOpenPr(repo: RepoRef, branch: string): Promise<{ url: string } | null>;
+  getRepositoryId(repo: RepoRef): Promise<number>;
+  /** Newest-first completed `pull_request` runs of one workflow file; one page, at most `limit` (<= 100). */
+  listCompletedWorkflowRuns(repo: RepoRef, workflowFile: string, limit: number): Promise<WorkflowRunMeta[]>;
+  /** Text of `fileName` inside the run's non-expired artifact `artifactName`; null when absent/expired/too big. */
+  readRunArtifactFile(
+    repo: RepoRef,
+    runId: number,
+    artifactName: string,
+    fileName: string,
+    maxBytes: number,
+  ): Promise<string | null>;
   getIssue(repo: RepoRef, n: number): Promise<IssueMeta>;
   /** GET /user — for "posting as @user". */
   currentLogin(): Promise<string>;

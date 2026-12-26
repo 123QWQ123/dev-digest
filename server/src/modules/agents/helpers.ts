@@ -145,6 +145,7 @@ export function agentCardStats(
       runs: r.runs,
       accept_rate: ratio(f.accepted, f.accepted + f.dismissed),
       avg_cost_usd: r.avgCostUsd,
+      avg_duration_ms: r.avgDurationMs,
     });
   }
   return out;

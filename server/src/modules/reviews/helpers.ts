@@ -6,10 +6,11 @@ import {
   Finding,
   PromptSlot,
   Verdict,
+  type MemoryRecord,
   type PromptAssembly,
   type PromptTokens,
 } from '@devdigest/shared';
-import type { FindingRow, PullRow, ReviewRow } from './repository.js';
+import type { FindingRow, MemoryRow, PullRow, ReviewRow } from './repository.js';
 
 // reduceReviews + sliceDiff live in @devdigest/reviewer-core (pure engine logic
 // shared with the CI runner); re-exported here for backward-compatible imports.
@@ -116,4 +117,20 @@ export function promptTokens(
     if (typeof text === 'string' && text.length > 0) out[slot] = count(text);
   }
   return out;
+}
+
+/** A memory row → the API record (Learn, SPEC-08 AC-35). */
+export function memoryRowToDto(row: MemoryRow): MemoryRecord {
+  return {
+    id: row.id,
+    content: row.content,
+    scope: row.scope,
+    kind: row.kind,
+    status: row.status,
+    repo_id: row.repoId,
+    author: row.author,
+    origin: row.origin,
+    origin_ref: row.originRef,
+    created_at: row.createdAt.toISOString(),
+  };
 }

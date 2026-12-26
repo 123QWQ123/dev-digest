@@ -1,0 +1,1 @@
+ALTER TABLE "memory" ADD CONSTRAINT "memory_origin_ref_check" CHECK (("memory"."origin" IS NULL) = ("memory"."origin_ref" IS NULL));

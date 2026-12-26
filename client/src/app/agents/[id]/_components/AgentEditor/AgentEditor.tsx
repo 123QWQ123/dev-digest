@@ -12,6 +12,7 @@ import { SkillsTab } from "./_components/SkillsTab";
 import { ContextAttachTab } from "@/components/project-context";
 import { EvalsTab } from "./_components/EvalsTab";
 import { StatsTab } from "./_components/StatsTab";
+import { CiTab } from "./_components/CiTab";
 import { TABS } from "./constants";
 import { s } from "./styles";
 
@@ -36,5 +37,6 @@ function TabBody({ agent, tab }: { agent: Agent; tab: string }) {
   if (tab === "context") return <ContextAttachTab key={agent.id} ownerKind="agent" ownerId={agent.id} variant="agent" />;
   if (tab === "evals") return <EvalsTab key={agent.id} agentId={agent.id} />;
   if (tab === "stats") return <StatsTab agentId={agent.id} />;
+  if (tab === "ci") return <CiTab key={agent.id} agent={agent} />;
   return <ConfigTab key={agent.id} agent={agent} />;
 }

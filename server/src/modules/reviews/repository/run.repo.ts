@@ -122,6 +122,10 @@ export async function createAgentRun(
     prId: string;
     provider: string | null;
     model: string | null;
+    /** Agent name at run time (kept even if the agent is renamed / deleted). */
+    agentName: string;
+    /** Set for runs started as part of a multi-agent run. */
+    multiRunId?: string | null;
   },
 ): Promise<string> {
   const [row] = await db
@@ -132,6 +136,8 @@ export async function createAgentRun(
       prId: values.prId,
       provider: values.provider,
       model: values.model,
+      agentName: values.agentName,
+      multiRunId: values.multiRunId ?? null,
       status: 'running',
       source: 'local',
     })

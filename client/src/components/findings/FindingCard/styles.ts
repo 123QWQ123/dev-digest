@@ -49,6 +49,7 @@ export const s = {
     fontWeight: 600,
     color: "var(--text-muted)",
   } satisfies CSSProperties,
+  learnError: { fontSize: 12, color: "var(--danger, #e5484d)" } satisfies CSSProperties,
   metaRow: {
     display: "flex",
     alignItems: "center",

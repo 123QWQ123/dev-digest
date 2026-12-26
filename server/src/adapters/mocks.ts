@@ -9,6 +9,7 @@ import type {
   Embedder,
   GitHubClient,
   PathPullRef,
+  WorkflowRunMeta,
   RepoRef,
   PrMeta,
   PrDetail,
@@ -165,6 +166,12 @@ export interface MockGitHubOptions {
   login?: string;
   /** Existing inline review comments returned by listReviewComments. */
   comments?: PrReviewComment[];
+  /** Repository id returned by getRepositoryId. */
+  repositoryId?: number;
+  /** Runs returned by listCompletedWorkflowRuns. */
+  workflowRuns?: WorkflowRunMeta[];
+  /** Artifact text per run id returned by readRunArtifactFile (missing = null). */
+  artifacts?: Record<number, string>;
   /** Pull requests per path returned by listPullsTouchingPaths. */
   pathPulls?: Record<string, PathPullRef[]>;
 }
@@ -174,6 +181,8 @@ export class MockGitHubClient implements GitHubClient {
   public openedPrs: OpenPrPayload[] = [];
   public committed: CommitFilesPayload[] = [];
   public createdComments: CreateReviewCommentInput[] = [];
+  public workflowRunQueries: { workflowFile: string; limit: number }[] = [];
+  public artifactReads: { runId: number; artifactName: string; fileName: string }[] = [];
 
   constructor(private opts: MockGitHubOptions = {}) {}
 
@@ -289,6 +298,30 @@ export class MockGitHubClient implements GitHubClient {
   async findOpenPr(_repo: RepoRef, branch: string): Promise<{ url: string } | null> {
     const pr = this.openedPrs.find((p) => p.head === branch);
     return pr ? { url: 'https://github.com/mock/mock/pull/1' } : null;
+  }
+
+  async getRepositoryId(_repo: RepoRef): Promise<number> {
+    return this.opts.repositoryId ?? 1;
+  }
+
+  async listCompletedWorkflowRuns(
+    _repo: RepoRef,
+    workflowFile: string,
+    limit: number,
+  ): Promise<WorkflowRunMeta[]> {
+    this.workflowRunQueries.push({ workflowFile, limit });
+    return (this.opts.workflowRuns ?? []).slice(0, limit);
+  }
+
+  async readRunArtifactFile(
+    _repo: RepoRef,
+    runId: number,
+    artifactName: string,
+    fileName: string,
+    _maxBytes: number,
+  ): Promise<string | null> {
+    this.artifactReads.push({ runId, artifactName, fileName });
+    return this.opts.artifacts?.[runId] ?? null;
   }
 
   async getIssue(_repo: RepoRef, n: number): Promise<IssueMeta> {
